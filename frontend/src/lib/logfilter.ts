@@ -1,4 +1,4 @@
-import type {Component} from 'vue';
+import {ref, type Component} from 'vue';
 import {getLang, t} from '../i18n';
 import * as API from '../../wailsjs/go/main/App';
 import {ArrowRightFilled, CloudFilled, ForbidCircleFilled, LayersFilled} from './icons';
@@ -32,6 +32,7 @@ export function parseLogMsg(msg: string): LogEntry | null {
 type LogTpl = {re: RegExp; key: string};
 let logTpls: LogTpl[] = [];
 let logTplsLoading: Promise<void> | null = null;
+const logTplsRev = ref(0);
 
 // compileLogTpl mirrors the backend's compiler: every {n} becomes a capture
 // group, lazy but the last, so the final value (usually an error's whole text)
@@ -60,24 +61,22 @@ export function loadLogTemplates(): Promise<void> {
     logTplsLoading = API.LogTemplates()
         .then(list => {
             logTpls = (list ?? []).map(x => ({re: compileLogTpl(x.tpl), key: x.key}));
+            logTplsRev.value++;
         })
-        .catch(() => { logTpls = []; });
+        .catch(() => {
+            logTpls = [];
+            logTplsLoading = null;
+        });
     return logTplsLoading;
 }
 
-// The decorative marks older lines carried (">>>", "<<<", "##") — and the
-// "提示:" lead-in — are removed from translated text too, so a dictionary value
-// written before the cleanup does not put them back.
 const LOG_MARKS = /^(?:<<<<<<<< |>>> |<<< |## |提示: )+/;
 function stripMarks(s: string): string {
     return s.replace(LOG_MARKS, '');
 }
 
-// renderLogMsg speaks one line's message. Chinese is the text's own language:
-// what the backend wrote is what the reader reads. Another language matches the
-// text (after its "[类型] " prefix) against the table and speaks the
-// dictionary's words; a line nothing matches stays as it was written.
 export function renderLogMsg(msg: string): string {
+    void logTplsRev.value;
     const e = parseLogMsg(msg);
     if (e) {
         const key = `log.${e.k}`;
@@ -154,12 +153,16 @@ export const FILE_CATS = ['speedtest-url', 'speedtest-full', 'speedtest-download
 // The time a line carries, as a sortable key. The store stamps "15:04:05.000",
 // which is what orders a mixed stream; a line without one keeps its place at the
 // end of the stream rather than jumping to the top of it.
-export const tsOf = (line: string) => line.match(/^\[?(\d{2}):(\d{2}):(\d{2})(?:[.:](\d{1,3}))?/)?.[0] ?? '';
+export const tsOf = (line: string) => {
+    const m = line.match(/^\[?(\d{2}):(\d{2}):(\d{2})(?:[.:](\d{1,3}))?/);
+    if (!m) return '';
+    return `${m[1]}:${m[2]}:${m[3]}.${(m[4] ?? '000').padEnd(3, '0')}`;
+};
 
 // The stamp split off a line, so the panel can dim it. What follows the time is
 // the message; a bare separator left between them would read as part of it.
 export const splitStamp = (line: string): [string, string] => {
-    const m = line.match(/^\[?\d{2}:\d{2}:\d{2}[.:]\d{1,3}\]?/);
+    const m = line.match(/^\[?\d{2}:\d{2}:\d{2}(?:[.:]\d{1,3})?\]?/);
     if (!m) return ['', line];
     return [m[0], line.slice(m[0].length).replace(/^[\s:：|｜-]+/, '')];
 };

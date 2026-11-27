@@ -269,6 +269,7 @@ export namespace main {
 	    report: string;
 	    downSpeed: number;
 	    upSpeed: number;
+	    purity: number;
 	    up: number;
 	    down: number;
 	    port: number;
@@ -292,6 +293,7 @@ export namespace main {
 	        this.report = source["report"];
 	        this.downSpeed = source["downSpeed"];
 	        this.upSpeed = source["upSpeed"];
+	        this.purity = source["purity"];
 	        this.up = source["up"];
 	        this.down = source["down"];
 	        this.port = source["port"];
@@ -331,6 +333,7 @@ export namespace main {
 	    latency: number;
 	    downSpeed: number;
 	    upSpeed: number;
+	    purity: number;
 	    error: string;
 	    report: string;
 	
@@ -345,6 +348,7 @@ export namespace main {
 	        this.latency = source["latency"];
 	        this.downSpeed = source["downSpeed"];
 	        this.upSpeed = source["upSpeed"];
+	        this.purity = source["purity"];
 	        this.error = source["error"];
 	        this.report = source["report"];
 	    }

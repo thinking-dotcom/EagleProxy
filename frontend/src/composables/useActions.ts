@@ -10,9 +10,8 @@ import {t} from '../i18n';
 import {tip} from '../tips';
 import {errText} from '../lib/shared';
 import {hostFirstSegment} from '../lib/text';
-import {MODE_HAS_LATENCY, MODE_HAS_SPEED, type Dict} from '../lib/metrics';
+import {MODE_HAS_LATENCY, MODE_HAS_PURITY, MODE_HAS_SPEED, type Dict} from '../lib/metrics';
 import {HOVER_SWITCH_DELAY} from '../lib/settings-meta';
-import {type PanelExit} from '../lib/subdraw';
 import {STOPPED} from './shared-consts';
 import jsQR from 'jsqr';
 import QRCode from 'qrcode';
@@ -58,13 +57,16 @@ export interface AppActionsDeps {
     subBusy: Ref<boolean>;
     subsDrop: Ref<boolean>;
     connOpen: Ref<boolean>;
-    connExit: Ref<PanelExit | null>;
     showLogs: Ref<boolean>;
     openLogsOnce: () => void;
     editor: Ref<{ title: string; initial: Dict; onSave: (v: Dict) => Promise<void>; onDiscard?: () => Promise<void> } | null>;
     notify: (text: string, kind?: 'ok' | 'err') => void;
     loadFileCats: () => Promise<void>;
     openSubs: () => void;
+    // The raw flag setter is not enough: the subscriptions and the settings are
+    // two pages of one workspace, so asking to see the subscriptions has to turn
+    // the settings page off as well (see App.vue's setWorkspaceMode).
+    showSubsView: () => void;
     closeSubs: () => void;
     hardCloseSubs: () => void;
 }
@@ -173,7 +175,7 @@ export function useActions(deps: AppActionsDeps) {
             // a cancel would turn the three seconds into a wait the pointer can break by
             // moving twenty pixels. Either half of the card matches this, so the two
             // rows count as the one target they are drawn as.
-            if (!document.querySelector(`tr[data-gid="${id}"]:hover`)) return;
+            if (!document.querySelector(`article[data-gid="${id}"]:hover`)) return;
             if (id !== gidRef.value) selectGroup(id);
         }, HOVER_SWITCH_DELAY);
     };
@@ -209,10 +211,8 @@ export function useActions(deps: AppActionsDeps) {
             // it rather than on some later event.
             await loadProfiles(gidRef.value);
         } finally {
-            deps.setBusy(false);
-            // A failed refresh must not escape the finally block: callers here
-            // await nothing, so the rejection would go unhandled.
             await reloadQuiet();
+            deps.setBusy(false);
         }
     };
 
@@ -226,18 +226,11 @@ export function useActions(deps: AppActionsDeps) {
         } catch (e) {
             deps.notify(tip('core.stopFailed', errText(e)), 'err');
         } finally {
-            deps.setBusy(false);
             await reloadQuiet();
+            deps.setBusy(false);
         }
     };
 
-    // switchTo moves to another node in one click — and asks for it with a single call.
-    //
-    // It used to stop the running node first, which is what made a switch cost a core
-    // restart: by the time the start arrived, the core was already down and there was
-    // nothing left to move. The backend decides now. It switches in place when the node
-    // is already in the running config (the whole point of the selector it carries, see
-    // proxyGroup), and stops the old core only when it genuinely has to.
     const switchTo = async (id: number) => {
         if (id < 0) return deps.notify(tip('core.needsNode'), 'err');
         if (deps.busyRef.value) return;
@@ -246,15 +239,13 @@ export function useActions(deps: AppActionsDeps) {
             deps.setBusy(true);
             await API.StartProfile(id);
             deps.applyRunning(id);
-            // A hot switch leaves the id where it is — same core, same config — so the
-            // effect above would not run on its own. This is what asks for a new reading.
             deps.exitTick.value++;
             deps.notify(tip('core.switchedTo', name));
         } catch (e) {
             deps.notify(tip('core.switchFailed', errText(e)), 'err');
         } finally {
-            deps.setBusy(false);
             await reloadQuiet();
+            deps.setBusy(false);
         }
     };
 
@@ -297,27 +288,17 @@ export function useActions(deps: AppActionsDeps) {
         }
     };
 
-    // The run the stop button refers to: one object per run, so a stop lands on the
-    // run that was going when it was pressed and never marks a newer one cancelled.
     let speedtestRun: { cancelled: boolean } | null = null;
+    let speedtestSeq = 0;
 
-    // Ends the run in progress. A group test is one node at a time and can be
-    // minutes; the reader may have seen enough after the first few, and the nodes
-    // already measured keep their numbers (see CancelSpeedtest on the Go side).
-    //
-    // The indicator ends on the press, not on the backend's return. Cancelling stops
-    // handing out new nodes, but the few probes already in flight run to their own
-    // answer — and waiting for the slowest of them is exactly what made "停止" feel
-    // dead: the pill sat on "37/40" while a hung node took its seconds to time out.
-    // So the pill and the count clear here at once; the drained results simply stop
-    // arriving, and whatever was measured is already on the rows (see the
-    // speedtest:result handler).
     const stopSpeedtest = async () => {
+        const stopSeq = speedtestSeq;
         if (speedtestRun) speedtestRun.cancelled = true;
         deps.setTesting(false);
         deps.testProgress.value = {done: 0, total: 0};
         try {
             await API.CancelSpeedtest();
+            if (speedtestSeq === stopSeq) await loadProfiles(gidRef.value);
             deps.notify(tip('metrics.stopped'));
         } catch (e) {
             deps.notify(errText(e), 'err');
@@ -325,59 +306,27 @@ export function useActions(deps: AppActionsDeps) {
     };
 
     const speedTest = async (mode: number, wholeGroup: boolean, id?: number) => {
-        // One run at a time: a second trigger while one is going must not clear its
-        // progress, transplant its counters or end the "testing" indicator early.
         if (deps.testingRef.value) return;
+        const target = id ?? deps.selected.value;
+        if (!wholeGroup && target < 0) {
+            deps.notify(tip('core.needsNode'), 'err');
+            return;
+        }
         const run: { cancelled: boolean } = {cancelled: false};
         speedtestRun = run;
-        // A run takes minutes, and the reader may sort the list by hand while it
-        // runs. That sorting is theirs: the watch lives only for this run
-        // (nothing else writes sort — the column headers are the only other
-        // writer), and the order the run ends with is re-forced only when the
-        // run's own order is still what is on screen.
+        speedtestSeq++;
         let handSorted = false;
         let stopHandWatch: (() => void) | null = null;
         try {
             deps.setTesting(true);
             deps.testingMode.value = mode;
             deps.testProgress.value = {done: 0, total: wholeGroup ? deps.profiles.value.length : 1};
-            // Sorted from the moment the run starts, not only when it ends. Every
-            // result lands on its own row as it arrives (see the speedtest:result
-            // handler), and re-sorting on each one is what makes the run a list
-            // visibly rearranging itself rather than a block of numbers appearing
-            // at the end. The direction is the one the finished run would pick,
-            // for the same reason it picks it there: a low latency and a high
-            // speed are both "better", so it follows the column the mode fills.
-            // Nodes still untested keep the place the metricGroup rule gives them
-            // — behind everything that measured something — so the list grows its
-            // good end upwards instead of shuffling placeholders around.
             const speedMode = MODE_HAS_SPEED(mode);
-            deps.sort.value = {key: speedMode ? 'downSpeed' : 'latency', dir: speedMode ? -1 : 1};
-            stopHandWatch = watch(deps.sort, () => { handSorted = true; });
-            // "Test current" means the node the mouse picked: the row whose menu
-            // this is, or — for any caller that names no node — the row that is
-            // selected. It deliberately ignores the node that happens to be
-            // running: that one is chosen by the running state, not by the
-            // pointer, so a test would land on a node the user was never looking
-            // at. The selection is the only fallback, and with nothing picked it
-            // says so rather than guessing. Named out here because the reset below
-            // is about this same row.
-            const target = id ?? deps.selected.value;
-            // Both measured columns are cleared before the run starts, not merely
-            // written over by it. A run answers "how do these nodes do now", and
-            // the previous run's numbers both hide which rows have been answered
-            // yet — knowing what is still outstanding is half of what watching a
-            // run is for — and hold places in the sort that the arriving results
-            // then have to fight their way past instead of rising from the bottom.
-            // The column this mode does not fill comes back when the run ends:
-            // loadProfiles reads what the backend holds, and clearing here only
-            // ever cleared the rows on screen.
-            // Only the rows this run will test, though: "test current" must not
-            // wipe the rest of the list. And only the column it fills: clearing
-            // both showed the other one as "not tested yet" for the whole run —
-            // minutes of a column that had been measured and had not changed —
-            // and metricGroup(0) sorts those rows into the untested block, so
-            // one click on that column's header re-ordered the list by id.
+            const purityMode = MODE_HAS_PURITY(mode);
+            if (!purityMode) {
+                deps.sort.value = {key: speedMode ? 'downSpeed' : 'latency', dir: speedMode ? -1 : 1};
+                stopHandWatch = watch(deps.sort, () => { handSorted = true; });
+            }
             const clearsLatency = MODE_HAS_LATENCY(mode);
             const clearsSpeed = speedMode;
             deps.profiles.value = deps.profiles.value.map(p => {
@@ -387,55 +336,27 @@ export function useActions(deps: AppActionsDeps) {
                     latency: clearsLatency ? 0 : p.latency,
                     downSpeed: clearsSpeed ? 0 : p.downSpeed,
                     upSpeed: clearsSpeed ? 0 : p.upSpeed,
+                    purity: purityMode ? 0 : p.purity,
                 };
             });
-            let res: main.SpeedTestResult[];
-            if (wholeGroup) {
-                res = await API.SpeedtestGroup(deps.gid.value, mode);
-            } else {
-                if (target < 0) {
-                    deps.notify(tip('core.needsNode'), 'err');
-                    return;
-                }
-                res = await API.SpeedtestProfiles([target], mode);
-            }
-            // The reader pressed stop: the indicator already cleared and "已停止" was
-            // said, and the rows show whatever measured. Do not announce a completion
-            // that did not happen, and do not re-sort over the stop.
+            const res = wholeGroup
+                ? await API.SpeedtestGroup(deps.gid.value, mode)
+                : await API.SpeedtestProfiles([target], mode);
             if (run.cancelled) return;
-            // A whole-group test takes minutes; the group on screen is the one to
-            // refresh, not the one this handler was built with.
             await loadProfiles(gidRef.value);
             if (res.length === 0) {
                 deps.notify(tip('metrics.groupEmpty'), 'err');
                 return;
             }
-            // Connectivity is reported where it belongs: the latency column already
-            // marks every unreachable node as "unavailable". Repeating the raw
-            // error in a toast only duplicates that, truncates awkwardly, and
-            // covers the very rows the user is trying to compare — so a finished
-            // run says only that. An empty result is still an error, because that
-            // means there was nothing to test: a mistake, not a node condition.
             deps.notify(tip('metrics.speedDone'));
-            // The order the run has been building up stays as it is; this is only
-            // here for the reader who has not re-sorted the list by hand while it
-            // ran, so that the results are laid out with the usable end of the
-            // measured column on top when it finishes. A hand-sorted list is the
-            // reader's own.
-            if (!handSorted) {
+            if (!purityMode && !handSorted) {
                 deps.sort.value = {key: speedMode ? 'downSpeed' : 'latency', dir: speedMode ? -1 : 1};
             }
-            // The run wrote a new file behind one of the test categories, and the
-            // panel reads that file rather than watching it: re-read, so an open
-            // log panel shows this run instead of the one before it.
             deps.loadFileCats();
         } catch (e) {
-            deps.notify(errText(e), 'err');
+            if (!run.cancelled) deps.notify(errText(e), 'err');
         } finally {
             stopHandWatch?.();
-            // Only the run still current may clear the indicator: if the reader
-            // stopped and started a newer run, that one owns testing/progress now,
-            // and this tail must leave it be.
             if (speedtestRun === run) {
                 deps.setTesting(false);
                 deps.testProgress.value = {done: 0, total: 0};
@@ -444,31 +365,30 @@ export function useActions(deps: AppActionsDeps) {
         }
     };
 
-    const updateSub = async (targetGid: number) => {
-        // The same reentry gate start/stop use: a press during a start (or a
-        // second press here) would otherwise run concurrently, and whichever
-        // finished first released the gate the other was still waiting on.
-        if (deps.busyRef.value) return;
+    const updateSub = async (targetGid: number): Promise<boolean> => {
+        // Said rather than dropped: a pull asked for while a node action is in flight
+        // did nothing at all, and the caller (the new-subscription entry above all)
+        // had no way to tell a skipped pull from a finished one.
+        if (deps.busyRef.value) {
+            deps.notify(t('sub.busy'), 'err');
+            return false;
+        }
         try {
             deps.setBusy(true);
             const res: any = await API.UpdateSubscription(targetGid);
             await reload();
-            // The group being looked at NOW: the fetch above is a network wait, and
-            // the reader may well have moved to another subscription while it ran.
             await loadProfiles(gidRef.value);
             deps.notify(tip('sub.updated'));
-            // What did not come across, and why. A node in a protocol this build does not
-            // speak is not an update failure — its absence is the only trace of it, and a
-            // count that comes out short with no explanation is what turns that into a
-            // mystery worth asking about.
             const skipped: string[] = res?.skipped ?? [];
             if (skipped.length > 0) {
                 const shown = skipped.slice(0, 3).join('、');
                 const more = skipped.length > 3 ? ` 等 ${skipped.length} 个` : '';
                 deps.notify(t('sub.skipped', skipped.length, shown + more), 'err');
             }
+            return true;
         } catch (e) {
             deps.notify(errText(e), 'err');
+            return false;
         } finally {
             deps.setBusy(false);
         }
@@ -600,8 +520,11 @@ export function useActions(deps: AppActionsDeps) {
         if (deps.busyRef.value) {
             // Said rather than dropped: the card has already lit the new mode
             // (see pickRouteCard), and a press that silently did nothing read
-            // as a broken card.
+            // as a broken card. What the card lit has to be put back as well,
+            // or it stands on a mode the file never took until something else
+            // re-reads it.
             deps.notify(t('egress.busy'), 'err');
+            void deps.refreshEgress();
             return;
         }
         deps.setBusy(true);
@@ -654,7 +577,7 @@ export function useActions(deps: AppActionsDeps) {
             await loadProfiles(deps.gid.value);
             deps.selected.value = id;
             await editProfile(id, async () => {
-                await deleteProfile(id);
+                await deleteProfile(id, true);
             });
         } catch (e) {
             deps.notify(tip('profile.createFailed', errText(e)), 'err');
@@ -715,13 +638,15 @@ export function useActions(deps: AppActionsDeps) {
         }
     };
 
-    const deleteProfile = async (id: number) => {
+    // `quiet` is for the discard a cancel runs: the record was a draft the reader never
+    // saved, and "deleted" is the wrong word for taking that back.
+    const deleteProfile = async (id: number, quiet = false) => {
         try {
             await API.DeleteProfile(id);
             deps.selected.value = -1;
             await reload();
             await loadProfiles(deps.gid.value);
-            deps.notify(tip('profile.deleted'));
+            if (!quiet) deps.notify(tip('profile.deleted'));
         } catch (e) {
             deps.notify(errText(e), 'err');
         }
@@ -737,7 +662,10 @@ export function useActions(deps: AppActionsDeps) {
         }
     };
 
+    let importBusy = false;
     const doImport = async () => {
+        if (importBusy) return;
+        importBusy = true;
         try {
             const ids = await API.ImportLinks(deps.importText.value, deps.gid.value);
             deps.importOpen.value = false;
@@ -746,12 +674,11 @@ export function useActions(deps: AppActionsDeps) {
             await loadProfiles(deps.gid.value);
             deps.notify(tip('import.done', ids.length));
         } catch (e) {
-            // A partial import arrives as ids + error: the rows that made it are
-            // real and the list must show them, while the text stays for the
-            // lines the reader may want to fix and re-run.
             deps.notify(errText(e), 'err');
             await reload().catch(() => { /* the error already said its piece */ });
             await loadProfiles(deps.gid.value).catch(() => { /* the error already said its piece */ });
+        } finally {
+            importBusy = false;
         }
     };
 
@@ -807,6 +734,7 @@ export function useActions(deps: AppActionsDeps) {
     // button can reach it again) and says why.
     const addSubFromSearch = async (raw: string) => {
         const url = raw.trim();
+        if (deps.subBusy.value) return;
         // The same reentry gate the pull itself keeps (see updateSub): a node
         // action in flight would make the pull return silently, leaving a
         // brand-new subscription of zero nodes and no word about either. Said
@@ -833,9 +761,9 @@ export function useActions(deps: AppActionsDeps) {
                 try { await API.DeleteGroup(newGid); } catch { /* the first failure is the story */ }
                 throw e;
             }
-            await updateSub(newGid);
-            deps.query.value = '';
-            deps.openSubs();
+            const ok = await updateSub(newGid);
+            if (ok) deps.query.value = '';
+            deps.showSubsView();
         } catch (e) {
             deps.notify(errText(e), 'err');
         } finally {
@@ -843,8 +771,12 @@ export function useActions(deps: AppActionsDeps) {
         }
     };
 
+    let moveBusy = false;
     const moveTo = async (targetGid: number, id?: number) => {
+        if (moveBusy) return;
         const target = id ?? deps.selected.value;
+        if (target < 0) return deps.notify(tip('core.needsNode'), 'err');
+        moveBusy = true;
         try {
             await API.MoveProfile(target, targetGid);
             deps.moveOpen.value = false;
@@ -854,6 +786,8 @@ export function useActions(deps: AppActionsDeps) {
             deps.notify(tip('core.moved'));
         } catch (e) {
             deps.notify(errText(e), 'err');
+        } finally {
+            moveBusy = false;
         }
     };
 
@@ -906,7 +840,7 @@ export function useActions(deps: AppActionsDeps) {
             } catch {
                 await API.WriteClipboard(url);
             }
-            deps.notify(tip('sub.urlCopied'));
+            deps.notify(t('sub.urlCopied'));
         } catch (e) {
             deps.notify(errText(e), 'err');
         }
@@ -924,50 +858,31 @@ export function useActions(deps: AppActionsDeps) {
             deps.scanErr.value = t('qr.decodeFailed');
         };
         img.onload = () => {
-            const canvas = document.createElement('canvas');
-            canvas.width = img.width;
-            canvas.height = img.height;
-            const ctx = canvas.getContext('2d');
-            if (ctx) {
-                ctx.drawImage(img, 0, 0);
-                const data = ctx.getImageData(0, 0, img.width, img.height);
-                const code = jsQR(data.data, data.width, data.height);
-                if (code && code.data) {
-                    deps.importText.value = deps.importText.value ? deps.importText.value + '\n' + code.data : code.data;
-                    deps.scanErr.value = '';
-                } else {
-                    deps.scanErr.value = t('qr.notFound');
+            try {
+                if (img.width <= 0 || img.height <= 0) {
+                    deps.scanErr.value = t('qr.decodeFailed');
+                    return;
                 }
+                const canvas = document.createElement('canvas');
+                canvas.width = img.width;
+                canvas.height = img.height;
+                const ctx = canvas.getContext('2d');
+                if (ctx) {
+                    ctx.drawImage(img, 0, 0);
+                    const data = ctx.getImageData(0, 0, img.width, img.height);
+                    const code = jsQR(data.data, data.width, data.height);
+                    if (code && code.data) {
+                        deps.importText.value = deps.importText.value ? deps.importText.value + '\n' + code.data : code.data;
+                        deps.scanErr.value = '';
+                    } else {
+                        deps.scanErr.value = t('qr.notFound');
+                    }
+                }
+            } finally {
+                URL.revokeObjectURL(url);
             }
-            URL.revokeObjectURL(url);
         };
         img.src = url;
-    };
-
-    // The connections window and the subscriptions drawer share one seat: the same
-    // left edge, the same width, the same hinge. So opening one closes the other —
-    // two panels in one slot would be stacked exactly on top of each other, and the
-    // gutter would be holding room for both while showing one. Shared by the two
-    // entry points, the status bar and the rail, for the same reason toggleLogs is.
-    const openConns = () => {
-        // The same button that opens it puts it away. An exit already under way is
-        // impatience rather than a second request: cut it short instead of waiting
-        // out the turn.
-        if (deps.connExit.value) {
-            deps.connExit.value = null;
-            deps.connOpen.value = false;
-            return;
-        }
-        if (deps.connOpen.value) {
-            deps.connExit.value = 'flip';
-            return;
-        }
-        // The drawer is in this seat too, and it goes at once, with no exit of its own —
-        // the same reasoning as the other way round in openSubs: a displacement is not a
-        // dismissal, and animating one put a second motion on screen for a panel the
-        // reader never asked to close.
-        if (deps.subsDrop.value) deps.hardCloseSubs();
-        deps.connOpen.value = true;
     };
 
         return {loadProfiles, reload, reloadQuiet, profileLoadSeq, selectGroup, hoverSwitch, hoverTimer,
@@ -975,5 +890,5 @@ export function useActions(deps: AppActionsDeps) {
         updateSub, deleteGroup, gConfirmTimer, toggleSP, setEgressMode,
         addProfile, editProfile, cloneProfile, deleteProfile, copyLink,
         doImport, importConfigFile, importFromClipboard, doPreview, addSubFromSearch, moveTo,
-        showQR, showUrlQR, exportGroupConfig, copySubUrl, scanImage, openConns};
+        showQR, showUrlQR, exportGroupConfig, copySubUrl, scanImage};
 }

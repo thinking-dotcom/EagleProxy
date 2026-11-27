@@ -12,12 +12,30 @@ export const IP_IN_LINE = /\b\d{1,3}(?:\.\d{1,3}){3}\b/;
 export const DOMAIN_IN_LINE = /\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}\b/i;
 export const NOT_A_DOMAIN = /\.(exe|dll|log|json|txt|conf|dat|db|srs|yaml|yml|js|ts|tsx|css|html|go|md|png|jpg)$/i;
 
+const isValidIPv4 = (ip: string) => ip.split('.').every(p => {
+    const n = Number(p);
+    return n >= 0 && n <= 255;
+});
+const isLoopback = (ip: string) => ip.startsWith('127.') || ip === '0.0.0.0';
+
+function extractFromSegment(seg: string): string {
+    const ips = (seg.match(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g) ?? []).filter(isValidIPv4);
+    const publicIp = ips.find(ip => !isLoopback(ip));
+    if (publicIp) return publicIp;
+    const domains = seg.match(/\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}\b/gi) ?? [];
+    for (const d of domains) {
+        if (!NOT_A_DOMAIN.test(d)) return d.toLowerCase();
+    }
+    return ips[0] ?? '';
+}
+
 export function addressInLine(line: string): string {
-    const ip = line.match(IP_IN_LINE);
-    if (ip) return ip[0];
-    const m = line.match(DOMAIN_IN_LINE);
-    if (!m || NOT_A_DOMAIN.test(m[0])) return '';
-    return m[0].toLowerCase();
+    const dest = /(?:\bto\s+|->\s*|→\s*|\bfor\s+)(.+)$/i.exec(line);
+    if (dest) {
+        const hit = extractFromSegment(dest[1]);
+        if (hit) return hit;
+    }
+    return extractFromSegment(line);
 }
 
 export function hostFirstSegment(raw: string): string {

@@ -276,6 +276,10 @@ func (a *App) trafficLoop() {
 			"lanDevices": a.lanDevices(resp.Connections),
 		})
 
+		// The same poll's connections, split by the route they took and filed
+		// under the hour it happened in (see app_traffic_stats.go).
+		a.stats.record(resp.Connections)
+
 		if dUp < 0 || dDown < 0 || (dUp == 0 && dDown == 0) {
 			continue
 		}
@@ -307,6 +311,20 @@ func (a *App) trafficLoop() {
 			ent.Traffic.Set("up", up)
 			ent.Traffic.Set("down", down)
 		}) != nil {
+			// Hand the delta back: the bytes were already counted out of the
+			// core's totals above, so a profile the manager no longer holds (a
+			// node deleted, a data directory switched away) would otherwise drop
+			// this interval on the floor and never attribute it to anything.
+			// Only when the baseline is still the one this poll wrote — a
+			// ResetMetrics or a fresh core in between owns the counters now.
+			a.trafficMu.Lock()
+			if a.lastUp == resp.UploadTotal {
+				a.lastUp -= dUp
+			}
+			if a.lastDown == resp.DownloadTotal {
+				a.lastDown -= dDown
+			}
+			a.trafficMu.Unlock()
 			continue
 		}
 		runtime.EventsEmit(a.curCtx(), "profile:traffic", map[string]interface{}{

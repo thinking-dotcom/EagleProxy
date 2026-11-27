@@ -19,7 +19,7 @@
     margin-right: var(--seat-offset, 0px);
     position: relative;
     border-top: 1px solid var(--line);
-    background: #10151c;
+    background: var(--bg-2);
     display: flex;
     flex-direction: column;
     height: clamp(120px, 26vh, 260px);
@@ -167,9 +167,17 @@
     background: var(--hover-bg);
 }
 
-.log-level[data-lvl='normal'] { color: var(--accent); }
-.log-level[data-lvl='warn'] { color: var(--amber); }
-.log-level[data-lvl='error'] { color: var(--red); }
+.log-level[data-lvl='normal'] {
+    color: var(--accent);
+}
+
+.log-level[data-lvl='warn'] {
+    color: var(--amber);
+}
+
+.log-level[data-lvl='error'] {
+    color: var(--red);
+}
 
 /* The trigger's own caret, in the row's colour: a triangle rather than a glyph keeps the
    word and the mark on the strip's one baseline. */
@@ -403,9 +411,12 @@
 }
 
 @keyframes logBreath {
-    0%, 100% {
+
+    0%,
+    100% {
         opacity: 1;
     }
+
     50% {
         opacity: .35;
     }
@@ -617,4 +628,3 @@
     padding-top: 0;
     border-top: 0;
 }
-

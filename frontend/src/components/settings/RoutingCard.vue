@@ -47,7 +47,10 @@ const routeWarnings = computed<string[]>(() => {
     if (!props.form) return [];
     const out: string[] = [];
     const read = (k: string) =>
-        String(props.form[k] ?? '').split('\n').map(s => s.trim()).filter(s => s !== '');
+        String(props.form[k] ?? '')
+            .split('\n')
+            .map((raw, idx) => ({line: raw.trim(), num: idx + 1}))
+            .filter(x => x.line !== '' && !x.line.startsWith('#'));
     const names: Record<string, string> = {
         direct_domain: t('routing.directDomain'),
         proxy_domain: t('routing.proxyDomain'),
@@ -56,33 +59,36 @@ const routeWarnings = computed<string[]>(() => {
         proxy_ip: t('routing.proxyIP'),
         block_ip: t('routing.blockIP'),
     };
-    const lists: Record<string, string[]> = {};
+    const lists: Record<string, {line: string; num: number}[]> = {};
     for (const k of Object.keys(names)) lists[k] = read(k);
     for (const [k, lines] of Object.entries(lists)) {
-        lines.forEach((line, i) => {
-            const at = `${names[k]} #${i + 1} 「${line}」`;
+        for (const {line, num} of lines) {
+            const at = `${names[k]} #${num} 「${line}」`;
             if (/[，。；：、（）【】""''？！]/.test(line)) out.push(`${at} ${t('warn.fullwidth')}`);
             else if (line.includes(',')) out.push(`${at} ${t('warn.comma')}`);
             else if (/\s/.test(line)) out.push(`${at} ${t('warn.space')}`);
-        });
+        }
     }
-    const claims: Record<string, string> = {};
-    const claim = (k: string, kind: string) => {
-        for (const line of lists[k]) {
-            const key = line.toLowerCase();
-            if (claims[key] && claims[key] !== kind) out.push(`「${line}」${t('warn.both')}`);
-            else claims[key] = kind;
+    const checkPair = (proxyKey: string, directKey: string) => {
+        const claims: Record<string, string> = {};
+        for (const [k, kind] of [[proxyKey, 'proxy'], [directKey, 'direct']] as const) {
+            for (const {line} of lists[k]) {
+                const key = line.toLowerCase();
+                if (claims[key] && claims[key] !== kind) out.push(`「${line}」${t('warn.both')}`);
+                else claims[key] = kind;
+            }
         }
     };
-    claim('proxy_domain', 'proxy');
-    claim('direct_domain', 'direct');
-    claim('proxy_ip', 'proxy');
-    claim('direct_ip', 'direct');
+    checkPair('proxy_domain', 'direct_domain');
+    checkPair('proxy_ip', 'direct_ip');
     return [...new Set(out)];
 });
 
 const routeCount = (keys: string[]) => computed(() =>
-    keys.reduce((total, key) => total + String(props.form?.[key] ?? '').split('\n').filter(line => line.trim()).length, 0),
+    keys.reduce((total, key) => total + String(props.form?.[key] ?? '')
+        .split('\n')
+        .map(s => s.trim())
+        .filter(s => s !== '' && !s.startsWith('#')).length, 0),
 );
 
 const directCount = routeCount(['direct_domain', 'direct_ip']);

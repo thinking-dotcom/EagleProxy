@@ -38,6 +38,7 @@ var (
 	pCreateCompatibleDC     = g32.NewProc("CreateCompatibleDC")
 	pCreateDIBSection       = g32.NewProc("CreateDIBSection")
 	pDeleteDC               = g32.NewProc("DeleteDC")
+	pDeleteObject           = g32.NewProc("DeleteObject")
 	pSelectObject           = g32.NewProc("SelectObject")
 
 	k32              = syscall.NewLazyDLL("Kernel32.dll")
@@ -51,6 +52,7 @@ var (
 	pCreatePopupMenu       = u32.NewProc("CreatePopupMenu")
 	pCreateWindowEx        = u32.NewProc("CreateWindowExW")
 	pDefWindowProc         = u32.NewProc("DefWindowProcW")
+	pDestroyMenu           = u32.NewProc("DestroyMenu")
 	pRemoveMenu            = u32.NewProc("RemoveMenu")
 	pDestroyWindow         = u32.NewProc("DestroyWindow")
 	pDispatchMessage       = u32.NewProc("DispatchMessageW")
@@ -58,11 +60,13 @@ var (
 	pGetCursorPos          = u32.NewProc("GetCursorPos")
 	pGetDC                 = u32.NewProc("GetDC")
 	pGetMessage            = u32.NewProc("GetMessageW")
+	pGetMonitorInfo        = u32.NewProc("GetMonitorInfoW")
 	pGetSystemMetrics      = u32.NewProc("GetSystemMetrics")
 	pInsertMenuItem        = u32.NewProc("InsertMenuItemW")
 	pLoadCursor            = u32.NewProc("LoadCursorW")
 	pLoadIcon              = u32.NewProc("LoadIconW")
 	pLoadImage             = u32.NewProc("LoadImageW")
+	pMonitorFromPoint      = u32.NewProc("MonitorFromPoint")
 	pPostMessage           = u32.NewProc("PostMessageW")
 	pPostQuitMessage       = u32.NewProc("PostQuitMessage")
 	pRegisterClass         = u32.NewProc("RegisterClassExW")
@@ -303,7 +307,11 @@ func (t *winTray) setTooltip(src string) error {
 
 	t.muNID.Lock()
 	defer t.muNID.Unlock()
-	copy(t.nid.Tip[:], b[:])
+	for i := range t.nid.Tip {
+		t.nid.Tip[i] = 0
+	}
+	n := copy(t.nid.Tip[:len(t.nid.Tip)-1], b)
+	t.nid.Tip[n] = 0
 	t.nid.Flags |= NIF_TIP
 	t.nid.Size = uint32(unsafe.Sizeof(*t.nid))
 
@@ -761,17 +769,37 @@ func (t *winTray) ShowMenu() error {
 		return err
 	}
 	pSetForegroundWindow.Call(uintptr(t.window))
-
-	// TrackPopupMenu only keeps the menu on the monitor, so anchoring its
-	// bottom edge to the cursor left it covering a taskbar docked on the top or
-	// left edge of the screen. Anchor inside the work area (which excludes
-	// docked taskbars) instead, choosing the alignment from the cursor edge.
+	// Clamp to the cursor's monitor work area (which
+	// excludes docked taskbars on that monitor) instead, choosing the alignment from
+	// the cursor edge.
 	x, y := p.X, p.Y
 	flags := uintptr(TPM_LEFTALIGN) // menu top edge at y
 	work := rect{}
-	if res, _, _ := pSystemParametersInfo.Call(
-		SPI_GETWORKAREA, 0, uintptr(unsafe.Pointer(&work)), 0,
-	); res != 0 {
+	gotWork := false
+	const MONITOR_DEFAULTTONEAREST = 2
+	type monitorInfo struct {
+		Size    uint32
+		Monitor rect
+		Work    rect
+		Flags   uint32
+	}
+	pt64 := uint64(uint32(p.X)) | (uint64(uint32(p.Y)) << 32)
+	if hMon, _, _ := pMonitorFromPoint.Call(uintptr(pt64), MONITOR_DEFAULTTONEAREST); hMon != 0 {
+		mi := monitorInfo{}
+		mi.Size = uint32(unsafe.Sizeof(mi))
+		if r, _, _ := pGetMonitorInfo.Call(hMon, uintptr(unsafe.Pointer(&mi))); r != 0 {
+			work = mi.Work
+			gotWork = true
+		}
+	}
+	if !gotWork {
+		if r, _, _ := pSystemParametersInfo.Call(
+			SPI_GETWORKAREA, 0, uintptr(unsafe.Pointer(&work)), 0,
+		); r != 0 {
+			gotWork = true
+		}
+	}
+	if gotWork {
 		if p.Y <= work.Top {
 			y = work.Top // taskbar on top: drop the menu below it
 		} else {
@@ -894,10 +922,14 @@ func iconToBitmap(hIcon Handle) (Handle, error) {
 	cx, _, _ := pGetSystemMetrics.Call(SM_CXSMICON)
 	cy, _, _ := pGetSystemMetrics.Call(SM_CYSMICON)
 	hMemBmp, err := create32BitHBitmap(hMemDC, int32(cx), int32(cy))
+	if err != nil {
+		return 0, err
+	}
 	hOriginalBmp, _, _ := pSelectObject.Call(hMemDC, hMemBmp)
 	defer pSelectObject.Call(hMemDC, hOriginalBmp)
 	res, _, err := pDrawIconEx.Call(hMemDC, 0, 0, uintptr(hIcon), cx, cy, 0, uintptr(0), DI_NORMAL)
 	if res == 0 {
+		pDeleteObject.Call(hMemBmp)
 		return 0, err
 	}
 	return Handle(hMemBmp), nil
@@ -1144,5 +1176,29 @@ func showMenuItem(item *MenuItem) {
 }
 
 func resetMenu() {
+	wt.muMenus.Lock()
+	if old, ok := wt.menus[0]; ok && old != 0 {
+		pDestroyMenu.Call(uintptr(old))
+	}
+	wt.menus = make(map[uint32]Handle)
+	wt.muMenus.Unlock()
+
+	wt.muMenuOf.Lock()
+	wt.menuOf = make(map[uint32]Handle)
+	wt.muMenuOf.Unlock()
+
+	wt.muVisibleItems.Lock()
+	wt.visibleItems = make(map[uint32][]uint32)
+	wt.muVisibleItems.Unlock()
+
+	wt.muMenuItemIcons.Lock()
+	for _, h := range wt.menuItemIcons {
+		if h != 0 {
+			pDeleteObject.Call(uintptr(h))
+		}
+	}
+	wt.menuItemIcons = make(map[uint32]Handle)
+	wt.muMenuItemIcons.Unlock()
+
 	wt.createMenu()
 }

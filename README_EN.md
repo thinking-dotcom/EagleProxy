@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/sala-coding/EagleProxy/releases/latest"><img src="https://img.shields.io/github/v/release/sala-coding/EagleProxy?style=flat-square" alt="release"></a>
+  <a href="https://github.com/thinking-dotcom/EagleProxy/releases/latest"><img src="https://img.shields.io/github/v/release/thinking-dotcom/EagleProxy?style=flat-square" alt="release"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0b6cbd?style=flat-square" alt="platform">
   <img src="https://img.shields.io/badge/core-sing--box-2f7d5a?style=flat-square" alt="core">
   <img src="https://img.shields.io/badge/ui-4%20languages-6e6a86?style=flat-square" alt="languages">
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/sala-coding/EagleProxy?style=flat-square" alt="license"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/thinking-dotcom/EagleProxy?style=flat-square" alt="license"></a>
 </p>
 
 <p align="center">
@@ -18,12 +18,12 @@
   <img src=".github/assets/hero.png" width="100%" alt="EagleProxy main window">
 </p>
 <p align="center">
-  <sub>A sing-box desktop client built for Windows<br>Subscriptions, nodes, two modes, rules and DNS — on one screen, predictable throughout</sub>
+  <sub>Every line, one window. Subscriptions, nodes, two modes, rules and DNS — clear at a glance, instant to switch, steady to run.</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/sala-coding/EagleProxy/releases/latest"><img src="https://img.shields.io/badge/DOWNLOAD-FULL%20ZIP-2f7d5a?style=for-the-badge" alt="download full"></a>
-  <a href="https://github.com/sala-coding/EagleProxy/releases/latest"><img src="https://img.shields.io/badge/DOWNLOAD-EXE%20ONLY-0b6cbd?style=for-the-badge" alt="download exe"></a>
+  <a href="https://github.com/thinking-dotcom/EagleProxy/releases/latest"><img src="https://img.shields.io/badge/DOWNLOAD-FULL%20ZIP-2f7d5a?style=for-the-badge" alt="download full"></a>
+  <a href="https://github.com/thinking-dotcom/EagleProxy/releases/latest"><img src="https://img.shields.io/badge/DOWNLOAD-EXE%20ONLY-0b6cbd?style=for-the-badge" alt="download exe"></a>
 </p>
 <p align="center">
   <sub>Unzip and run · no registry · no service · data stays in its own folder</sub>
@@ -31,29 +31,42 @@
 
 ---
 
-## ✨ Features
+## ✨ Six things. One window.
 
-| Feature | Description |
+| | |
 |---|---|
-| **📥 Subscriptions** | Import by link, or read local sing-box / Clash config files directly; quota and expiry parsed, with export back to sing-box / Clash / share links |
-| **⚡ Hot switch** | Change node within a group, the core keeps running; TUN is prewarmed, the first switch waits for nothing |
-| **🧭 Two modes** | System proxy / TUN, one click on the rail; the system proxy bypass list is yours to edit |
-| **📡 LAN sharing** | One address for the whole network, live device count on the status bar |
-| **🧱 Rules and DNS** | `.srs` rule sets managed per country, two lists, the fastest picked automatically |
-| **🔎 Insight** | Live connection list with one-click close, traffic counters, colour-coded logs |
+| **📥 Subscribe in one paste** | Drop a link or a local config; quota and expiry are read for you. Export back to sing-box, Clash or share links whenever you like. |
+| **⚡ Switch without a stutter** | Change nodes inside a group while the core keeps running. TUN is prewarmed — the first switch waits for nothing. |
+| **🧭 Two modes, one click** | System proxy or TUN. Write your own bypass list and decide exactly who goes direct. |
+| **📡 One endpoint for everyone** | Share the LAN with every device on the same Wi-Fi; the live device count sits right there. |
+| **🧱 Rules and DNS, your call** | `.srs` rule sets by country, two resolver lists measured automatically — the fastest wins. |
+| **🔎 Traffic you can see** | Close any live connection in one click; an hourly direct/proxy chart and colour-coded logs make the rest obvious. |
 
 <p align="center">
-  <sub>Also: global hotkeys and a tray icon · 简体中文 / English / Русский / فارسی · update check on the About card</sub>
+  <sub>Plus: global hotkeys and a tray icon · 简体中文 / English / Русский / فارسی · one-click update check on the About card</sub>
 </p>
 
-## 📸 Screenshots
+---
+
+## 🖥 A look inside
 
 <p align="center">
-  <img src=".github/assets/gallery.png" width="100%" alt="subscriptions, connections and settings">
+  <img src=".github/assets/workspace.png" width="100%" alt="Subscriptions and settings share one window">
 </p>
 <p align="center">
-  <sub>Subscriptions drawer (quota bars) · live connections (chains, one-click close) · settings dock</sub>
+  <sub>Subscriptions and settings share one window — pick on the left, read on the right. Connections, themes and notifications share a side panel of their own.</sub>
 </p>
+
+- **Node list** — table or cards, columns sized to their content, results auto-sorted after a test
+- **Right rail** — the running node, live rates and curve, an hourly direct/proxy chart; folds into an icon strip
+- **Workspace** — subscription cards and settings in one window; option cards on the left, the chosen page on the right
+- **Side panel** — connections, themes (hover to preview) and notifications, one card each
+
+<p align="center">
+  <sub>The window opens at 1200×600 — its minimum too. Maximise whenever you want more room.</sub>
+</p>
+
+---
 
 ## 🚀 Quick start
 
@@ -62,11 +75,13 @@
 | `Eagle-v*-windows-full.zip` | first install | `Eagle.exe` + the `sing-box\` core folder, unzip and run |
 | `Eagle-v*-windows.exe` | upgrade in place | the program only, drop it over the old copy |
 
-1. Download the **full zip** from [Releases](https://github.com/sala-coding/EagleProxy/releases/latest) and unzip anywhere (keep `Eagle.exe` and `sing-box\` side by side)
-2. Run `Eagle.exe`, import a subscription or paste share links
-3. Pick a node in the table and press Start
+1. Download the **full zip** from [Releases](https://github.com/thinking-dotcom/EagleProxy/releases/latest) and unzip anywhere (keep `Eagle.exe` and `sing-box\` side by side)
+2. Run `Eagle.exe`, paste a subscription or share link
+3. Pick a node, then press Start on the node card in the right rail (or double-click the row)
 
 > **Requirements**: Windows 10 / 11 x64. The app offers to install the WebView2 runtime when it is missing; TUN mode asks for administrator rights the first time it is switched on.
+
+---
 
 ## 🧩 The core
 

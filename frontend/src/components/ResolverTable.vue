@@ -109,21 +109,17 @@ const pull = ref(0);
 // the one thing this must not do.
 let drag: {x: number; moved: boolean} | null = null;
 let turned = false;
+let turnedTimer = 0;
 
-// The box is the size of the space it is given — the card's height, less the caption and
-// the pager — and that size is what the pages are cut to.
-//
-// Settled rather than followed: a window resize reports itself once per frame, and a
-// setState for each of those re-renders the whole application to decide a page size
-// nobody can read while the window is still moving. The first measurement is taken
-// straight away — the box has to have a size before it is drawn — and the ones a
-// resize brings wait for the move to stop.
 let ro: ResizeObserver | null = null;
 let settle = 0;
 onMounted(() => {
     const el = boxRef.value;
     if (!el) return;
-    const read = () => { box.value = {w: el.clientWidth, h: el.clientHeight}; };
+    const read = () => {
+        box.value = {w: el.clientWidth, h: el.clientHeight};
+        if (metrics.value.row === 0) measureRows();
+    };
     read();
     const measure = () => {
         clearTimeout(settle);
@@ -135,6 +131,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
     ro?.disconnect();
     clearTimeout(settle);
+    clearTimeout(turnedTimer);
 });
 
 // The row and heading heights come off the rendered list rather than from constants: the
@@ -163,7 +160,7 @@ const measureRows = () => {
     const next = {row: row.offsetHeight, head: grp?.offsetHeight ?? 0};
     if (metrics.value.row !== next.row || metrics.value.head !== next.head) metrics.value = next;
 };
-watch([() => props.scale, boxRef], () => measureRows(), {flush: 'post'});
+watch([() => props.scale, boxRef], () => measureRows(), {flush: 'post', immediate: true});
 
 // The faces are cut by plan, not by probing the card. Asking the card for height put
 // the arithmetic at the mercy of a min-height floor: a floor that returned a hundred
@@ -174,18 +171,20 @@ watch([() => props.scale, boxRef], () => measureRows(), {flush: 'post'});
 // the fullest face and no taller — see boxH below. The rows agree on one height
 // for the arithmetic to hold (a fixed line-height on the cells, see .dns-row), so a
 // cut row cannot hide behind a taller cell.
-const pagesN = computed(() => items.value.length > 0 ? Math.max(1, Math.round(items.value.length / 7)) : 1);
-const baseShare = computed(() => Math.floor(items.value.length / pagesN.value));
-const extraShare = computed(() => items.value.length - baseShare.value * pagesN.value);
-const per = computed(() => baseShare.value + (extraShare.value > 0 ? 1 : 0));
+// The face holds a fixed number of rows. Spreading the list evenly over a page count
+// derived from it made the visible height move against the list: ten entries filled one
+// face of ten rows, the eleventh made two faces of six, and eighteen dropped the face to
+// six rows again — one more resolver showed fewer of them. A fixed cut is also what the
+// box's own height is then constant at: a list that grows adds a face instead of
+// re-cutting the ones already there.
+const FACE_ROWS = 7;
+// The tallest face: every face holds FACE_ROWS until the list runs short of them.
+const per = computed(() => Math.min(FACE_ROWS, items.value.length));
 const pages = computed<RotorItem[][]>(() => {
     if (!metrics.value.row || items.value.length === 0) return [items.value];
     const out: RotorItem[][] = [];
-    let i = 0;
-    for (let p = 0; p < pagesN.value; p++) {
-        const share = baseShare.value + (p < extraShare.value ? 1 : 0);
-        out.push(items.value.slice(i, i + share));
-        i += share;
+    for (let i = 0; i < items.value.length; i += FACE_ROWS) {
+        out.push(items.value.slice(i, i + FACE_ROWS));
     }
     return out;
 });
@@ -250,35 +249,61 @@ const angle = computed(() => -page.value * viewStep.value
 // is clamped the same way here: a turn steps from the page on screen, never from one
 // the card is too short to show.
 const turn = (d: number) => {
+    menu.value = null;
     pageWanted.value = Math.max(0, Math.min(count.value - 1, Math.min(pageWanted.value, count.value - 1) + d));
 };
 
+// The release is listened for on the window as well as on the box. Capture is only
+// taken once the pointer has travelled far enough to be a drag, so a press that moves a
+// pixel or two and leaves the element never gets captured — its pointerup lands
+// elsewhere, the box never hears it, and the drag stayed half-open until the next
+// press: the rotor kept its tilt and `.dragging` stayed on. These two listeners are
+// that release's fallback; the box's own handlers take them off on the way out.
+const detachRelease = () => {
+    window.removeEventListener('pointerup', onUp, true);
+    window.removeEventListener('pointercancel', onCancel, true);
+};
 const onDown = (e: PointerEvent) => {
-    if (e.button !== 0 || count.value < 2) return;
+    if (e.button !== 0 || count.value < 2 || menu.value) return;
+    detachRelease();
     drag = {x: e.clientX, moved: false};
     turned = false;
     dragging.value = true;
-    (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onCancel, true);
 };
 const onMove = (e: PointerEvent) => {
     // Guarded on the ref rather than on `dragging`: both handlers run in the same
     // gesture, and a state set a moment ago has not come back round as a render yet.
     if (!drag) return;
     const dx = e.clientX - drag.x;
-    if (Math.abs(dx) > 4) drag.moved = true;
+    if (Math.abs(dx) > 4 && !drag.moved) {
+        drag.moved = true;
+        try {
+            (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+        } catch { /* pointer capture is best-effort */ }
+    }
     pull.value = dx;
 };
+const onCancel = () => {
+    detachRelease();
+    if (!drag) return;
+    drag = null;
+    dragging.value = false;
+    pull.value = 0;
+};
 const onUp = (e: PointerEvent) => {
+    detachRelease();
     const gesture = drag;
     if (!gesture) return;
     drag = null;
     dragging.value = false;
     pull.value = 0;
     turned = gesture.moved;
-    // Cleared in a task of its own: the click this gesture may still deliver comes
-    // straight after this event, and anything later is a fresh intention.
-    if (turned) window.setTimeout(() => { turned = false; }, 0);
-    // A nudge is not a turn: the box only moves on with a gesture that meant to.
+    if (turned) {
+        clearTimeout(turnedTimer);
+        turnedTimer = window.setTimeout(() => { turned = false; }, 0);
+    }
     const dx = e.clientX - gesture.x;
     if (Math.abs(dx) > 40) turn(dx < 0 ? 1 : -1);
 };
@@ -397,7 +422,7 @@ const menuStyle = computed(() => {
              :class="`dns-rotor${dragging ? ' dragging' : ''}${count < 2 ? ' static' : ''}`"
              :style="boxStyle"
              @pointerdown="onDown" @pointermove="onMove"
-             @pointerup="onUp" @pointercancel="onUp">
+             @pointerup="onUp" @pointercancel="onCancel">
             <div class="dns-rotor-track"
                  :style="{
                      transform: `translateZ(${-radius}px) rotateY(${angle}deg)`,

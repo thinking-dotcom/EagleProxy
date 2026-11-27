@@ -209,7 +209,7 @@ func walkRuleSetFiles(dir string, fn func(tag, folder string, fi os.FileInfo)) {
 					continue
 				}
 				if fi, err := se.Info(); err == nil {
-					fn(strings.TrimSuffix(se.Name(), ".srs"), e.Name(), fi)
+					fn(strings.TrimSuffix(se.Name(), filepath.Ext(se.Name())), e.Name(), fi)
 				}
 			}
 			continue
@@ -218,7 +218,7 @@ func walkRuleSetFiles(dir string, fn func(tag, folder string, fi os.FileInfo)) {
 			continue
 		}
 		if fi, err := e.Info(); err == nil {
-			fn(strings.TrimSuffix(e.Name(), ".srs"), "", fi)
+			fn(strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())), "", fi)
 		}
 	}
 }
@@ -310,7 +310,6 @@ func (a *App) RemoveRuleSet(tag string) error {
 	// Everything below is the read-modify-write of the two note files, so it is held
 	// together: see ruleSetMu.
 	ruleSetMu.Lock()
-	defer ruleSetMu.Unlock()
 	// The country note goes with the file it was made for. A leftover would say a rule
 	// set is still in the fold that the directory no longer holds.
 	if m := a.loadRuleSetCountries(); m[tag] != "" {
@@ -323,6 +322,7 @@ func (a *App) RemoveRuleSet(tag string) error {
 		delete(v, tag)
 		_ = a.saveRuleSetVersions(v)
 	}
+	ruleSetMu.Unlock()
 	// The rule set is gone, so whatever the core built out of it is stale too: the file
 	// it read at start-up is no longer the one on disk.
 	a.ruleSetsChanged()
@@ -428,7 +428,6 @@ func (a *App) ImportRuleSets(paths []string, country string) (written int, retEr
 	// The country notes and the version records below are read here and written at the
 	// end: the whole sequence is one edit of them (see ruleSetMu).
 	ruleSetMu.Lock()
-	defer ruleSetMu.Unlock()
 	countries := a.loadRuleSetCountries()
 	// Whatever the loop has already filed is on disk and the next start reads it, so
 	// the notes and the rebuild are owed even when a later file is refused. Returning
@@ -439,6 +438,7 @@ func (a *App) ImportRuleSets(paths []string, country string) (written int, retEr
 		if err := a.saveRuleSetCountries(countries); err != nil && retErr == nil {
 			retErr = err
 		}
+		ruleSetMu.Unlock()
 		if written > 0 {
 			a.ruleSetsChanged()
 		}

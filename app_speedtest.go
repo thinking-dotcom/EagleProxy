@@ -24,6 +24,8 @@ func speedtestCategory(mode int) string {
 		return "speedtest-full"
 	case speedtest.ModeSpeedTest:
 		return "speedtest-download"
+	case speedtest.ModePurity:
+		return "speedtest-purity"
 	default:
 		return "speedtest-url"
 	}
@@ -51,6 +53,7 @@ type SpeedTestResult struct {
 	Latency   int     `json:"latency"`
 	DownSpeed float64 `json:"downSpeed"`
 	UpSpeed   float64 `json:"upSpeed"`
+	Purity    int     `json:"purity"`
 	Error     string  `json:"error"`
 	Report    string  `json:"report"`
 }
@@ -142,6 +145,8 @@ func speedtestModeName(mode int) string {
 		return "完整测试"
 	case speedtest.ModeSpeedTest:
 		return "速度测试"
+	case speedtest.ModePurity:
+		return "净度测试"
 	default:
 		return "延迟测试"
 	}
@@ -158,9 +163,13 @@ func (a *App) speedtestResultLine(r SpeedTestResult) string {
 	if ent := a.curMgr().SnapshotProfile(r.ID); ent != nil {
 		label = fmt.Sprintf("#%d %s %s", ent.ID, ent.DisplayName(), ent.DisplayAddress())
 	}
-	// The speed modes report rates, the latency mode reports a milliseconds count.
+	// The speed modes report rates, the latency mode reports a milliseconds count,
+	// and the purity mode reports the score itself.
 	value := fmt.Sprintf("%d ms", r.Latency)
-	if r.Mode != speedtest.ModeURLTest {
+	switch r.Mode {
+	case speedtest.ModePurity:
+		value = fmt.Sprintf("%d%%", r.Purity)
+	case speedtest.ModeFullTest, speedtest.ModeSpeedTest:
 		value = fmt.Sprintf("↓ %.2f MB/s", r.DownSpeed)
 		if r.UpSpeed != 0 {
 			value = fmt.Sprintf("%s ↑ %.2f MB/s", value, r.UpSpeed)
@@ -224,9 +233,14 @@ func (a *App) speedtest(ids []int, mode int, title string) ([]SpeedTestResult, e
 		// always describes the latest test of that mode. The heading carries its
 		// type like every other line: the panel translates the words around it,
 		// so the run's caption follows the window's language.
-		logs.Truncate(category)
-		logs.Section(category, logstore.Stamp("[测速] "+title+" · "+speedtestModeName(mode)+" · "+strconv.Itoa(len(ids))+" 个节点"))
-		a.emitLog("core", logstore.Stamp("[测速] 测速日志: "+logs.Path(category, time.Now())))
+		a.speedtestMu.Lock()
+		isCur := a.speedtestCtx == ctx && ctx.Err() == nil
+		a.speedtestMu.Unlock()
+		if isCur {
+			logs.Truncate(category)
+			logs.Section(category, logstore.Stamp("[测速] "+title+" · "+speedtestModeName(mode)+" · "+strconv.Itoa(len(ids))+" 个节点"))
+			a.emitLog("core", logstore.Stamp("[测速] 测速日志: "+logs.Path(category, time.Now())))
+		}
 	}
 
 	n := a.curSetting().TestConcurrent
@@ -299,6 +313,8 @@ loop:
 				// failed measurement of that metric, 0 means "never measured", and a
 				// direction that was never reached keeps what it had.
 				switch mode {
+				case speedtest.ModePurity:
+					e.Purity = r.Purity
 				case speedtest.ModeSpeedTest:
 					e.DownSpeed = r.DownSpeed
 					if r.UpSpeed != 0 {
@@ -348,6 +364,14 @@ loop:
 func runSpeedTest(r *speedtest.Runner, ent *db.ProxyEntity, mode int) SpeedTestResult {
 	res := SpeedTestResult{ID: ent.ID, Mode: mode}
 	switch mode {
+	case speedtest.ModePurity:
+		purity, err := r.RunPurityTest(ent)
+		if err != nil {
+			res.Error = err.Error()
+			res.Purity = -1
+		} else {
+			res.Purity = purity
+		}
 	case speedtest.ModeFullTest:
 		ms, down, up, report, err := r.RunFullTest(ent)
 		res.Latency, res.DownSpeed, res.UpSpeed = ms, down, up

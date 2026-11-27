@@ -87,7 +87,7 @@
    whole of it stays readable, and the key still rides the title. A row whose
    label takes two lines takes its control down with it — the cost of showing
    everything, chosen over the truncation that hid it. */
-.set-group .jf-field > label {
+.set-group .jf-field>label {
     margin: 0;
     text-align: left;
     overflow-wrap: anywhere;
@@ -115,7 +115,7 @@
     gap: 4px;
 }
 
-.set-group .jf-field.jf-stack > label {
+.set-group .jf-field.jf-stack>label {
     text-align: left;
     overflow: visible;
     text-overflow: clip;
@@ -128,7 +128,7 @@
    right-hand label against a value on the next half of the same line names nothing
    on its side; left, the name sits with the line it names, the way its own stacked
    rows already read. */
-.set-tun .jf-field > label {
+.set-tun .jf-field>label {
     text-align: left;
 }
 
@@ -137,13 +137,13 @@
    down the same edge, and a right-hand label against a left-hand value reads as two
    columns that never meet. The card that catches whatever is left over (the one with
    no subject of its own) is a raw card too, and it reads the same way as the rest. */
-.set-json .jf-field > label {
+.set-json .jf-field>label {
     text-align: left;
 }
 
 /* The last row of a card sits on the card's own padding rather than adding to it:
    without this the bottom of every group comes out deeper than its sides. */
-.set-group > :last-child {
+.set-group> :last-child {
     margin-bottom: 0;
 }
 
@@ -164,7 +164,7 @@
     margin-bottom: 6px;
 }
 
-.set-group .jf-check + .jf-check {
+.set-group .jf-check+.jf-check {
     margin-top: 3px;
 }
 
@@ -382,7 +382,9 @@
     cursor: pointer;
 }
 
-.tone-color::-webkit-color-swatch-wrapper { padding: 2px; }
+.tone-color::-webkit-color-swatch-wrapper {
+    padding: 2px;
+}
 
 .tone-color::-webkit-color-swatch {
     border: none;
@@ -467,20 +469,66 @@
 }
 
 /* the cool eight */
-.theme-swatch[data-swatch="tokyo-night"] { --sw-bg: #1a1b26; --sw-accent: #7aa2f7; }
-.theme-swatch[data-swatch="catppuccin"]  { --sw-bg: #1e1e2e; --sw-accent: #b4befe; }
-.theme-swatch[data-swatch="oceanic"]     { --sw-bg: #1b2b34; --sw-accent: #6699cc; }
-.theme-swatch[data-swatch="aurora"]      { --sw-bg: #0e2229; --sw-accent: #34d3a6; }
+.theme-swatch[data-swatch="tokyo-night"] {
+    --sw-bg: #1a1b26;
+    --sw-accent: #7aa2f7;
+}
+
+.theme-swatch[data-swatch="catppuccin"] {
+    --sw-bg: #1e1e2e;
+    --sw-accent: #b4befe;
+}
+
+.theme-swatch[data-swatch="oceanic"] {
+    --sw-bg: #1b2b34;
+    --sw-accent: #6699cc;
+}
+
+.theme-swatch[data-swatch="aurora"] {
+    --sw-bg: #0e2229;
+    --sw-accent: #34d3a6;
+}
 
 /* the warm eight */
-.theme-swatch[data-swatch="everforest"]  { --sw-bg: #2b3339; --sw-accent: #a7c080; }
-.theme-swatch[data-swatch="coffee"]      { --sw-bg: #241e1a; --sw-accent: #d29a5f; }
-.theme-swatch[data-swatch="sunset"]      { --sw-bg: #221427; --sw-accent: #ff8c5a; }
-.theme-swatch[data-swatch="clay"]        { --sw-bg: #2b1f18; --sw-accent: #d1785a; }
-.theme-swatch[data-swatch="ember"]       { --sw-bg: #241413; --sw-accent: #e07a4c; }
-.theme-swatch[data-swatch="bordeaux"]    { --sw-bg: #201217; --sw-accent: #d97687; }
-.theme-swatch[data-swatch="amber"]       { --sw-bg: #241b0e; --sw-accent: #d9a53e; }
-.theme-swatch[data-swatch="cinnamon"]    { --sw-bg: #231712; --sw-accent: #c46a3e; }
+.theme-swatch[data-swatch="everforest"] {
+    --sw-bg: #2b3339;
+    --sw-accent: #a7c080;
+}
+
+.theme-swatch[data-swatch="coffee"] {
+    --sw-bg: #241e1a;
+    --sw-accent: #d29a5f;
+}
+
+.theme-swatch[data-swatch="sunset"] {
+    --sw-bg: #221427;
+    --sw-accent: #ff8c5a;
+}
+
+.theme-swatch[data-swatch="clay"] {
+    --sw-bg: #2b1f18;
+    --sw-accent: #d1785a;
+}
+
+.theme-swatch[data-swatch="ember"] {
+    --sw-bg: #241413;
+    --sw-accent: #e07a4c;
+}
+
+.theme-swatch[data-swatch="bordeaux"] {
+    --sw-bg: #201217;
+    --sw-accent: #d97687;
+}
+
+.theme-swatch[data-swatch="amber"] {
+    --sw-bg: #241b0e;
+    --sw-accent: #d9a53e;
+}
+
+.theme-swatch[data-swatch="cinnamon"] {
+    --sw-bg: #231712;
+    --sw-accent: #c46a3e;
+}
 
 /* In a card that shares its row the label column is gone: 150px of right-aligned
    text beside a field would leave the field about as wide as the label it names. The
@@ -501,7 +549,7 @@
 .settings-dock {
     position: fixed;
     z-index: 89;
-    left: var(--rail-w, 40px);
+    right: var(--rail-w, 40px);
     /* standing on the bar: its own edge rides the bar's top, the way the exit panel
        and the two menus beside it do. */
     bottom: var(--status-h, 30px);
@@ -516,8 +564,8 @@
        raw-settings rows were being laid out in — forty more is the difference
        between a column of ellipses and a column of values. */
     --dock-size: min(540px,
-        calc(100vw - 48px),
-        calc(100vh - var(--status-h, 30px) - var(--titlebar-h, 34px) - 12px));
+            calc(100vw - 48px),
+            calc(100vh - var(--status-h, 30px) - var(--titlebar-h, 34px) - 12px));
     width: var(--dock-size);
     height: var(--dock-size);
     display: grid;
@@ -545,7 +593,7 @@
        anxiously springing all the way from the floor would be the tray announcing
        itself; this one is a drawer pulled up one stop, and short travel + a slow
        tail is the whole read. */
-    transform-origin: left bottom;
+    transform-origin: right bottom;
     animation: dockIn .3s cubic-bezier(.05, .68, .24, 1) both;
 }
 
@@ -580,6 +628,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+
     /* Arrival: no motion at all — the panel is simply there. The pair used to
        share one fadeOut rule, which meant a machine with animations turned off
        got a dock that arrived already invisible: present in the DOM, laid out,
@@ -588,6 +637,7 @@
     .settings-dock {
         animation: none;
     }
+
     /* Exit: the short fade is the one motion kept, so a dismissal still reads
        as one. */
     .settings-dock.closing {
@@ -713,12 +763,12 @@
    the port keeps the four digits it holds, and the buttons keep their own width, so a
    window narrow enough to wrap them wraps them as a pair rather than stretching one
    across a line of its own. */
-.settings-dock .port-stack > .input-row {
+.settings-dock .port-stack>.input-row {
     flex-wrap: wrap;
     gap: 6px;
 }
 
-.settings-dock .port-stack > .input-row > input.mono {
+.settings-dock .port-stack>.input-row>input.mono {
     flex: 1 1 110px;
 }
 
@@ -726,11 +776,11 @@
    without the tie broken it took the address's floor as well as its own — the number
    came out as wide as the address, which is what pushed the second probe onto a line
    of its own with the row still half empty. */
-.settings-dock .port-stack > .input-row > input.port-num {
+.settings-dock .port-stack>.input-row>input.port-num {
     flex: 0 0 78px;
 }
 
-.settings-dock .port-stack > .input-row > .btn {
+.settings-dock .port-stack>.input-row>.btn {
     flex: 0 0 auto;
     padding: 4px 8px;
 }
@@ -902,6 +952,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+
     /* the travel is what this setting asks to be spared; the cards still change */
     .set-slide {
         transition: visibility .01s;
@@ -932,7 +983,7 @@
     gap: 8px;
 }
 
-.set-group.set-side-labels .jf-field > label {
+.set-group.set-side-labels .jf-field>label {
     text-align: left;
 }
 
@@ -982,14 +1033,14 @@
     gap: 10px;
 }
 
-.settings-dock .rt-dns > .dns-col:last-child::before {
+.settings-dock .rt-dns>.dns-col:last-child::before {
     display: none;
 }
 
 /* Three digits and a unit word are what the latency column ever holds ("240 ms" is a slow
    resolver), and the width it gives back goes to the name — the column that has to hold
    "Cloudflare (one.one.one.one)" beside a bare number. */
-.settings-dock .dns-table-head > span:nth-child(2),
+.settings-dock .dns-table-head>span:nth-child(2),
 .settings-dock .dns-row-ms {
     flex: 0 0 44px;
 }
@@ -1172,8 +1223,7 @@
            so its seat transitions with the gutter and the two are in step by
            construction. Carrying the offset in both would move it twice. */
         transform:
-            perspective(1100px) rotateY(-72deg)
-            translateX(calc(-1 * (var(--panel-w, 430px) + var(--panel-gap, 8px))));
+            perspective(1100px) rotateY(-72deg) translateX(calc(-1 * (var(--panel-w, 430px) + var(--panel-gap, 8px))));
     }
 
     /* Two and a half degrees past flat, given back over the last fifth of the swing. A
@@ -1253,6 +1303,7 @@
        back only when this has finished */
     animation-delay: 0s;
 }
+
 .modal {
     width: 520px;
     max-width: 92vw;
@@ -1372,8 +1423,8 @@
    dim ink) lifted it off the line the three real buttons stand on — so the row read
    as two heights and two colours. And the row is a footnote to the dialog rather than
    its subject: 26px instead of the button's usual 30. */
-.modal-foot > .btn,
-.modal-foot > label.btn {
+.modal-foot>.btn,
+.modal-foot>label.btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1385,13 +1436,13 @@
     line-height: 1;
 }
 
-.modal-foot > label.btn {
+.modal-foot>label.btn {
     color: var(--text);
     cursor: pointer;
 }
 
 .code {
-    background: #10151c;
+    background: var(--bg-2);
     border: 1px solid var(--line);
     border-radius: 8px;
     padding: 12px;
@@ -1437,10 +1488,13 @@
    an effect the eye never saw. The glow is the icon's own colour breathing;
    opacity and transform alone, on the compositor. */
 @keyframes toggleIconGlow {
-    0%, 100% {
+
+    0%,
+    100% {
         opacity: .18;
         transform: scale(.85);
     }
+
     50% {
         opacity: 1;
         transform: scale(1.08);
@@ -1462,15 +1516,19 @@
 }
 
 @keyframes toggleIconBusy {
-    0%, 100% {
+
+    0%,
+    100% {
         opacity: 1;
     }
+
     50% {
         opacity: .35;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
+
     .appnav-btn.switch.active .ic,
     .appnav-btn.switch.busy .ic {
         animation: none;
@@ -1495,12 +1553,12 @@
    tall node list could squeeze it and slide the status bar up the window. */
 .bottom-dock {
     flex: 0 0 auto;
-    /* Pulled back out of .app's left padding by exactly the gutter, which is what
-       makes the bar the full width of the window instead of stopping where the drawer
+    /* Pulled back out of .app's right padding by exactly the gutter, which is what
+       makes the bar the full width of the window instead of stopping where the rail
        begins. The gutter is the rail plus the drawer when it is out, so this is the one
        declaration that has to follow it; the bar's contents are held to the right, so
        nothing inside it moves when the drawer opens and closes. */
-    margin-left: calc(0px - var(--rail-w, 40px));
+    margin-right: calc(0px - var(--rail-w, 40px));
 }
 
 .sidebar-title {
@@ -1599,7 +1657,7 @@
     grid-area: 2 / 3;
 }
 
-.dns-obj-row + .dns-obj-row {
+.dns-obj-row+.dns-obj-row {
     border-top: 1px solid var(--line);
 }
 
@@ -1652,7 +1710,7 @@
 
 .rawjson {
     width: 100%;
-    background: #10151c;
+    background: var(--bg-2);
     border: 1px solid var(--line);
     border-radius: 8px;
     color: var(--text);
@@ -1689,7 +1747,7 @@
 /* A field's own name is read before its value, so it wears the ink the values wear
    rather than the dimmer one the hints use: at --text-dim the whole card read as
    grey type on a dark ground, which is what "不够白" was. */
-.jf-field > label {
+.jf-field>label {
     display: block;
     font-size: 0.75rem;
     color: var(--text);
@@ -1757,7 +1815,7 @@
     padding: 8px 11px;
 }
 
-.settings-dock .set-group .jf-field:has(> label):not(.jf-object, .jf-stack, .jf-long):not(:has(.hk-input)):has(input:not([type="checkbox"]), select, .rt-select) > label {
+.settings-dock .set-group .jf-field:has(> label):not(.jf-object, .jf-stack, .jf-long):not(:has(.hk-input)):has(input:not([type="checkbox"]), select, .rt-select)>label {
     margin: 0;
     text-align: left;
     white-space: nowrap;
@@ -1795,7 +1853,7 @@
 }
 
 /* A note under a field belongs under the whole row, not under the value alone. */
-.settings-dock .set-group .jf-field:has(> label):not(.jf-object, .jf-stack, .jf-long):not(:has(.hk-input)):has(input:not([type="checkbox"]), select, .rt-select) > .jf-hint {
+.settings-dock .set-group .jf-field:has(> label):not(.jf-object, .jf-stack, .jf-long):not(:has(.hk-input)):has(input:not([type="checkbox"]), select, .rt-select)>.jf-hint {
     grid-column: 1 / -1;
 }
 
@@ -1851,7 +1909,7 @@
     margin-top: 10px;
 }
 
-.jf-field.jf-long > label {
+.jf-field.jf-long>label {
     position: absolute;
     top: 0;
     left: 9px;
@@ -1871,7 +1929,7 @@
     grid-template-columns: 1fr;
 }
 
-.set-group .jf-nested .jf-field > label {
+.set-group .jf-nested .jf-field>label {
     text-align: left;
 }
 
@@ -2032,60 +2090,6 @@
     overflow-y: auto;
 }
 
-/* The live rates, in the bar's right-hand group on the exit address's left (see
-   .status-right): a figure the reader glances at, seated with the session's other
-   addresses rather than holding the bar's floor on its own. It spent a while as a
-   capsule floating at the top of the window — centred on it, and ducking out of sight
-   whenever the pointer was over the app — and time at the bar's far left after that,
-   before this. Bare figures, with no capsule drawn round them: the bar's own surface is
-   the frame, and a second one inside it read as a card somebody had dropped on the
-   floor. The two directions are told apart by weight and colour instead, which is all
-   they ever needed. */
-.traffic {
-    /* A readout of what is moving, seated in the right group between the hairline
-       and the exit address. */
-    display: flex;
-    align-items: center;
-    height: 22px;
-    font-size: 0.6875rem;
-    color: var(--text-dim);
-    font-family: var(--font-ui);
-    /* No gap of its own: the two fields are already sitting in fixed frames with their
-       contents centred, and a gap on top of that made the space between the directions
-       wider than the space at either end by an amount that varied with the figures. With
-       it at zero the readout has one rhythm — half a field's slack outside each rate,
-       a whole one between them. */
-    gap: 0;
-}
-
-/* One field per direction. The frame is a compromise: wide enough that the
-   everyday range — "0 B/s" through "1023.9 KB/s" and "99.9 MB/s" — never
-   resizes the capsule, narrow enough that the idle readout is not mostly empty
-   space. fmtRate can still return something wider ("1023.9 MB/s"), and beyond
-   the frame the field simply grows; a width jump at rates that high is rarer
-   than a permanently oversized pill at rates people actually see.
-   The arrow is the anchor at the field's left and the number grows away from it,
-   so the two directions stay put inside a fixed frame. */
-.traffic .rate {
-    min-width: 10ch;
-    /* The field is fixed, so where the text sits inside it is a choice rather than a
-       consequence. Centred, the two directions balance either side of the capsule's
-       middle — a gap of half a field's slack on the outside of each, a whole one
-       between them. Left, which is what a fixed field gives you by doing nothing, the
-       two rates both hugged their own left edge and the readout had a hole through the
-       middle of it. */
-    text-align: center;
-}
-
-/* The readout is permanent (always mounted, see StatusDock): the idle state is
-   "0 B/s" on both directions rather than an absent block, and that reading
-   keeps the dim rate colour — a lit green nought would read as traffic that is
-   not there. The down rule below re-colours it only once real movement shows. */
-.traffic.idle .rate.down {
-    color: var(--text-dim);
-    font-weight: 500;
-}
-
 /* The machine's own LAN address, at the bar's far right in the right-hand group
    (see .status-right), last against the window edge: the one figure there that
    does not follow the node. Monospace like every other address, dim like the
@@ -2194,28 +2198,6 @@
 
 .conn-open {
     pointer-events: auto;
-}
-
-/* The download rate is the number people actually watch, so it carries the weight and
-   the live colour; upload stays dimmed for context. Both are the bar's own type size —
-   the download figure used to be set a step larger than everything around it, which made
-   a pair of readings read as a heading and its footnote. */
-.traffic .rate {
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-}
-
-.traffic .rate.down {
-    color: var(--lat-1);
-}
-
-.traffic .rate.up {
-    color: var(--text-dim);
-    font-weight: 500;
-}
-
-.traffic .sep {
-    opacity: 0.5;
 }
 
 /* Font Awesome glyphs are text and sit on a baseline; inside these fixed-size
@@ -2494,7 +2476,7 @@
 /* With that caption gone, the block's own top rule and its first field's would sit on
    the same pixel and read as one double line; the block's rule is the separator, so the
    first field drops its own. */
-.settings-dock .set-group .jf-nested:has(> .jsonform) > .jsonform > .jf-field:first-child {
+.settings-dock .set-group .jf-nested:has(> .jsonform)>.jsonform>.jf-field:first-child {
     border-top: 0;
 }
 
@@ -2505,7 +2487,7 @@
     border-top: 1px solid var(--line);
 }
 
-.settings-dock .set-group .jf-nested .jf-field > label {
+.settings-dock .set-group .jf-nested .jf-field>label {
     text-align: left;
 }
 
@@ -2520,8 +2502,8 @@
     padding: 0;
 }
 
-.settings-dock .set-group .jf-field.jf-long > label,
-.settings-dock .set-group .jf-field.jf-stack > label {
+.settings-dock .set-group .jf-field.jf-long>label,
+.settings-dock .set-group .jf-field.jf-stack>label {
     position: static;
     transform: none;
     padding: 7px 11px 5px;
@@ -2618,7 +2600,7 @@
     border-top: 1px solid var(--line);
 }
 
-.settings-dock .set-group .rs-row + .rs-row {
+.settings-dock .set-group .rs-row+.rs-row {
     border-top: 1px solid var(--line);
 }
 
@@ -2627,8 +2609,8 @@
 }
 
 /* The card's own actions, a footer band under the tables rather than a loose row. */
-.settings-dock .set-group .rs-group + .input-row,
-.settings-dock .set-group .rs-empty + .input-row {
+.settings-dock .set-group .rs-group+.input-row,
+.settings-dock .set-group .rs-empty+.input-row {
     padding: 9px 11px;
     border: 1px solid var(--line);
     border-radius: 8px;

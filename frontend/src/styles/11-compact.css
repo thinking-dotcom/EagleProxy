@@ -288,7 +288,8 @@ button.node-ip[aria-expanded="true"] {
    first thing in it, not the first row of it. */
 .exit-panel {
     position: absolute;
-    right: 8px;
+    /* 贴着功能栏的左缘：功能栏在窗口右边，这张卡不能压在它上面。 */
+    right: calc(var(--rail-w, 40px) + 8px);
     /* The card's bottom border sits exactly on the bar's top border — one line for
        both, rather than the bar's line showing through a gap under the card and
        reading as a second border that escapes its rounded corners. The -1px is the
@@ -770,6 +771,7 @@ button.node-ip[aria-expanded="true"] {
     color: var(--amber);
 }
 
+.exit-purity-val[data-level='risky'],
 .exit-purity-val[data-level='high'] {
     color: var(--red);
 }

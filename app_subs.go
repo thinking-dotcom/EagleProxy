@@ -86,14 +86,20 @@ func (a *App) UpdateSubscription(gid int) (*sub.Result, error) {
 	// One walk at a time — see the comment on subMu in app.go.
 	a.subMu.Lock()
 	defer a.subMu.Unlock()
-	// The archive check above ran before the lock: a group archived in between
-	// (settings window open in both places) would answer (nil, nil) from inside
-	// and travel back as a success — the same silent no-op the pre-lock check
-	// was written to avoid. Re-checked under the lock, the answer is honest.
-	if g2 := a.curMgr().SnapshotGroup(gid); g2 != nil && g2.Archive {
+	// The archive and existence checks above ran before the lock: a group
+	// deleted or archived in between would either write orphan profiles into a
+	// removed group or silently no-op. Re-checked under the lock, the answer is honest.
+	g2 := a.curMgr().SnapshotGroup(gid)
+	if g2 == nil {
+		return nil, fmt.Errorf("group %d not found", gid)
+	}
+	if g2.URL == "" {
+		return nil, fmt.Errorf("this group has no subscription url")
+	}
+	if g2.Archive {
 		return nil, fmt.Errorf("该分组已归档，不参与订阅更新")
 	}
-	res, err := sub.Update(a.curMgr(), a.curSetting(), a.runningID(), g.URL, gid, a.logf, a.runningID)
+	res, err := sub.Update(a.curMgr(), a.curSetting(), a.runningID(), g2.URL, gid, a.logf, a.runningID)
 	// Announced either way: a walk that fails halfway has still rewritten part
 	// of the batch on disk (AddProfiles saves as it goes), and the window must
 	// re-read the list it is showing.

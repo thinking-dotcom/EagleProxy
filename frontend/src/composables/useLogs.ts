@@ -13,7 +13,7 @@ import {LOG_FOLLOW_SLACK_PX} from '../lib/logpanel';
 
 type Notify = (text: string, kind?: 'ok' | 'err') => void;
 
-export function useLogs(notify: Notify) {
+export function useLogs(notify: Notify, onRouteChanged?: () => void) {
     const logs = ref<LogLine[]>([]);
     // The window's own notices: lines this side raised (a copy that landed, an
     // update answer, a mode switched on the bar's press). They live apart from
@@ -55,9 +55,25 @@ export function useLogs(notify: Notify) {
     const mergedLogs = computed<ShownLine[]>(() => {
         const all: LogLine[] = [...logs.value, ...appLogs.value,
             ...FILE_CATS.flatMap(c => catLogs.value[c] ?? [])];
+        let hasLate = false, hasEarly = false;
+        for (const l of all) {
+            const ts = tsOf(l.line);
+            if (!ts) continue;
+            const hr = Number(ts.slice(0, 2));
+            if (hr >= 20) hasLate = true;
+            else if (hr < 4) hasEarly = true;
+            if (hasLate && hasEarly) break;
+        }
+        const wrapMidnight = hasLate && hasEarly;
+        const sortKey = (line: string) => {
+            const ts = tsOf(line);
+            if (!ts) return '';
+            if (!wrapMidnight) return ts;
+            return (Number(ts.slice(0, 2)) < 4 ? '1' : '0') + ts;
+        };
         all.sort((a, b) => {
-            const ta = tsOf(a.line);
-            const tb = tsOf(b.line);
+            const ta = sortKey(a.line);
+            const tb = sortKey(b.line);
             if (!ta) return tb ? 1 : 0;
             if (!tb) return -1;
             return ta.localeCompare(tb);
@@ -132,30 +148,13 @@ export function useLogs(notify: Notify) {
     // the outbound filter never starts or stops a breath by itself.
     const catLive = ref<Record<string, boolean>>({});
     const catLiveTimers: Record<string, number> = {};
-    const prevLogLen = {current: 0};
-    watch(mergedLogs, (merged) => {
-        const prev = prevLogLen.current;
-        prevLogLen.current = merged.length;
-        // A shrink to empty is a clear or a restart: nothing is fresh any more.
-        // A flat length is not one — at the cap (logs slices at 1000, appLogs at
-        // 300) every new line evicts an old one and the total never moves, so
-        // treating "not grown" as a clear reset the live dots on every arrival.
-        if (merged.length === 0) {
-            if (Object.keys(catLive.value).length) catLive.value = {};
-            return;
+    function clearCatLive() {
+        for (const k of Object.keys(catLiveTimers)) {
+            clearTimeout(catLiveTimers[k]);
+            delete catLiveTimers[k];
         }
-        if (merged.length <= prev) {
-            // At the cap the total is flat while lines still arrive: the fresh
-            // ones are the tail since the last batch, taken from the end.
-            if (merged.length === prev && merged.length > 0) {
-                lightCats(merged.slice(-1));
-            }
-            return;
-        }
-        lightCats(merged.slice(prev));
-    });
-    // Turns the arriving lines' categories' dots on and holds them there while
-    // the lines keep coming; shared by the grown and the at-cap paths.
+        if (Object.keys(catLive.value).length) catLive.value = {};
+    }
     function lightCats(lines: LogLine[]) {
         const cats = new Set<string>();
         for (const l of lines) cats.add(l.cat);
@@ -169,8 +168,6 @@ export function useLogs(notify: Notify) {
             }
         }
         if (changed) catLive.value = next;
-        // Hold the breath while lines keep coming; the last arrival lets the
-        // current cycle run out and the dot settle.
         for (const c of cats) {
             clearTimeout(catLiveTimers[c]);
             catLiveTimers[c] = window.setTimeout(() => {
@@ -179,44 +176,31 @@ export function useLogs(notify: Notify) {
             }, 1500);
         }
     }
-    // The breaths are per category, and each one runs its own course: a
-    // category whose lines stopped goes still on its own timer, whatever the
-    // other categories are doing.
-    //
-    // They used to be cleared by the watcher's own cleanup, which runs before
-    // the watcher's next turn — and that turn is about a different batch. The
-    // timer that would have put a dot out was thrown away with it, so the
-    // category's dot stayed lit for good: with two categories streaming at
-    // once — the core's lines and a speed test's — one of them could never go
-    // still. The timers are cleared here instead, when the scope ends.
     onScopeDispose(() => {
-        for (const t of Object.values(catLiveTimers)) clearTimeout(t);
+        clearCatLive();
+        if (logTimer) {
+            clearTimeout(logTimer);
+            logTimer = undefined;
+        }
     });
 
-    // context menu over the log content; clearing lives here rather than on a
-    // header button because it is destructive and only relevant while the log is
-    // actually on screen
-    // line carries the text that was right-clicked, when a line was: the menu then
-    // offers to turn the address in it into a routing rule (see addLogLineToRoute).
-    // It is absent when the click landed on the panel's own background.
     const logCtx = ref<{ x: number; y: number; line?: string } | null>(null);
 
-    // One view, so one clear: the memory buffer plus the day's file behind every
-    // test category. Anything less would leave lines on screen that the button in
-    // the log's own menu had just claimed to remove.
     const clearLogs = () => {
         logCtx.value = null;
-        // The backend's clear is caught rather than left floating: these are
-        // fire-and-forget bindings, and a failed one was an unhandled rejection
-        // besides — with the view cleared anyway, lines that are still on disk came
-        // back on the next open and nothing had said why.
+        coreLoadSeq++;
+        catLoadSeq++;
+        pendingLogs.length = 0;
+        if (logTimer) {
+            clearTimeout(logTimer);
+            logTimer = undefined;
+        }
+        clearCatLive();
         void Promise.all([
             API.ClearLogs(),
             ...FILE_CATS.map(c => API.ClearCategoryLogs(c)),
         ]).catch(e => notify(errText(e), 'err'));
         logs.value = [];
-        // The window's own lines go with the view: the clear button claims to
-        // remove what is on screen, and these are on it too.
         appLogs.value = [];
         catLogs.value = {};
     };
@@ -271,16 +255,15 @@ export function useLogs(notify: Notify) {
             }
             const r: any = await API.GetRouting(name);
             const key = `${list}_${IP_IN_LINE.test(value) ? 'ip' : 'domain'}`;
-            const lines = String(r[key] ?? '')
-                .split('\n')
-                .map((s: string) => s.trim())
-                .filter((s: string) => s !== '');
-            if (lines.includes(value)) {
+            const rawLines = String(r[key] ?? '').split('\n');
+            if (rawLines.some((s: string) => s.trim().toLowerCase() === value.toLowerCase())) {
                 notify(tip('route.exists', value));
                 return;
             }
-            lines.push(value);
-            await applyRoute(name, new setting.Routing({...r, [key]: lines.join('\n')}));
+            while (rawLines.length > 0 && rawLines[rawLines.length - 1].trim() === '') rawLines.pop();
+            rawLines.push(value);
+            await applyRoute(name, new setting.Routing({...r, [key]: rawLines.join('\n')}));
+            onRouteChanged?.();
             notify(tip('route.added', t(`log.route.${list}`), value));
         } catch (e) {
             notify(errText(e), 'err');
@@ -423,21 +406,12 @@ export function useLogs(notify: Notify) {
     onScopeDispose(() => window.removeEventListener('resize', onWindowResize));
 
     // One update for the lines that arrived since the last beat (see pendingLogs).
-    const drainLogs = () => {
+    const drainLogs = (force = false) => {
         logTimer = undefined;
-        if (Date.now() < resizeUntil) {
-            // mid-resize: hold the lines in the queue and re-beat shortly.
-            logTimer = window.setTimeout(drainLogs, 60);
+        if (!force && Date.now() < resizeUntil) {
+            logTimer = window.setTimeout(() => drainLogs(false), 60);
             return;
         }
-        // The batch is the queue's own contents, taken out of it. Truncating
-        // the queue in place does not empty a copy of it: `batch` and
-        // `pendingLogs` are one and the same array, so `pendingLogs.length = 0`
-        // emptied the batch too — and every line that had arrived was dropped
-        // on the floor before it could reach the panel. The panel therefore
-        // only ever showed the snapshot it read when it was opened, and the
-        // live stream never moved. splice(0) hands the lines over in a new
-        // array and leaves the queue empty, which is what this wanted.
         const batch = pendingLogs.splice(0);
         if (!batch.length) return;
         const main: LogLine[] = [];
@@ -454,67 +428,44 @@ export function useLogs(notify: Notify) {
         const cats = Object.keys(byCat);
         if (cats.length) {
             const next = {...catLogs.value};
-            for (const c of cats) next[c] = [...(next[c] ?? []), ...byCat[c]];
+            for (const c of cats) next[c] = [...(next[c] ?? []).slice(-999), ...byCat[c]];
             catLogs.value = next;
         }
-        // Only a [dns] line stands the panel up on its own: the resolver's words are
-        // the ones that change how the machine answers, and a reader who has closed
-        // the panel still gets to see them. The core's routine stream — connections,
-        // handshakes, the traffic of a working node — is read by whoever opened the
-        // panel, and a panel that stood up for every handshake would never stay down.
-        // (The window's own [app] sentences arrive through queueAppLine, which opens
-        // on its own.) The open re-reads the buffer (loadAllLogs), which is what the
-        // panel shows anyway — the batch above is already in `logs`, and the read
-        // brings it back with the rest of the day.
+        lightCats(batch);
         if (!showLogs.value && batch.some(l => l.line.includes('[dns]') || l.line.includes('"t":"dns"'))) {
             showLogs.value = true;
             void loadAllLogs();
         }
     };
 
-    // The core:log:batch event handler (App.vue wires it): the backend hands
-    // over a whole 120ms window's lines in one event, and each line's category
-    // decides which half of the stream it belongs to — the test categories live
-    // in catLogs, where the file re-read puts the same text once the run ends.
-    // Landing in `logs` as well was how an open panel showed every test line
-    // twice — the merge adds the two halves together, and the streamed copy and
-    // the file copy carry the very same stamped text.
     const queueLogLine = (line: string, cat: string) => {
         pendingLogs.push({line, cat: cat || 'core'});
         if (logTimer) return;
-        logTimer = window.setTimeout(drainLogs, 120);
+        logTimer = window.setTimeout(() => drainLogs(false), 120);
     };
 
-    // One line the window itself raised (see notify in App.vue). No batching:
-    // these are the app's sentences, not the core's stream, and a dozen across
-    // a session is a lot. They join the panel through appLogs and survive the
-    // re-read that opens it — which is why they are not pushed into `logs`.
-    //
-    // `open` is the caller's: every notice the window raises asks for the panel to be
-    // on screen, because that is where its answers live now. The flag stays a parameter
-    // rather than being taken for granted, so a caller that only wants the line kept —
-    // a receipt nobody asked to read — can still say so.
     const queueAppLine = (line: string, open = false) => {
-        appLogs.value = [...appLogs.value.slice(-299), {line, cat: 'core'}];
+        const entry = {line, cat: 'core'};
+        appLogs.value = [...appLogs.value.slice(-299), entry];
+        lightCats([entry]);
         if (open && !showLogs.value) {
             showLogs.value = true;
             void loadAllLogs();
         }
     };
 
-    // The teardown of the event wiring in App.vue: the lines still in the batch
-    // belong to the stream and are handed over rather than dropped.
     const flushPendingLogs = () => {
         if (logTimer) {
             clearTimeout(logTimer);
-            drainLogs();
+            logTimer = undefined;
         }
+        if (pendingLogs.length) drainLogs(true);
     };
 
-    // Monotonic tag for the file-backed loads: a load asked for later wins, so a
-    // stale response that lands after a newer one never replaces its output
-    // (the open/close/open race that two rapid toggles produced).
-    let loadSeq = 0;
+    // Separate sequence counters for core logs and category logs so loadFileCats()
+    // called inside loadAllLogs() never invalidates an in-flight core log fetch.
+    let coreLoadSeq = 0;
+    let catLoadSeq = 0;
 
     // Re-read the test categories' files. Every speed test truncates and rewrites
     // them, so this is not a cache to be trusted between runs: a run that finished
@@ -523,12 +474,12 @@ export function useLogs(notify: Notify) {
         // A stream that is being replaced is not a run of arrivals: the view goes to its
         // end at once rather than being glided through the whole of it. See logReloadRef.
         logReload = true;
-        const seq = ++loadSeq;
+        const seq = ++catLoadSeq;
         try {
             const all = await Promise.all(FILE_CATS.map(async c =>
                 ((await API.GetCategoryLogs(c)) ?? []).map(l => ({line: l, cat: c}))
             ));
-            if (seq !== loadSeq) return; // a newer load owns the output now
+            if (seq !== catLoadSeq) return; // a newer load owns the output now
             const next: Record<string, LogLine[]> = {};
             FILE_CATS.forEach((c, i) => {
                 next[c] = all[i];
@@ -539,7 +490,7 @@ export function useLogs(notify: Notify) {
             // panel until this read lands.
             catLogs.value = next;
         } catch (e) {
-            if (seq !== loadSeq) return;
+            if (seq !== catLoadSeq) return;
             catLogs.value = {};
             notify(errText(e), 'err');
         }
@@ -549,16 +500,22 @@ export function useLogs(notify: Notify) {
     // never presents a stale snapshot of the part that does not stream.
     const loadAllLogs = async () => {
         logReload = true;
-        const seq = ++loadSeq;
-        // The live stream keeps writing while the read is in flight. Replacing the
-        // list then either dropped the lines that landed in between or showed them
-        // twice when the read already carried them, so the read only takes the
-        // list while nothing arrived behind it; otherwise the streamed copy wins.
-        const tail = logs.value[logs.value.length - 1];
+        const seq = ++coreLoadSeq;
+        const beforeLen = logs.value.length;
+        const tail = logs.value[beforeLen - 1];
         try {
             const fresh = ((await API.GetLogs()) ?? []).map(l => ({line: l, cat: 'core'}));
-            if (seq !== loadSeq) return; // a newer load owns the output now
-            if (logs.value[logs.value.length - 1] === tail) logs.value = fresh;
+            if (seq !== coreLoadSeq) return; // a newer load owns the output now
+            if (logs.value[logs.value.length - 1] === tail) {
+                logs.value = fresh;
+            } else {
+                // Append any live lines that arrived after `tail` that aren't already in `fresh`.
+                const tailIdx = tail ? logs.value.lastIndexOf(tail) : -1;
+                const arrived = tailIdx >= 0 ? logs.value.slice(tailIdx + 1) : [];
+                const freshSet = new Set(fresh.map(x => x.line));
+                const extras = arrived.filter(x => !freshSet.has(x.line));
+                logs.value = [...fresh, ...extras].slice(-1000);
+            }
         } catch {
             // the live stream is still arriving, so there is nothing to report
         }
@@ -600,7 +557,7 @@ export function useLogs(notify: Notify) {
             if (e.key !== 'Escape') return;
             // A layer standing over the table answers Escape first; this panel is
             // under all of them, and one press must put away one layer.
-            if (document.querySelector('.modal-mask, .settings-dock, .conn-modal, .subdrop, .exit-panel, .lan-panel, .ctxmenu, .config-bar-menu, .titlebar-menu, .log-level-menu')) return;
+            if (document.querySelector('.modal-mask, .settings-page, .conn-panel, .subs-cards, .exit-panel, .lan-panel, .ctxmenu, .config-bar-menu, .titlebar-menu, .log-level-menu')) return;
             showLogs.value = false;
         };
         document.addEventListener('pointerdown', onDown, true);

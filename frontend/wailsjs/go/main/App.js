@@ -154,6 +154,10 @@ export function GetSettings() {
   return window['go']['main']['App']['GetSettings']();
 }
 
+export function GetTrafficStats() {
+  return window['go']['main']['App']['GetTrafficStats']();
+}
+
 export function ImportConfigFile(arg1) {
   return window['go']['main']['App']['ImportConfigFile'](arg1);
 }

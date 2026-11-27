@@ -41,11 +41,12 @@ var logTypeWords = map[string]bool{
 // table's labels are the old "[vpn]"/"[dns]" prefixes; the panel speaks types
 // now, and this is the one place the two are tied together.
 var logTypeByTag = map[string]string{
-	"vpn":         logTypeTun,
-	"tunserv":     logTypeTun,
-	"dns":         logTypeDNS,
-	"sp":          logTypeSP,
-	"shutdown":    logTypeExit,
+	"vpn":          logTypeTun,
+	"tunserv":      logTypeTun,
+	"dns":          logTypeDNS,
+	"sp":           logTypeSP,
+	"system proxy": logTypeSP,
+	"shutdown":     logTypeExit,
 	"update":      logTypeUpdate,
 	"hotkey":      logTypeHotkey,
 	"exitip":      logTypeNet,

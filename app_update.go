@@ -50,30 +50,9 @@ func (a *App) newerRelease() (*update.Release, error) {
 	// them, which is the whole of what that switch is for.
 	if appVersion != "" && !a.curSetting().CheckIncludePre {
 		if tag, err := update.LatestTag(updateRepo); err == nil {
-			if c, ok := update.Compare(appVersion, tag); ok {
-				if c >= 0 {
-					return nil, nil
-				}
-				// The redirect named a newer tag, and that is all the check
-				// needs: the release page and the download URL are both
-				// derivable from the tag alone, so the API — whose anonymous
-				// quota a shared proxy address spends with every other tenant
-				// of the address — is not spent on what arithmetic already
-				// knows. The asset size stays unknown: the download bar falls
-				// back to its indeterminate look, which the frontend already
-				// draws, and the real Content-Length takes over mid-download
-				// when the server names one.
-				return &update.Release{
-					TagName: tag,
-					HTMLURL: fmt.Sprintf("https://github.com/%s/releases/tag/%s", updateRepo, tag),
-					Assets: []update.Asset{{
-						Name: fmt.Sprintf("Eagle-%s-windows.exe", tag),
-						URL:  fmt.Sprintf("https://github.com/%s/releases/download/%s/Eagle-%s-windows.exe", updateRepo, tag, tag),
-					}},
-				}, nil
+			if c, ok := update.Compare(appVersion, tag); ok && c >= 0 {
+				return nil, nil
 			}
-			// A tag this build cannot read as a version falls through to the
-			// API, which knows the publish times and the build-time ordering.
 		}
 	}
 	if until := update.RateLimitedUntil(); until.After(time.Now()) {
@@ -446,15 +425,21 @@ func (a *App) DownloadUpdate() error {
 	// over it identically. The direct link is the fallback, for a mirror that
 	// rots or throttles in its turn; a failure of both is reported with both
 	// words, and the release page remains, which always works.
-	err = dl(updateMirror + asset.URL)
+	err = dl(asset.URL)
 	if err != nil {
-		a.logf("[update] 镜像下载失败，改走直连: " + err.Error())
-		if derr := dl(asset.URL); derr != nil {
+		a.logf("[update] 官方源直连下载失败，改走加速镜像: " + err.Error())
+		if merr := dl(updateMirror + asset.URL); merr != nil {
 			runtime.EventsEmit(a.curCtx(), "update:progress", int64(-1), int64(0))
-			return fmt.Errorf("镜像与直连下载均失败：镜像 %v；直连 %v", err, derr)
+			return fmt.Errorf("直连与镜像下载均失败：直连 %v；镜像 %v", err, merr)
 		}
 	}
-	runtime.EventsEmit(a.curCtx(), "update:progress", asset.Size, asset.Size)
+	doneSize := asset.Size
+	if doneSize <= 0 {
+		if st, serr := os.Stat(tmp); serr == nil && st.Size() > 0 {
+			doneSize = st.Size()
+		}
+	}
+	runtime.EventsEmit(a.curCtx(), "update:progress", doneSize, doneSize)
 	// The flag goes up here, before anything is torn down: the exit path reads it
 	// to decide whether the front-end may be kept (see keepTunFront).
 	a.updating.Store(true)

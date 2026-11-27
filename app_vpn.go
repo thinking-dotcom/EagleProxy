@@ -93,6 +93,9 @@ func (a *App) SetVPNMode(on bool) error {
 		// apart: whatever is left of the last one is about to be used again, and
 		// that is the whole reason it was kept.
 		a.cancelTunIdleReclaim()
+		// An explicit user switch-on gives the resident task a fresh chance if an
+		// earlier background check marked it unavailable.
+		a.tunServerGone.Store(false)
 	}
 	// Hand the real Windows proxy back BEFORE the flag flips. StopProfile only
 	// restores it while the flag still says "on", so clearing the flag first
@@ -411,6 +414,7 @@ func (a *App) SetSystemProxyMode(on bool) error {
 		// adapter first: the machine is direct from here on, and the config the
 		// new mode would run is written against that routing.
 		a.releaseTunRoutes()
+		a.tunPrewarm.Store(false)
 		// The node keeps running when the core that is running is already the
 		// core this mode would start: the local inbound is listening either way
 		// (the tun inbound lives in the front-end, not in the main core), so
@@ -438,6 +442,9 @@ func (a *App) SetSystemProxyMode(on bool) error {
 		}
 	}
 	a.curSetting().SetSPModeSystemProxy(on)
+	if fromTun {
+		go crashlog.Guard("reconcileSystemDNS", func() { a.reconcileSystemDNS(false) })
+	}
 	if running == core.StoppedID {
 		// The on case was refused at the guard above, so this is switch-off with
 		// nothing running — which still has to reach Windows. The flag and
@@ -449,14 +456,15 @@ func (a *App) SetSystemProxyMode(on bool) error {
 	}
 	if fromTun && keepCore {
 		// The core never stopped, so the Windows proxy goes up on top of the
-		// node that is already serving. The front-end stays as well: the
-		// adapter is idle now, and the next switch back to TUN is a matter of
-		// taking the routes again rather than of a fresh authorisation.
+		// node that is already serving. Schedule the idle reclaim so the unused
+		// TUN front-end and adapter are taken down cleanly after the switch.
 		if err := a.applySystemProxy(true); err != nil {
 			a.curSetting().SetSPModeSystemProxy(false)
+			a.armTunIdleReclaim()
 			a.notifyMessage("系统代理开启失败："+err.Error(), true)
 			return err
 		}
+		a.armTunIdleReclaim()
 		a.notifyMessage("系统代理已开启")
 		return nil
 	}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"os/exec"
+	"sync"
 	"time"
 )
 
@@ -118,6 +119,8 @@ func (a *App) SetLANShare(on bool) (*LANState, error) {
 	return &st, nil
 }
 
+var lanFirewallMu sync.Mutex
+
 // lanFirewallRuleName is the rule this app owns for a shared port. One name per
 // port, so two switches on two ports do not overwrite each other's rule.
 func lanFirewallRuleName(port int) string { return fmt.Sprintf("Eagle LAN share %d", port) }
@@ -130,6 +133,8 @@ func (a *App) ensureLANFirewallRule(port int) {
 	if port <= 0 {
 		return
 	}
+	lanFirewallMu.Lock()
+	defer lanFirewallMu.Unlock()
 	name := lanFirewallRuleName(port)
 	if lanRuleExists(name) {
 		return
@@ -162,6 +167,8 @@ func (a *App) removeLANFirewallRule(port int) {
 	if port <= 0 {
 		return
 	}
+	lanFirewallMu.Lock()
+	defer lanFirewallMu.Unlock()
 	name := lanFirewallRuleName(port)
 	if !lanRuleExists(name) {
 		return

@@ -84,6 +84,8 @@ export function GetSPMode():Promise<Record<string, boolean>>;
 
 export function GetSettings():Promise<Record<string, any>>;
 
+export function GetTrafficStats():Promise<string>;
+
 export function ImportConfigFile(arg1:string):Promise<main.ImportConfigResult>;
 
 export function ImportLinks(arg1:string,arg2:number):Promise<Array<number>>;

@@ -318,7 +318,13 @@ func (a *App) stopForSwitchLocked() error {
 // has already said whether this is the reader's stop or a step towards a start.
 func (a *App) stopCoreLocked() error {
 	if pid, _ := a.vpnState(); pid > 0 {
-		return a.stopVPN()
+		err := a.stopVPN()
+		if a.runningID() == core.StoppedID && a.curSetting() != nil && a.curSetting().SPModeSystemProxy() {
+			if err2 := a.applySystemProxy(false); err2 != nil {
+				a.logf("[system proxy] 核心停止后的代理清理失败: " + err2.Error())
+			}
+		}
+		return err
 	}
 	if a.curController() == nil {
 		return nil
@@ -340,7 +346,7 @@ func (a *App) stopCoreLocked() error {
 	// entry the earlier one had just written for the core it started — traffic went
 	// direct under a switch that said proxied, and the caller got a failure it did not
 	// have.
-	if a.runningID() == core.StoppedID && a.curSetting().SPModeSystemProxy() {
+	if a.runningID() == core.StoppedID && a.curSetting() != nil && a.curSetting().SPModeSystemProxy() {
 		if err := a.applySystemProxy(false); err != nil {
 			// The core is gone but the registry refused the hand-back: Windows
 			// still points at a dead port. Said rather than swallowed — the
@@ -362,6 +368,10 @@ func (a *App) vpnState() (pid int, profileID int) {
 func (a *App) setVPNState(pid, profileID int) {
 	a.vpnMu.Lock()
 	a.vpnPID, a.vpnProfileID = pid, profileID
+	if pid <= 0 && a.vpnTailStop != nil {
+		close(a.vpnTailStop)
+		a.vpnTailStop = nil
+	}
 	a.vpnMu.Unlock()
 }
 

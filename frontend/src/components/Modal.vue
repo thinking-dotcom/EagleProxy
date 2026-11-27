@@ -19,7 +19,7 @@
 // list at all. undefined means "open centred", which is what the caller does with
 // it rather than opening a pane at 0,0.
 export function paneAnchor(from?: HTMLElement | null): {left: number; top: number} | undefined {
-    const panel = (from?.closest('.subdrop') ?? document.querySelector('.subdrop')) as HTMLElement | null;
+    const panel = (from?.closest('.subs-cards') ?? document.querySelector('.subs-cards')) as HTMLElement | null;
     if (!panel || !panel.offsetWidth) return undefined;
     const left = Math.round(panel.offsetLeft + panel.offsetWidth) - 1;
     // Nowhere for a card of this size beside the rail: the centred modal is the
@@ -159,6 +159,9 @@ watch([() => props.exit, closing], () => {
 // mask stayed over the whole window and the app looked frozen. Under Vue the
 // emit is resolved at call time, so `closing` is the only thing that can start
 // or stop the timer.
+// immediate, because an exit asked for on the first frame (the `exit` prop
+// already set when the dialog mounts) sets `closing` before this watch exists:
+// the flag is up, no timer is armed, and the mask would stay over the window.
 watch(closing, (c, _, onCleanup) => {
     if (!c) return;
     // must match the exit duration in App.css (.flip-out .44s, .pane-out .32s,
@@ -168,7 +171,7 @@ watch(closing, (c, _, onCleanup) => {
     const timer = window.setTimeout(() => emit('close'),
         c === 'pane' ? 320 : 440);
     onCleanup(() => window.clearTimeout(timer));
-});
+}, {immediate: true});
 
 // Escape is the sheet's dismissal. The panel is docked in the drawer's seat
 // rather than laid over the window, so the click-outside its mask gives is not
@@ -193,26 +196,38 @@ watch(() => props.sheet, (sheet, _, onCleanup) => {
 // the focus onto the body, so the next Tab started again from the top of the
 // window.
 const maskRef = ref<HTMLDivElement | null>(null);
+// A press that began inside the card is not a press on the mask, even when the
+// pointer comes up on it: a text selection dragged out of the card, or a press
+// released outside it, still reaches this element as the click's target — click
+// is dispatched on the two targets' closest shared ancestor — and closing there
+// threw away what the reader was editing. Only a press that went down on the
+// mask itself dismisses the dialog.
+let maskDown = false;
+const onMaskDown = (e: MouseEvent) => { maskDown = e.target === maskRef.value; };
+const onMaskClick = () => {
+    if (!maskDown) return;
+    maskDown = false;
+    requestClose();
+};
 // This instance's place in the stack (see modalStack): only the top one answers
 // the two keys, and the report below is unconditional — the removal is cheap and
 // a dialog that was never pushed still leaves the stack as it was.
 const token = Symbol('modal');
 let opener: HTMLElement | null = null;
+const isVisibleFocusable = (n: HTMLElement) => {
+    if ((n as HTMLButtonElement).disabled) return false;
+    const cs = getComputedStyle(n);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+    return n.offsetParent !== null || cs.position === 'fixed';
+};
+
 onMounted(() => {
     opener = document.activeElement as HTMLElement | null;
     modalStack.push(token);
     window.addEventListener('keydown', onKeyDown, true);
     const el = maskRef.value;
-    // An EDITABLE control before the rest — a form the card opens for is opened
-    // to be typed into, and an autofocus the card asks for is where the reader's
-    // hand already is (see the country field of the rule-set import). The
-    // document order the plain query follows put the heading bar's ✕ first, and
-    // the focus then sat on a closer nobody asked to press — the next Tab went
-    // to the second control rather than to the field the dialog was about.
-    // The card itself when there is nothing: a dialog with no controls (a plain
-    // notice) still has to hold the focus, or the next Tab walks out of it.
-    const first = el?.querySelector<HTMLElement>(EDITABLE)
-        ?? el?.querySelector<HTMLElement>(FOCUSABLE)
+    const first = (el ? Array.from(el.querySelectorAll<HTMLElement>(EDITABLE)).find(isVisibleFocusable) : null)
+        ?? (el ? Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).find(isVisibleFocusable) : null)
         ?? null;
     (first ?? el)?.focus();
 });
@@ -220,42 +235,23 @@ onBeforeUnmount(() => {
     window.removeEventListener('keydown', onKeyDown, true);
     const at = modalStack.lastIndexOf(token);
     if (at >= 0) modalStack.splice(at, 1);
-    // Only when it is still in the document. The opener can be gone with the
-    // panel that held it — a row menu that opened this card — and focusing a
-    // detached node throws the focus at the body instead.
     if (opener?.isConnected) opener.focus();
 });
 
-// focusable is what the keyboard can reach inside a dialog: the tab order the
-// browser would walk by itself, spelled out so the trap above can walk it too.
 const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])';
-
-// editable is what a dialog is opened TO BE TYPED INTO, ahead of the buttons:
-// autofocus on the card means the field, not the ✕ in the heading bar.
 const EDITABLE = 'input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), textarea, select';
 
-// Escape, and the tab loop, handled here rather than on the window: the settings
-// panel behind this dialog listens on the window for its own Escape, and a press
-// that reached it would dismiss two layers at once. A synthetic event's
-// stopPropagation stops the native one before it leaves the app's root, so this
-// is the whole of that fix.
 const onKeyDown = (e: KeyboardEvent) => {
-    // Only the topmost dialog answers: a card opened over this one owns both keys,
-    // and a press that reached two dialogs would close them both.
     if (modalStack[modalStack.length - 1] !== token) return;
     if (e.key === 'Escape') {
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         requestClose();
         return;
     }
     if (e.key !== 'Tab') return;
     const el = maskRef.value;
     if (!el) return;
-    // Read live rather than kept in a list: a dialog's contents change while it
-    // is open (a row added, a section expanded), and a stale list is a door the
-    // keyboard can leave through.
-    const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE))
-        .filter(n => !(n as HTMLButtonElement).disabled && n.offsetParent !== null);
+    const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(isVisibleFocusable);
     if (items.length === 0) {
         e.preventDefault();
         return;
@@ -324,7 +320,7 @@ const modalClass = computed(() =>
 
 <template>
     <div :class="`modal-mask${anchor ? ' anchored' : ''}`" ref="maskRef"
-         tabindex="-1" @click="requestClose">
+         tabindex="-1" @mousedown="onMaskDown" @click="onMaskClick">
         <div ref="paneRef"
              :style="seatStyle"
              role="dialog"

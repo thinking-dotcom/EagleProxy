@@ -40,6 +40,9 @@ type ProfileInfo struct {
 	// (0 = not measured, negative = the last measurement failed).
 	DownSpeed float64 `json:"downSpeed"`
 	UpSpeed   float64 `json:"upSpeed"`
+	// Purity is the 净度 of the address this node exits through (0 = never measured,
+	// negative = the last measurement failed).
+	Purity int `json:"purity"`
 	// Up / Down are the bytes this profile has carried in total.
 	Up   int64 `json:"up"`
 	Down int64 `json:"down"`
@@ -209,6 +212,7 @@ func (a *App) ListProfiles(gid int) []ProfileInfo {
 			Report:    e.Report,
 			DownSpeed: e.DownSpeed,
 			UpSpeed:   e.UpSpeed,
+			Purity:    e.Purity,
 			Up:        e.Traffic.Int64("up"),
 			Down:     e.Traffic.Int64("down"),
 			Port:     e.ServerPort(),
@@ -536,39 +540,89 @@ func (a *App) RemoveFailedProfiles(gid int) (int, error) {
 // resolved here but whose address can be reached. It is not reversible from the window,
 // which is why the note that follows the press says so: a profile that leaned on its
 // own name for TLS (no explicit sni) does not survive the swap.
+func isFakeDNSIP(raw string) bool {
+	ip := net.ParseIP(strings.TrimSpace(raw))
+	if ip == nil {
+		return false
+	}
+	if v4 := ip.To4(); v4 != nil {
+		// 198.18.0.0/15
+		return v4[0] == 198 && (v4[1] == 18 || v4[1] == 19)
+	}
+	// fc00::/18
+	return len(ip) == net.IPv6len && ip[0] == 0xfc && (ip[1]&0xc0) == 0x00
+}
+
 func (a *App) ResolveGroupDomains(gid int) (int, error) {
 	if a.curMgr() == nil {
 		return 0, fmt.Errorf("backend not initialised")
 	}
-	a.subMu.Lock()
-	defer a.subMu.Unlock()
-	changed := 0
+	type target struct {
+		id   int
+		addr string
+	}
+	var targets []target
 	for _, p := range a.curMgr().ProfilesWithOrder(gid) {
 		addr := strings.TrimSpace(p.ServerAddress())
 		if addr == "" || net.ParseIP(addr) != nil {
 			continue
 		}
-		ips, err := net.LookupHost(addr)
+		targets = append(targets, target{id: p.ID, addr: addr})
+	}
+	if len(targets) == 0 {
+		return 0, nil
+	}
+	resolved := make(map[int]string, len(targets))
+	for _, t := range targets {
+		ips, err := net.LookupHost(t.addr)
 		if err != nil || len(ips) == 0 {
 			continue
 		}
-		// IPv4 first when there is one: it is what nearly all of these nodes are
-		// reached on, and a v6-only pick would break a machine without working IPv6.
-		pick := ips[0]
+		var pick string
 		for _, ip := range ips {
+			if isFakeDNSIP(ip) {
+				continue
+			}
+			if pick == "" {
+				pick = ip
+			}
 			if strings.Contains(ip, ".") {
 				pick = ip
 				break
 			}
 		}
-		// The write lands under the manager's lock: bean maps are what the list
-		// and the saves read concurrently.
-		if err := a.curMgr().UpdateProfile(p.ID, true, func(e *db.ProxyEntity) {
+		if pick != "" {
+			resolved[t.id] = pick
+		}
+	}
+	if len(resolved) == 0 {
+		return 0, nil
+	}
+	a.subMu.Lock()
+	changed := 0
+	for _, t := range targets {
+		pick, ok := resolved[t.id]
+		if !ok {
+			continue
+		}
+		cur := a.curMgr().SnapshotProfile(t.id)
+		if cur == nil || strings.TrimSpace(cur.ServerAddress()) != t.addr {
+			continue
+		}
+		if err := a.curMgr().UpdateProfile(t.id, true, func(e *db.ProxyEntity) {
 			e.Bean.Set("addr", pick)
 		}); err != nil {
+			a.subMu.Unlock()
+			if changed > 0 {
+				a.emitGroupsChanged(-1)
+			}
 			return changed, err
 		}
 		changed++
+	}
+	a.subMu.Unlock()
+	if changed > 0 {
+		a.emitGroupsChanged(-1)
 	}
 	return changed, nil
 }

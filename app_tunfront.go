@@ -307,14 +307,16 @@ func (a *App) finishTunFrontPending(frontCh chan error, frontSettled func(error)
 		return
 	}
 	still := a.curSetting() != nil && a.curSetting().VPNMode() && a.runningID() != core.StoppedID
-	_ = a.stopForSwitchLocked()
-	if still && frontSettled != nil {
-		// The settlement is the switch's own tail, and its contract says the seats
-		// are held (see rollbackTunSwitchOn) — held here across the restart, the
-		// same hold the in-window path keeps. Called unlocked, a stop or switch
-		// pressed while the restart ran would interleave with it: two starts, or
-		// the proxy flag cleared over a registry still pointed at the port.
-		frontSettled(ferr)
+	if still {
+		_ = a.stopForSwitchLocked()
+		if frontSettled != nil {
+			// The settlement is the switch's own tail, and its contract says the seats
+			// are held (see rollbackTunSwitchOn) — held here across the restart, the
+			// same hold the in-window path keeps. Called unlocked, a stop or switch
+			// pressed while the restart ran would interleave with it: two starts, or
+			// the proxy flag cleared over a registry still pointed at the port.
+			frontSettled(ferr)
+		}
 	}
 	a.modeMu.Unlock()
 	a.startStopMu.Unlock()
@@ -382,22 +384,30 @@ func (a *App) startCapture(settled func(error)) error {
 		if errors.Is(err, errTunCaptureCancelled) {
 			return nil
 		}
-		// The same decision the node-start path makes for this same failure,
-		// which this path used to lack: a front-end that is ALIVE is the shape
-		// a slow adapter build has, and the background retry keeps after it —
-		// answered as success, the way the node-start path answers.
-		//
-		// A front-end that is not up yet is the shape a pending UAC prompt has,
-		// and standing the mode down over it — what the plain form did here —
-		// abandoned the attempt while the dialog was still open: the reader who
-		// answered a moment later found the switch reading off over a machine
-		// they had just authorised. The answer is waited for from the
-		// background instead (no seat held there), and this start answers
-		// "under way", the way the node-start path answers its own window.
-		//
-		// Along a retry the front-end's answer is left where it is: the retry
-		// owns the capture, and a release started here would take the routes
-		// back off it.
+		select {
+		case ferr := <-frontCh:
+			if ferr != nil {
+				a.releaseTunRoutes()
+				a.armTunIdleReclaim()
+				return ferr
+			}
+			// The front-end's answer is already in, so there is no launch left
+			// to wait for: this read has emptied the channel, and handing it to
+			// finishTunCapturePending below would block that goroutine on a
+			// value that is never coming — which also stranded
+			// tunFrontAwaiting above, since the flag's clear is the pending
+			// function's own defer.
+			if pid, _ := a.vpnState(); pid > 0 && vpn.IsRunning(pid) {
+				return a.handleTunCaptureFailure(err)
+			}
+			// It came up and is already gone: the adapter it built serves
+			// nothing, so the routes go back the way the failed-launch path
+			// above takes them.
+			a.releaseTunRoutes()
+			a.armTunIdleReclaim()
+			return err
+		default:
+		}
 		if pid, _ := a.vpnState(); pid > 0 && vpn.IsRunning(pid) {
 			return a.handleTunCaptureFailure(err)
 		}
@@ -722,16 +732,13 @@ func (a *App) launchTunFront(exe, cfgPath string) (int, error) {
 		// An error rather than a bare "nothing came up", so that the caller stops here:
 		// ensureTunFront reads a zero pid as "died on the way up" and would sweep and try
 		// again, raising a second prompt on the way out of a program that is closing.
-		a.logf(fmt.Sprintf("<<< 程序正在退出，收回刚启动的 TUN 前端 (pid %d)", pid))
-		_ = vpn.StopElevated(pid)
+		if a.keepTunFront() {
+			a.logf(fmt.Sprintf("<<< 程序正在退出，保留 TUN 前端 (pid %d，下下次启动复用)", pid))
+		} else {
+			a.logf(fmt.Sprintf("<<< 程序正在退出，收回刚启动的 TUN 前端 (pid %d)", pid))
+			_ = vpn.StopElevated(pid)
+		}
 		return 0, fmt.Errorf("程序正在退出")
-	}
-	if keepOnExit := a.keepTunFront(); keepOnExit {
-		// The whole point of the keep flag subtlety-free: the front-end survives this
-		// process, and the next launch reads the pid file to adopt it — swapping a
-		// dead-at-start adapter build for an already-running one, which is where the
-		// seconds it used to spend go.
-		a.logf(fmt.Sprintf("<<< 程序正在退出，保留 TUN 前端 (pid %d，下下次启动复用)", pid))
 	}
 	a.startTunFrontTail()
 	go crashlog.Guard("watchTunFront", func() { a.watchTunFront(pid) })
@@ -1143,10 +1150,12 @@ func (a *App) ensureTunServer() bool {
 			return vpn.RunElevatedWait(exe, args, dir)
 		}); err != nil {
 			a.logf("[tunserv] 任务安装未完成: " + err.Error())
+			a.tunServerGone.Store(true)
 			return false
 		}
 		if sits, terr := tunserv.TaskInstalled(exe); terr != nil || !sits {
 			a.logf("[tunserv] 安装后未查到任务，回落直启")
+			a.tunServerGone.Store(true)
 			return false
 		}
 		a.logf("[tunserv] 计划任务已安装（本次授权一次，后续 TUN 启动不再弹 UAC）")
@@ -1700,7 +1709,7 @@ func (a *App) sweepTunLeftovers() bool {
 // server can carry out without a prompt; the flow then falls back to the sweep,
 // and the very next ensure raises a fresh front-end from the current config.
 func (a *App) adoptTunFront(info tunserv.FrontPID) bool {
-	if !a.keepTunFront() {
+	if a.quitting.Load() || !a.keepTunFront() {
 		return false
 	}
 	cfgPath := a.tunFrontConfigPath()
@@ -1711,7 +1720,7 @@ func (a *App) adoptTunFront(info tunserv.FrontPID) bool {
 			current = hex.EncodeToString(sum[:])
 		}
 	}
-	if current == "" || info.ConfigHash == "" || info.ConfigHash != current {
+	if current == "" || info.ConfigHash == "" || info.ConfigHash != current || a.tunFrontConfigStale() {
 		// Mismatch. The server case is answered here, prompt-free; the legacy
 		// case falls to the sweep, whose answer has always been a stop.
 		if info.Server {
@@ -1864,10 +1873,25 @@ func (a *App) stopTunFrontMode(removeAdapter bool) error {
 	if pid <= 0 {
 		// Nothing in the books, but the disk can still say a front-end was born
 		// here — the shape after a restart, or after a run that died on its way
-		// out. That record is the only evidence that a broken adapter may be
-		// waiting for the next start, so it is read before "nothing to stop".
+		// out. Stop any leftover front-end directly without adopting it.
 		if a.tunFrontWasLeftBehind() {
-			a.sweepTunLeftovers()
+			if info := a.readTunFrontPIDInfo(); info.PID > 0 && info.Server && tunserv.ServerAlive(a.curDataDir()) {
+				_ = tunserv.SendCommand(a.curDataDir(), tunserv.Command{Action: tunserv.ActionStop})
+				_ = a.waitFrontGone(info.PID)
+			}
+			if n, err := a.reapOrphanTunFronts(0); err != nil {
+				a.logf("[vpn] " + err.Error())
+			} else {
+				if n > 0 {
+					a.logf(fmt.Sprintf("<<< 已结束 %d 个残留的 TUN 前端进程", n))
+				}
+				a.clearTunFrontPID()
+			}
+			if n, err := vpn.CleanStaleTunAdapters(configbuilder.TunAdapterName()); err != nil {
+				a.logf("[vpn] " + err.Error())
+			} else if n > 0 {
+				a.logf(fmt.Sprintf("<<< 已清理 %d 个异常的 TUN 网卡", n))
+			}
 		}
 		if removeAdapter {
 			// No front-end in the books, but the device may still be on the machine —
@@ -2318,7 +2342,7 @@ func (a *App) handleTunCaptureFailure(err error) error {
 		a.logf("[vpn] TUN 接管已被关闭取消（不计为失败）")
 		return nil
 	}
-	if errors.Is(err, errTunCapturePending) {
+	if errors.Is(err, errTunCapturePending) && a.tunFrontAwaiting.Load() {
 		a.logf("[vpn] TUN 接管仍在等待前端就绪（不计为失败）")
 		return nil
 	}
@@ -2343,7 +2367,7 @@ func (a *App) handleTunCaptureFailureFromWatcher(err error) error {
 		a.logf("[vpn] TUN 接管已被关闭取消（不计为失败）")
 		return nil
 	}
-	if errors.Is(err, errTunCapturePending) {
+	if errors.Is(err, errTunCapturePending) && a.tunFrontAwaiting.Load() {
 		a.logf("[vpn] TUN 接管仍在等待前端就绪（不计为失败）")
 		return nil
 	}

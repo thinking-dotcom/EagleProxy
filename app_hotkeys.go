@@ -11,6 +11,14 @@ import (
 )
 
 func (a *App) applyHotkeys() {
+	if a.hotkeysSuspended.Load() {
+		// The settings sheet paused the keys to capture one (see
+		// SuspendHotkeys). Registering them now would take the press the
+		// capture field is waiting for, and the combination being recorded
+		// would never arrive. ResumeHotkeys re-applies whatever the file
+		// holds once the capture is over.
+		return
+	}
 	if a.curSetting() == nil {
 		return
 	}
@@ -73,7 +81,12 @@ func (a *App) applyHotkeys() {
 // nothing on, so the capture field never sees the press. Re-entering the key a row
 // already shows — the first thing anyone tries — would look like a field that does not
 // work, and so would a combination another row already holds.
-func (a *App) SuspendHotkeys() { hotkey.Stop() }
+func (a *App) SuspendHotkeys() {
+	// The flag goes up before the unregister so a settings save landing in
+	// between cannot put them back (see applyHotkeys).
+	a.hotkeysSuspended.Store(true)
+	hotkey.Stop()
+}
 
 // TestHotkey reports whether Windows would accept a combination. The settings sheet asks
 // before it records one: a combination another program already holds is otherwise a key
@@ -83,6 +96,8 @@ func (a *App) TestHotkey(combo string) bool { return hotkey.Test(combo) }
 // ResumeHotkeys re-registers whatever the settings now hold. Nothing to save first: the
 // sheet writes the settings when it is saved, and this only re-reads them.
 func (a *App) ResumeHotkeys() {
+	// The flag drops first: applyHotkeys answers nothing while it stands.
+	a.hotkeysSuspended.Store(false)
 	if a.curSetting() == nil {
 		return
 	}
@@ -142,6 +157,11 @@ func (a *App) cycleEgress() {
 	if a.curSetting() == nil {
 		return
 	}
+	a.hotkeyMu.Lock()
+	defer a.hotkeyMu.Unlock()
+	if a.curSetting() == nil {
+		return
+	}
 	// The three modes the status bar's list shows, in the order it shows them. It
 	// used to carry a fourth, "block" — but that mode was retired: the config
 	// builder reads it as "rule", and so do the tray and the status bar. A press
@@ -151,7 +171,7 @@ func (a *App) cycleEgress() {
 	// actually has.
 	modes := []string{"rule", "direct", "global"}
 	cur := a.curSetting().EgressMode
-	if cur == "" {
+	if cur == "" || cur == "block" {
 		cur = "rule"
 	}
 	next := modes[0]
@@ -161,7 +181,7 @@ func (a *App) cycleEgress() {
 			break
 		}
 	}
-	a.setEgress(next)
+	a.setEgressLocked(next)
 }
 
 // setEgress puts one named outbound mode in force — the shared body of the hotkey
@@ -179,6 +199,13 @@ func (a *App) setEgress(mode string) {
 	// restart stopping what the other had just started.
 	a.hotkeyMu.Lock()
 	defer a.hotkeyMu.Unlock()
+	a.setEgressLocked(mode)
+}
+
+func (a *App) setEgressLocked(mode string) {
+	if a.curSetting() == nil {
+		return
+	}
 	// Re-read under the lock, and replace the struct rather than a field of it: a node
 	// start in another goroutine swaps this pointer (rememberStarted), and a write into
 	// the copy it left behind loses the change — the tray said 直连 and the bar showed
@@ -233,6 +260,8 @@ func egressName(mode string) string {
 func (a *App) nextGroup() {
 	// Hotkeys fire against the machine, not the webview: a failed reload leaves
 	// the stores nil, and the key would panic the process mid-reload.
+	a.hotkeyMu.Lock()
+	defer a.hotkeyMu.Unlock()
 	if a.curMgr() == nil || a.curSetting() == nil {
 		return
 	}

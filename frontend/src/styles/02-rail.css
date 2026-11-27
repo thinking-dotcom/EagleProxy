@@ -2,8 +2,8 @@
    the left navigation rail: the app's sections as a column of icon buttons, the mark at its foot, and the country flags that ride in node names.
    (Split out of App.css; the order of these files is the cascade.) */
 
-/* ===== left navigation rail ===== */
-/* The app's sections as one column of icon buttons down the window's left edge:
+/* ===== right navigation rail ===== */
+/* The app's sections as one column of icon buttons down the window's right edge:
    what opens a panel sits at the top, preferences at the bottom. Fixed rather
    than laid out with the rows, so the strip is the one band
    of the window that never scrolls or moves. Its width is the --rail-w declared
@@ -12,14 +12,14 @@
    open it covers the rail along with everything else. */
 .appnav {
     position: fixed;
-    left: 0;
+    right: 0;
     top: 0;
     /* The strip runs all the way to the window's floor: its last entry (About)
        rides the statusbar's own band — see the last-child rule below — so the
        icon ends up level with the bar's content instead of hovering a step
        above it. The join is not drawn — no border on the bar's top edge (see
        .statusbar) — so strip and bar still read as one surface, and the rail's
-       right border now overlaps the very line the bar's ::after carries down
+       left border now overlaps the very line the bar's ::after carries down
        through it: same pixel column, same colour, one line still. */
     bottom: 0;
     z-index: 90;
@@ -36,10 +36,10 @@
     /* the stack is a column of bare buttons, so it carries the strip's own
        background and the rule that separates it from the content */
     background: var(--bg-2);
-    /* One edge only: the right one separates the strip from the content. There is no
+    /* One edge only: the left one separates the strip from the content. There is no
        bottom border — a horizontal line at the foot of the rail was the same line as the
        bar's top edge, and both were removed together. */
-    border-right: 1px solid var(--line-strong, #46566e);
+    border-left: 1px solid var(--line-strong, #46566e);
 }
 
 /* The icon group — the whole of the rail now, About having moved up to the

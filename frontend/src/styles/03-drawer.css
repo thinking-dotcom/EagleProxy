@@ -22,7 +22,7 @@
        It is a translate and not a `left` because `left` is a layout property:
        animating it relaid out this panel whole subtree — the list and every row in it —
        on every frame of the close, and that double layout was the stutter. */
-    left: calc(var(--rail-w, 40px) + var(--panel-gap, 8px));
+    right: calc(var(--rail-w, 40px) + var(--panel-gap, 8px));
     translate: calc(var(--seat-offset, 0px) - var(--panel-w, 430px) - var(--panel-gap, 8px));
     transition: translate var(--panel-lead, .44s) var(--door-ease, cubic-bezier(.4, 0, .2, 1));
     /* Below the title bar, then dropped --chrome-inset further, so the panel's outline —

@@ -110,8 +110,8 @@ func decodeBitmap(data []byte) (image.Image, error) {
 	}
 	w := int(int32(binary.LittleEndian.Uint32(data[4:8])))
 	h := int(int32(binary.LittleEndian.Uint32(data[8:12])))
-	if w <= 0 {
-		return nil, fmt.Errorf("the picture has no width")
+	if w <= 0 || h <= 0 {
+		return nil, fmt.Errorf("the picture has invalid dimensions")
 	}
 	// In an icon the height counts the picture and the mask together.
 	if h%2 != 0 {
@@ -194,8 +194,8 @@ func encodeBitmap(img image.Image) ([]byte, error) {
 	pixels := make([]byte, 0, w*h*4)
 	for y := h - 1; y >= 0; y-- { // bottom-up
 		for x := 0; x < w; x++ {
-			r, g, bl, a := img.At(b.Min.X+x, b.Min.Y+y).RGBA()
-			pixels = append(pixels, byte(bl>>8), byte(g>>8), byte(r>>8), byte(a>>8))
+			c := color.NRGBAModel.Convert(img.At(b.Min.X+x, b.Min.Y+y)).(color.NRGBA)
+			pixels = append(pixels, c.B, c.G, c.R, c.A)
 		}
 	}
 	maskRow := ((w + 31) / 32) * 4

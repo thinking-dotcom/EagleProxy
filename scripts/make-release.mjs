@@ -76,8 +76,15 @@ console.log('release:', rel.html_url);
 // and out of the exe (nothing is embedded beside the front end), so the only way to
 // hand it over is beside the program, in the `sing-box/` folder the auto-detection
 // looks for. Unzipping that folder and the exe side by side is the whole install.
+function hasCore() {
+    try {
+        return readdirSync('sing-box').some(f => /\.exe$/i.test(f));
+    } catch {
+        return false;
+    }
+}
 function buildFullZip() {
-    if (!existsSync(join('sing-box', 'sing-box.exe'))) return null;
+    if (!hasCore()) return null;
     const stage = mkdtempSync(join(tmpdir(), 'eagle-full-'));
     copyFileSync('build/bin/Eagle.exe', join(stage, 'Eagle.exe'));
     mkdirSync(join(stage, 'sing-box'));
@@ -90,9 +97,13 @@ function buildFullZip() {
     }
     const zip = join(tmpdir(), `Eagle-${version}-windows-full.zip`);
     rmSync(zip, { force: true });
-    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-        `Compress-Archive -Path '${join(stage, '*')}' -DestinationPath '${zip}' -Force`]);
-    rmSync(stage, { recursive: true, force: true });
+    const psQuote = (s) => s.replace(/'/g, "''");
+    try {
+        execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+            `Compress-Archive -Path '${psQuote(join(stage, '*'))}' -DestinationPath '${psQuote(zip)}' -Force`]);
+    } finally {
+        rmSync(stage, { recursive: true, force: true });
+    }
     return zip;
 }
 
@@ -107,18 +118,29 @@ const zip = buildFullZip();
 if (zip) assets.push({ name: `Eagle-${version}-windows-full.zip`, file: zip });
 else console.warn('no sing-box/ beside the repo: publishing the exe only');
 
-for (const a of assets) {
-    for (const old of (rel.assets ?? [])) {
-        if (old.name === a.name) {
-            const del = await fetch(`${API}/releases/assets/${old.id}`, { method: 'DELETE', headers: H });
-            console.log(del.status === 204 ? `deleted old asset: ${a.name}` : `delete failed: HTTP ${del.status}`);
+let uploadFailed = false;
+try {
+    for (const a of assets) {
+        for (const old of (rel.assets ?? [])) {
+            if (old.name === a.name) {
+                const del = await fetch(`${API}/releases/assets/${old.id}`, { method: 'DELETE', headers: H });
+                console.log(del.status === 204 ? `deleted old asset: ${a.name}` : `delete failed: HTTP ${del.status}`);
+            }
+        }
+        const up = await fetch(`${UP}/${rel.id}/assets?name=${encodeURIComponent(a.name)}`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream' },
+            body: readFileSync(a.file),
+        });
+        const j = await up.json();
+        if (up.status === 201) {
+            console.log(`uploaded: ${j.browser_download_url}`);
+        } else {
+            console.error(`upload failed: ${JSON.stringify(j).slice(0, 300)}`);
+            uploadFailed = true;
         }
     }
-    const up = await fetch(`${UP}/${rel.id}/assets?name=${encodeURIComponent(a.name)}`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream' },
-        body: readFileSync(a.file),
-    });
-    const j = await up.json();
-    console.log(up.status === 201 ? `uploaded: ${j.browser_download_url}` : `upload failed: ${JSON.stringify(j).slice(0, 300)}`);
+} finally {
+    if (zip) rmSync(zip, { force: true });
 }
+if (uploadFailed) process.exit(1);

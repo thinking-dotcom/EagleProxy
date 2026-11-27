@@ -72,11 +72,12 @@ export const THEMES: {id: string; label: string; tone: 'cool' | 'warm' | 'custom
     // Appended, never spliced in: the settings file indexes this array by position,
     // and moving an entry today would turn every theme a reader already picked into
     // a different palette tomorrow.
-    // The cool five beside the numbered heads: blues, teals and ink. Trimmed so both
-    // tone rows sit level at nine a-side — the four cut (Midnight, Ayu Mirage,
-    // Kanagawa, Basalt) were the least own-kind of the eight — with THEME_REMAP
-    // below carrying the settings-file numbers of the cut ones over to the kept
-    // palette nearest in kind.
+    // The cool five beside the numbered heads: blues, teals and ink. The four cut
+    // there (Midnight, Ayu Mirage, Kanagawa, Basalt) were the least own-kind of the
+    // eight, with THEME_REMAP below carrying their settings-file numbers over to the
+    // kept palette nearest in kind. The rows are no longer level — the card is drawn
+    // in the picker's own order (see THEME_CARDS), and `tone` names a palette's
+    // family rather than a place in a row.
     {id: 'tokyo-night', label: 'Tokyo Night', tone: 'cool'},
     {id: 'catppuccin', label: 'Catppuccin', tone: 'cool'},
     {id: 'oceanic', label: 'Oceanic', tone: 'cool'},
@@ -89,10 +90,18 @@ export const THEMES: {id: string; label: string; tone: 'cool' | 'warm' | 'custom
     {id: 'bordeaux', label: 'Bordeaux', tone: 'warm'},
     {id: 'amber', label: 'Amber', tone: 'warm'},
     {id: 'cinnamon', label: 'Cinnamon', tone: 'warm'},
-    // The ninth slot on neither row is the reader's own: a hue and a ground, turned
-    // into a full palette by buildCustomPalette (see the effect that wears it). The
-    // id is its own place in this array, indexed by the settings file like the rest.
+    // The reader's own slot: a hue and a ground, turned into a full palette by
+    // buildCustomPalette (see the effect that wears it). The id is its own place in
+    // this array, indexed by the settings file like the rest — and its number is why
+    // the three below are appended AFTER it rather than spliced in above: moving it
+    // would open every file that chose it on a different palette. The picker draws it
+    // last instead (see THEME_CARDS), which is the only place its position shows.
     {id: 'custom', label: 'settings.theme.custom', tone: 'custom'},
+    // Three more, so the two-column card ends on a full row with the reader's own
+    // palette alone in its bottom-right corner.
+    {id: 'rose-pine', label: 'Rosé Pine', tone: 'cool'},
+    {id: 'kanagawa', label: 'Kanagawa', tone: 'cool'},
+    {id: 'monokai', label: 'Monokai', tone: 'warm'},
 ];
 
 // The pale palettes. App.css has one set of rules — hovers, edges, the log panel's
@@ -104,6 +113,15 @@ export const THEMES: {id: string; label: string; tone: 'cool' | 'warm' | 'custom
 // the warm one: a row of themes that read as white paper in a card of dark discs
 // was a row the eye could not walk down.
 export const LIGHT_THEMES = new Set(['light']);
+
+// The order the picker draws its cards in: every palette in the array's own order,
+// the reader's own card last. The array cannot carry that order itself — custom's
+// index is its number in the settings file, so it has to stay where it was saved —
+// and the grid's bottom-right corner is where a card of one's own belongs.
+export const THEME_CARDS = [
+    ...THEMES.filter(x => x.id !== 'custom'),
+    ...THEMES.filter(x => x.id === 'custom'),
+];
 
 // The numbers the settings file once wrote for palettes the tone rows have since
 // shed, carried over to the kept palette nearest in kind. Read once where the file
@@ -318,30 +336,40 @@ export function readHover(): string {
 // A computed colour (rgb()/rgba(), or hex — both forms the stylesheets use) as
 // #rrggbb, so the colour field opens on something that matches the window it sits in.
 export function computedHex(varName: string, fallback: string): string {
-    const v = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
-    const m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/.exec(v) || /^#([0-9a-f]{6})$/i.exec(v);
-    if (!m) return fallback;
-    if (m.length === 2) return `#${m[1].toLowerCase()}`;
-    const h = (n: string) => Math.round(Number(n)).toString(16).padStart(2, '0');
-    return `#${h(m[1])}${h(m[2])}${h(m[3])}`;
+    const cs = getComputedStyle(document.documentElement);
+    const v = cs.getPropertyValue(varName).trim();
+    const bgHex = varName === '--bg' ? '' : cssHex(cs.getPropertyValue('--bg').trim());
+    return cssHex(v, bgHex) || fallback;
 }
 
-// Any colour the document holds, as the one form the backend takes: #rrggbb. The
-// shipped themes write their palette in hex, a custom one derives it in hsl() — and the
-// window's own background is set through a binding that reads hex alone, so an hsl()
-// handed over as it stands left that background where it was and wrote a warning into
-// the log on every start and every theme change. Empty when the text is not a colour
-// this can read, which keeps the caller's "nothing to set" branch honest.
-export function cssHex(css: string): string {
+const hexToRgb = (hex: string): [number, number, number] | null => {
+    const m = /^#([0-9a-f]{6})$/i.exec(hex);
+    if (!m) return null;
+    const n = parseInt(m[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+
+export function cssHex(css: string, blendBg = ''): string {
     const v = css.trim();
     const hex = /^#?([0-9a-f]{6})$/i.exec(v);
     if (hex) return `#${hex[1].toLowerCase()}`;
     const short = /^#?([0-9a-f]{3})$/i.exec(v);
-    if (short) return `#${short[1][0]}${short[1][0]}${short[1][1]}${short[1][1]}${short[1][2]}${short[1][2]}`;
-    const rgb = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i.exec(v);
+    if (short) return `#${short[1][0]}${short[1][0]}${short[1][1]}${short[1][1]}${short[1][2]}${short[1][2]}`.toLowerCase();
+    const rgb = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?/i.exec(v);
     if (rgb) {
-        const h = (n: string) => Math.round(Number(n)).toString(16).padStart(2, '0');
-        return `#${h(rgb[1])}${h(rgb[2])}${h(rgb[3])}`;
+        let r = Number(rgb[1]), g = Number(rgb[2]), b = Number(rgb[3]);
+        if (rgb[4] !== undefined) {
+            const rawA = rgb[4].endsWith('%') ? Number(rgb[4].slice(0, -1)) / 100 : Number(rgb[4]);
+            const a = Number.isFinite(rawA) ? Math.min(1, Math.max(0, rawA)) : 1;
+            if (a < 1) {
+                const bg = hexToRgb(blendBg) ?? [21, 21, 24];
+                r = r * a + bg[0] * (1 - a);
+                g = g * a + bg[1] * (1 - a);
+                b = b * a + bg[2] * (1 - a);
+            }
+        }
+        const h = (n: number) => Math.min(255, Math.max(0, Math.round(n))).toString(16).padStart(2, '0');
+        return `#${h(r)}${h(g)}${h(b)}`;
     }
     const hsl = /^hsla?\(\s*([\d.]+)(?:deg)?[,\s]+([\d.]+)%[,\s]+([\d.]+)%/i.exec(v);
     if (hsl) return hexOf(Number(hsl[1]), Number(hsl[2]), Number(hsl[3]));

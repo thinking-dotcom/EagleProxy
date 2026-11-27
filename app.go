@@ -135,6 +135,15 @@ type App struct {
 	// does. No path takes them the other way round.
 	hotkeyMu sync.Mutex
 
+	// Whether the settings sheet has the global hotkeys paused while a
+	// combination is being captured (see SuspendHotkeys). Read by applyHotkeys,
+	// which every settings save calls: with the pause in force that save must
+	// not re-register the keys behind the capture field's back — Windows hands
+	// a registered combination to this process and passes nothing on, so the
+	// press the reader is recording would be swallowed and the field would
+	// never see it.
+	hotkeysSuspended atomic.Bool
+
 	// One start/stop at a time, across every source. StartProfile and StopProfile
 	// used to be reachable unlocked — the webview bindings, the tray, the crash
 	// supervisor, the startup restore — and each of those raced its stop/start
@@ -274,6 +283,11 @@ type App struct {
 	// so an idle phone stays on the badge (see lanDevices). Touched only by
 	// trafficLoop.
 	lanSeen map[string]time.Time
+
+	// The traffic statistics: the bytes by the hour, split by the route they
+	// took — straight out or through a node (see app_traffic_stats.go). Written
+	// by the traffic loop, read by the chart in the rail.
+	stats *trafficStats
 
 	// The poll behind ExitAddress asked "what is my address" on a timer; a
 	// fresh http.Transport per call left its keep-alive sockets parked behind
@@ -601,6 +615,10 @@ func (a *App) startup(ctx context.Context) {
 	if err := a.reload(false); err != nil {
 		println("init error:", err.Error())
 	}
+	// The traffic statistics, read from the data directory the reload settled
+	// on: the hours are a reading of the traffic that happened in this folder,
+	// so they follow it when the folder moves (see SetDataDir).
+	a.stats = newTrafficStats(a.curDataDir())
 	// The app's own DNS forwarder, up before anything can ask it anything: the config
 	// the core is handed names its two ports, and a port nobody is listening on is a
 	// core whose every resolution fails. It falls back by itself if it cannot bind (see
@@ -824,7 +842,12 @@ func (a *App) subUpdateLoop() {
 			// subMu serialises with the background timer and the bindings: two
 			// walks on one group were snapshots overwriting each other.
 			a.subMu.Lock()
-			_, err := sub.Update(a.curMgr(), s, a.runningID(), g.URL, gid, a.logf, a.runningID)
+			g2 := a.curMgr().SnapshotGroup(gid)
+			if g2 == nil || g2.Archive || g2.URL == "" {
+				a.subMu.Unlock()
+				continue
+			}
+			_, err := sub.Update(a.curMgr(), s, a.runningID(), g2.URL, gid, a.logf, a.runningID)
 			a.subMu.Unlock()
 			// Announced either way: a walk that fails halfway has still rewritten
 			// part of the batch on disk, and the table must re-read. -1 keeps the
@@ -890,6 +913,7 @@ func (a *App) runShutdown() {
 		}
 	}
 	a.logf("[shutdown] stage: stop modes")
+	keptFront := false
 	if pid, _ := a.vpnState(); pid > 0 {
 		// Quitting ends TUN mode: the front-end is a child of this app's choices, and
 		// leaving an adapter-holding administrator process behind an exited window is
@@ -904,6 +928,7 @@ func (a *App) runShutdown() {
 		// config before reuse, and the first TUN-off click reaps it — which is
 		// what keeps both shapes one code path apart by a boolean.
 		if a.keepTunFront() {
+			keptFront = true
 			a.setVPNState(0, 0)
 			a.logf("[shutdown] stage: tun front-end kept (下下次启动复用)")
 		} else {
@@ -927,7 +952,7 @@ func (a *App) runShutdown() {
 	// skipped altogether. The pid file is what survives to say so: stopTunFront above
 	// clears it once the front-end is confirmed gone, so a clean exit pays nothing for
 	// this, and an untracked front-end still cannot outlive the app.
-	if a.tunFrontWasLeftBehind() {
+	if !keptFront && a.tunFrontWasLeftBehind() {
 		a.logf("[shutdown] stage: sweeping leftovers")
 		a.sweepTunLeftovers()
 	}
@@ -937,7 +962,7 @@ func (a *App) runShutdown() {
 	// needs the token only the server holds. With nothing kept, a server left
 	// running is an elevated process holding nothing, heart-beating for nobody;
 	// the next launch prewarms its own in a second.
-	if dir := a.curDataDir(); !a.keepTunFront() && dir != "" && tunserv.ServerAlive(dir) {
+	if dir := a.curDataDir(); !keptFront && dir != "" && tunserv.ServerAlive(dir) {
 		_ = tunserv.SendCommand(dir, tunserv.Command{Action: tunserv.ActionExit})
 		a.logf("[shutdown] stage: resident server dismissed")
 	}
@@ -957,6 +982,9 @@ func (a *App) runShutdown() {
 	// stages ago, and a port that vanishes under a core on its way out turns a clean stop
 	// into failed resolutions in its log.
 	a.stopDNSStub()
+	// The traffic statistics go to disk on the way out: the last half hour of
+	// traffic would otherwise be lost with the process.
+	a.stats.save()
 	a.logf("[shutdown] stage: dns forwarder stopped")
 	a.logf("[shutdown] stage: closing logs")
 	if logs := a.logStore(); logs != nil {
@@ -979,7 +1007,9 @@ func (a *App) SetWindowBackground(col string) {
 		a.logf("[theme] window background not changed: " + err.Error())
 		return
 	}
-	runtime.WindowSetBackgroundColour(a.ctx, r, g, b, 255)
+	if ctx := a.curCtx(); ctx != nil {
+		runtime.WindowSetBackgroundColour(ctx, r, g, b, 255)
+	}
 }
 
 // parseHexColor reads "#161b22", "161b22" and the three-digit shorthand.

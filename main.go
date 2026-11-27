@@ -156,15 +156,20 @@ func main() {
 		// name repeated in the frame (and on the taskbar button) is chrome the
 		// layout gets nothing from. The tray tooltip still spells the app out.
 		Title:  "",
-		Width:  1100,
-		Height: 530,
-		// Minimums equal to the default size: the window cannot be dragged
-		// smaller. The layout needs it — below this the node table, the
-		// subscription rail and the two floating bars start colliding — and a
-		// user who shrinks it just ends up with a cramped view they cannot
-		// undo by dragging back. Maximising is unaffected.
-		MinWidth:  1100,
-		MinHeight: 530,
+		// The window's own size at startup: 1200x600 shows the left feature
+		// rail, the node card and the right subscriptions panel at once,
+		// without claiming a whole screen to do it.
+		Width:  1200,
+		Height: 600,
+		// The floor is the size the window opens at: 1200x600 is the smallest
+		// this layout reads at once — the node table's own columns, the rail
+		// with its card and the traffic chart, and the bar under it all fit
+		// without a column losing its tail or a panel colliding with
+		// another. Below that the reader would be shrinking the window into a
+		// state the design was not drawn for, so the edge stops there.
+		// Maximising is free.
+		MinWidth:  1200,
+		MinHeight: 600,
 		// The system frame is gone; the frontend draws its own titlebar (see
 		// .titlebar in 05-layout.css). Dragging, snapping and double-click-to-
 		// maximise still come from the OS: the bar's --wails-draggable: drag

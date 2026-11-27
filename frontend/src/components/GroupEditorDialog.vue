@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {ref, watch} from "vue";
+import {onBeforeUnmount, ref, watch} from "vue";
 import * as API from "../../wailsjs/go/main/App";
 import {db, main} from "../../wailsjs/go/models";
 import {t} from "../i18n";
@@ -9,12 +9,9 @@ import {CheckFilled, CloseFilled, LoadingFilled} from "../lib/icons";
 
 const props = defineProps<{
     gid: number;
-    // reload is awaited between the save and the "saved" toast, so it stays a
-    // callable prop rather than an emit: an emit cannot hand the promise back.
     reload: () => Promise<void>;
 }>();
 
-// onDone -> 'done' (collapse the editing row); notify -> 'notify'.
 const emit = defineEmits<{
     done: [];
     notify: [t: string, k?: "ok" | "err"];
@@ -24,12 +21,15 @@ const g = ref<any>(null);
 const profiles = ref<main.ProfileInfo[]>([]);
 const err = ref("");
 const busy = ref(false);
+let mounted = true;
+onBeforeUnmount(() => { mounted = false; });
 
 watch(() => props.gid, (gid, _, onCleanup) => {
-    // The answer may come back after the row has collapsed or its gid
-    // swapped: a late setG would paste a dead group over the open form.
     let alive = true;
     onCleanup(() => { alive = false; });
+    g.value = null;
+    profiles.value = [];
+    err.value = "";
     (async () => {
         try {
             const grp: any = await API.GetGroup(gid);
@@ -37,18 +37,16 @@ watch(() => props.gid, (gid, _, onCleanup) => {
             g.value = grp;
         } catch (e) {
             if (!alive) return;
-            // No group, no form: this failure is the dialog's reason to close.
             emit("notify", errText(e), "err");
             emit("done");
             return;
         }
         try {
-            profiles.value = await API.ListProfiles(gid);
+            const list = await API.ListProfiles(gid);
+            if (!alive) return;
+            profiles.value = list;
         } catch (e) {
             if (!alive) return;
-            // The form is already loaded and usable: the front-proxy dropdown
-            // just comes up empty. Collapsing the dialog here used to throw
-            // away everything the reader had typed over a dropdown's data.
             emit("notify", errText(e), "err");
         }
     })();
@@ -57,15 +55,17 @@ watch(() => props.gid, (gid, _, onCleanup) => {
 const set = (k: string, v: unknown) => { g.value = {...g.value, [k]: v}; };
 
 const save = async () => {
+    if (busy.value || !g.value) return;
     try {
         err.value = "";
         busy.value = true;
         await API.UpdateGroup(new db.Group(g.value));
         await props.reload();
+        if (!mounted) return;
         emit("notify", tip("group.saved"));
         emit("done");
     } catch (e) {
-        err.value = errText(e);
+        if (mounted) err.value = errText(e);
     } finally {
         busy.value = false;
     }
@@ -73,11 +73,10 @@ const save = async () => {
 </script>
 
 <template>
-    <!-- The group editor, asked to live inside the subscription card: the list row
-         grows, the form unfolds under the group's own name, and saving folds it back.
-         The interactive shape (the fields, the load, the two-step save) is the one the
-         old held dialog used; only the walls around it are gone. -->
-    <div class="sub-edit-body" v-if="g" @click.stop>
+    <!-- The editor answers Escape itself: the stop below keeps the key from the
+        workspace behind it, and without a handler here that left the press doing
+        nothing at all while the cursor was in one of these fields. -->
+    <div class="sub-edit-body" v-if="g" @click.stop @keydown.stop @keydown.esc="emit('done')">
         <div class="gform">
             <label class="gf-row">
                 <span>{{ t("groups.name") }}</span>
@@ -94,18 +93,20 @@ const save = async () => {
                 <select :value="g.front_proxy_id ?? -1"
                         @change="set('front_proxy_id', Number(($event.target as HTMLSelectElement).value))">
                     <option :value="-1">{{ t("groups.noFrontProxy") }}</option>
+                    <option v-if="(g.front_proxy_id ?? -1) > 0 && !profiles.some(p => p.id === g.front_proxy_id)"
+                            :value="g.front_proxy_id">#{{ g.front_proxy_id }}</option>
                     <option v-for="p in profiles" :key="p.id" :value="p.id">{{ p.name || p.address }}</option>
                 </select>
             </label>
             <label class="gf-row">
                 <span>{{ t("groups.interval") }}</span>
                 <input type="number" min="0" step="5" :value="g.sub_interval ?? 0"
-                       @input="set('sub_interval', Number(($event.target as HTMLInputElement).value))"/>
+                       @change="set('sub_interval', Math.max(0, Math.round(Number(($event.target as HTMLInputElement).value) || 0)))"/>
             </label>
         </div>
         <div class="errline" v-if="err">{{ err }}</div>
         <div class="sub-edit-foot">
-            <button class="btn ghost" @click="emit('done')">
+            <button class="btn ghost" :disabled="busy" @click="emit('done')">
                 <CloseFilled class="ic"/>{{ t("btn.cancel") }}
             </button>
             <button class="btn primary" :disabled="busy" @click="save">

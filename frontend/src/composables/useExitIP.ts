@@ -1,5 +1,6 @@
-// The exit-address corner of the status bar and the exit-details panel,
-// extracted from App.tsx (the exitIP block).
+// The address at the tunnel's other end, read for the exit card inside the
+// connections window (see ExitInfo.vue). It used to be a corner of the status bar
+// with a panel floating over it; the route is read in one window now.
 import {ref, watch, type Ref} from 'vue';
 import * as API from '../../wailsjs/go/main/App';
 import {STOPPED} from './shared-consts';
@@ -22,18 +23,6 @@ export function useExitIP(running: Ref<number>) {
     // change — a hot switch keeps the same core and the same config, so the id stays put
     // while the node behind it does not. The effect below listens for it.
     const exitTick = ref(0);
-    // The exit-details panel, opened by pressing the address itself. The data is the
-    // same answer the corner already holds (see exitIP) — the panel only lays it out
-    // with the labels on.
-    const infoOpen = ref(false);
-    const infoRef = ref<HTMLDivElement | null>(null);
-    // The button that opens the panel. It stands in the status bar rather than inside
-    // the panel, so the outside-press closer below has to be told about it by name:
-    // judging on the panel alone, a press on the button counted as an outside press,
-    // closed the panel on mousedown, and the click that followed opened it again —
-    // the panel could be opened but never closed by the control that opens it.
-    const nodeIpRef = ref<HTMLButtonElement | null>(null);
-
     // The exit address, read when the running node changes and not on a timer: it belongs
     // to the node that is up, and it does not move while that node stays up.
     //
@@ -46,16 +35,10 @@ export function useExitIP(running: Ref<number>) {
         if (running.value === STOPPED) {
             // Held for a breath rather than blanked on the spot: several switches —
             // LAN sharing, a mode change, a restart — stop and start the SAME node
-            // within a couple of seconds, and clearing the corner in that gap made the
-            // address and its flag look gone for good while the node was on its way
-            // back. A stop that is still a stop after the grace clears it as before.
+            // within a couple of seconds, and clearing the reading in that gap made
+            // the address and its flag look gone for good while the node was on its
+            // way back. A stop that is still a stop after the grace clears it.
             const timer = window.setTimeout(() => {
-                // The card may have been opened inside this grace — the address is
-                // still on the bar, so the press was a fair one. Closing it under
-                // the reader's eyes is worse than showing one stale reading for a
-                // moment: the address is cleared when the card itself is closed
-                // (see the panel's own watcher below).
-                if (infoOpen.value) return;
                 exitIP.value = null;
             }, 3000);
             onCleanup(() => window.clearTimeout(timer));
@@ -162,39 +145,8 @@ export function useExitIP(running: Ref<number>) {
         });
     }, {immediate: true});
 
-    // Opening the panel is a reader asking for the whole reading, and the corner's own
-    // answer may never have got past the address (the six-try window above gives up
-    // long before the detail service does). Ask again while the report is missing —
-    // once the address has one, an open costs nothing.
-    watch(infoOpen, open => {
-        if (open && !exitIP.value?.riskDetail) exitTick.value++;
-    });
-
-    // The exit panel answers to the same two as every other list: a press outside it, or
-    // Escape. mousedown rather than click, so it is gone before the press lands on
-    // whatever is behind it.
-    watch(infoOpen, (open, _, onCleanup) => {
-        if (!open) return;
-        const onDown = (e: MouseEvent) => {
-            const target = e.target as Node;
-            if (infoRef.value?.contains(target)) return;
-            if (nodeIpRef.value?.contains(target)) return;
-            infoOpen.value = false;
-        };
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') infoOpen.value = false;
-        };
-        window.addEventListener('mousedown', onDown);
-        window.addEventListener('keydown', onKey);
-        onCleanup(() => {
-            window.removeEventListener('mousedown', onDown);
-            window.removeEventListener('keydown', onKey);
-            // A reading that was already outlived by its node goes with the card
-            // that showed it — the grace above held it only for as long as it was
-            // on screen.
-            if (running.value === STOPPED) exitIP.value = null;
-        });
-    });
-
-    return {exitIP, exitTick, infoOpen, infoRef, nodeIpRef};
+    // The full reading is asked for by whoever opens the exit card (see ExitInfo's
+    // needDetail), so no panel state is kept here — only the answer and the counter
+    // that asks for it again.
+    return {exitIP, exitTick};
 }

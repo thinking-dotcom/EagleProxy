@@ -19,36 +19,43 @@ import {AddFilled, CloseFilled} from './lib/icons';
 // while editing, and the string is only re-parsed when something outside changed it.
 //
 // value/onChange 是受控状态，映射为 v-model（defineModel）。
+const props = withDefaults(defineProps<{fieldKey?: string}>(), {fieldKey: 'user_agent2'});
 const value = defineModel<string>({required: true});
 
-const toRows = (s: string): string[] => {
+let rowSeq = 0;
+type RowItem = {id: number; text: string};
+const toRows = (s: string): RowItem[] => {
     const lines = (s ?? '').split('\n');
     while (lines.length > 1 && lines[lines.length - 1].trim() === '') lines.pop();
-    return lines.length ? lines : [''];
+    const list = lines.length ? lines : [''];
+    return list.map(text => ({id: ++rowSeq, text}));
 };
 
-const rows = ref<string[]>(toRows(value.value));
+const rows = ref<RowItem[]>(toRows(value.value));
 
-// Follow an outside change (a profile switch, a reload) without echoing our own write
-// back through toRows — which would strip the blank row the reader just added.
+const serialized = () => {
+    const lines = rows.value.map(r => r.text);
+    while (lines.length > 1 && lines[lines.length - 1].trim() === '') lines.pop();
+    return lines.join('\n');
+};
+
 watch(value, (v) => {
-    if (v !== rows.value.join('\n')) rows.value = toRows(v);
+    if (v !== serialized()) rows.value = toRows(v);
 });
 
-const write = () => { value.value = rows.value.join('\n'); };
+const write = () => { value.value = serialized(); };
 
 const editRow = (i: number, e: Event) => {
-    rows.value[i] = (e.target as HTMLInputElement).value;
+    rows.value[i].text = (e.target as HTMLInputElement).value;
     write();
 };
 
 const addRow = () => {
-    rows.value.push('');
-    write();
+    rows.value.push({id: ++rowSeq, text: ''});
 };
 
 const delRow = (i: number) => {
-    if (rows.value.length === 1) rows.value = [''];
+    if (rows.value.length === 1) rows.value[0].text = '';
     else rows.value.splice(i, 1);
     write();
 };
@@ -56,10 +63,10 @@ const delRow = (i: number) => {
 
 <template>
     <div class="ltable">
-        <div class="ltable-row" v-for="(line, i) in rows" :key="i">
+        <div class="ltable-row" v-for="(row, i) in rows" :key="row.id">
             <span class="ltable-n">{{ i + 1 }}</span>
-            <input :value="line"
-                   :aria-label="`${fieldLabel('user_agent2')} ${i + 1}`"
+            <input :value="row.text"
+                   :aria-label="`${fieldLabel(props.fieldKey)} ${i + 1}`"
                    @input="editRow(i, $event)"/>
             <button type="button" class="ltable-del"
                     :title="t('btn.delete')" :aria-label="t('btn.delete')"

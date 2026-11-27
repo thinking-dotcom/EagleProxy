@@ -11,10 +11,9 @@ const error = ref<Error | null>(null)
 // The handler's name says what it does; the hook registration below is what
 // makes the boundary real — a plain function of this name alone would never be
 // called by anything.
-onErrorCaptured((err: Error) => {
+onErrorCaptured((err: unknown) => {
   console.error('render error:', err)
-  error.value = err
-  // Stop the error here; the crash screen is the report.
+  error.value = err instanceof Error ? err : new Error(err == null || err === '' ? 'Unknown error' : String(err))
   return false
 })
 </script>

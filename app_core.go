@@ -179,6 +179,9 @@ func (a *App) takeMissingRuleSets() []string {
 // running" over a machine whose traffic has simply stopped moving, with nothing in
 // the app tying the two together.
 func (a *App) onCoreExit(gen, id, pid int) {
+	if a.quitting.Load() {
+		return
+	}
 	a.coreMu.Lock()
 	if gen != a.coreGen {
 		// a controller that has been replaced: it stopped its own core on the way
@@ -211,6 +214,9 @@ func (a *App) onCoreExit(gen, id, pid int) {
 	// budget — otherwise two missing rule sets would exhaust three tries and the
 	// node would never come up at all.
 	if tags := a.takeMissingRuleSets(); len(tags) > 0 && configbuilder.SkipRuleSets(tags) > 0 {
+		if a.quitting.Load() || a.stopRequested.Load() {
+			return
+		}
 		a.notifyMessage(fmt.Sprintf("规则集 %s 不存在，已跳过该规则并重试", strings.Join(tags, "、")), true)
 		if err := a.StartProfile(id); err != nil {
 			a.notifyMessage("自动重启失败："+err.Error(), true)
@@ -219,6 +225,10 @@ func (a *App) onCoreExit(gen, id, pid int) {
 	}
 
 	a.coreMu.Lock()
+	if gen != a.coreGen || a.quitting.Load() || a.stopRequested.Load() {
+		a.coreMu.Unlock()
+		return
+	}
 	kept := a.restarts[:0]
 	for _, t := range a.restarts {
 		if now.Sub(t) < coreRestartWindow {
@@ -273,6 +283,12 @@ func (a *App) onCoreExit(gen, id, pid int) {
 		a.modeMu.Unlock()
 		a.startStopMu.Unlock()
 		a.emitRunningState()
+		return
+	}
+	if a.quitting.Load() || a.stopRequested.Load() {
+		return
+	}
+	if running := a.RunningProfile(); running != core.StoppedID && running != id {
 		return
 	}
 	a.notifyMessage("核心意外退出，正在自动重启…")

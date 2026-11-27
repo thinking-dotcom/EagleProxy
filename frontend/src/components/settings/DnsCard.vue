@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, ref} from 'vue';
+import {computed, onBeforeUnmount, ref} from 'vue';
 import {t} from '../../i18n';
 import {DIRECT_DNS_PRESETS, DNS_OBJECT_TEMPLATE, DNS_SERVER_TYPES, type DnsServerRow, dnsRowToServer, dnsServerToRow, dnsTypeResolvesItself, dnsTypeUsesPath, pickFastestDNS, REMOTE_DNS_PRESETS, roundChoice, SMART_PICK_MINUTES, type PickWin, type Side} from '../../lib/dns';
 import EitherSwitch from '../EitherSwitch.vue';
@@ -72,7 +72,12 @@ const dnsObjectProblem = computed<{kind: 'shape' | 'missing' | ''; text: string}
         // (see buildRoute in the Go side), and that reference is not part of what this box
         // replaces. A section without that tag is one the core refuses to start on, and it
         // refuses with a line about an unknown server rather than about the box.
-        const tags = Array.isArray(obj.servers) ? obj.servers.map((s: any) => s?.tag) : [];
+        const tags = Array.isArray(obj.servers)
+            ? obj.servers.map((s: any) => typeof s?.tag === 'string' ? s.tag.trim() : '').filter(Boolean)
+            : [];
+        // The tag itself, not merely "some server is named": a section holding only
+        // dns-remote and dns-local reads as complete under a length check, while the
+        // reference the route makes — dns-direct — is what is missing.
         if (!tags.includes('dns-direct')) return {kind: 'missing', text: t('dns.objNoDirect')};
         return {kind: '', text: ''};
     } catch (e: any) {
@@ -90,9 +95,11 @@ const dnsObjectShapeError = computed(() => dnsObjectProblem.value.kind === 'shap
 // Whether the foreign half of the table has been measured at all. It is the half that is
 // measured through the tunnel, so an empty column there is a state to explain rather than
 // a failure to leave looking like one — and the explanation is different depending on
-// whether there is anything to measure through.
+// whether there is anything to measure through. "Not measured" is a missing entry: a -1
+// is a round that ran and every resolver refused, which is an answer and must not be
+// explained away as "not measured yet".
 const remoteUnmeasured = computed(
-    () => REMOTE_DNS_PRESETS.every(p => !(props.latency[p.value] > 0)));
+    () => REMOTE_DNS_PRESETS.every(p => props.latency[p.value] === undefined));
 
 // Whether the app is set to choose the resolvers at all, or only to keep an eye on the
 // ones in the fields being good enough. Either way the two tables get their buttons —
@@ -135,8 +142,33 @@ const setDnsServers = (rows: DnsServerRow[]) => {
     emit('edit', 'dns_object', JSON.stringify(doc, null, 2));
 };
 
-const patchDnsServer = (index: number, patch: Partial<DnsServerRow>) =>
-    setDnsServers(dnsServers.value.map((row, i) => (i === index ? {...row, ...patch} : row)));
+// The address fields a row carries while its type has no use for them. dnsRowToServer
+// drops them from the document — the core refuses a `local` server with a `server` key —
+// so once the JSON is rewritten they are gone; switching the type back left an empty
+// address and no way to recover what was typed. They are kept here, keyed by the row's
+// tag (or its place when untagged), and put back when a type that takes an address is
+// chosen again. Memory only: this is an editing convenience, not part of the file.
+type KeptFields = Pick<DnsServerRow, 'addr' | 'path' | 'detour' | 'resolver'>;
+const keptFields = new Map<string, KeptFields>();
+const keptKeyOf = (row: DnsServerRow, index: number) => row.tag.trim() || `#${index}`;
+
+const patchDnsServer = (index: number, patch: Partial<DnsServerRow>) => {
+    const rows = dnsServers.value.map((row, i) => (i === index ? {...row, ...patch} : row));
+    const was = dnsServers.value[index];
+    if (was && patch.type !== undefined && patch.type !== was.type) {
+        const key = keptKeyOf(was, index);
+        if (!dnsTypeResolvesItself(was.type) && dnsTypeResolvesItself(patch.type)) {
+            keptFields.set(key, {addr: was.addr, path: was.path, detour: was.detour, resolver: was.resolver});
+        } else if (dnsTypeResolvesItself(was.type) && !dnsTypeResolvesItself(patch.type)) {
+            const kept = keptFields.get(key);
+            if (kept) {
+                rows[index] = {...rows[index], ...kept};
+                keptFields.delete(key);
+            }
+        }
+    }
+    setDnsServers(rows);
+};
 
 // A new row starts as the simplest server there is — plain UDP with nothing filled in —
 // because a row is also a statement about the type, and the type decides which of its
@@ -176,6 +208,10 @@ const fillDnsTemplate = () => emit('edit', 'dns_object', DNS_OBJECT_TEMPLATE);
 //
 // Only the winners are written, so a side that answered nothing leaves its field as it
 // was — the reader's own choice, not an empty string.
+let alive = true;
+onBeforeUnmount(() => { alive = false; });
+const smartGen = {select: 0, switch: 0};
+
 const smartPick = async (sides: Side[], justOn?: 'select' | 'switch') => {
     // One round per side at a time: a second press while that list is being measured
     // would start a second round over the same resolvers.
@@ -186,31 +222,30 @@ const smartPick = async (sides: Side[], justOn?: 'select' | 'switch') => {
         sides.forEach(s => { next[s] = busy; });
         dnsTesting.value = next;
     };
+    const gen = justOn ? smartGen[justOn] : 0;
+    // The form this round was started on, by identity: the settings sheet replaces the
+    // whole object when the active routing profile moves, and the answer must not be
+    // written into the profile that took its place — the two fields it compares happen
+    // to hold the same string more often than not, so comparing values alone let the
+    // round land on the wrong profile.
+    const formAtStart = props.form;
+    const startAddr = {remote: props.form.remote_dns, direct: props.form.direct_dns};
     mark(true);
     try {
-        const round = await pickFastestDNS(
-            {remote: props.form.remote_dns, direct: props.form.direct_dns}, sides);
-        // Published before the fields are written: the ranking is the round's result
-        // whether or not either resolver moved. Merged rather than replaced — a round over
-        // one list knows nothing about the other's numbers and must not clear them — and
-        // merged through the setter, so a round finishing while another is in flight does
-        // not put back the map it was handed.
+        const round = await pickFastestDNS(startAddr, sides);
         props.publishDnsLatency(prev => ({...prev, ...round.latency}));
-        // The same rule the timer follows (see roundChoice), so that pressing the button
-        // does what waiting for the interval would have done — including doing nothing,
-        // when 切换 is on and the resolver in the field is still quick enough.
-        //
-        // The switch that has just been turned on is passed in rather than read from the
-        // form: setState has not come back round yet, and a switch read as off would make
-        // the press that turned it on do nothing at all.
-        const flags = justOn === 'select' ? {...props.form, dns_smart_select: true}
-            : justOn === 'switch' ? {...props.form, dns_smart_switch: true}
+        if (!alive || props.form !== formAtStart) return;
+        const stillJustOn = justOn && smartGen[justOn] === gen ? justOn : undefined;
+        const flags = stillJustOn === 'select' ? {...props.form, dns_smart_select: true}
+            : stillJustOn === 'switch' ? {...props.form, dns_smart_switch: true}
                 : props.form;
         const won: PickWin[] = [];
         for (const side of sides) {
+            const field = side === 'remote' ? 'remote_dns' : 'direct_dns';
+            if (props.form[field] !== startAddr[side]) continue;
             const choice = roundChoice(side, flags, round);
             if (!choice) continue;
-            emit('edit', side === 'remote' ? 'remote_dns' : 'direct_dns', choice.value);
+            emit('edit', field, choice.value);
             won.push(choice);
         }
         const measured = sides
@@ -220,21 +255,27 @@ const smartPick = async (sides: Side[], justOn?: 'select' | 'switch') => {
                        ? t('dns.smartPicked') + ' ' + won.map(p => `${p.name} ${p.ms}ms`).join(' · ')
                        : measured ? t('dns.smartKept') : t('dns.smartNone'),
                    won.length > 0 || measured ? 'ok' : 'err');
-        // Why the foreign side came back with nothing, when it is not simply a slow
-        // resolver: the usual reason is that there is no node to test it through.
         if (round.note) emit('notify', round.note, 'err');
     } finally {
         mark(false);
     }
 };
 
-// Turning either switch on is a round over both lists. 优选 has to make its choice;
-// 切换 has to look at where each field stands before it can decide to leave it alone —
-// and either way, a switch that only recorded an intention would leave the reader to go
-// and find the buttons that do it.
 const onSmartToggle = (key: 'select' | 'switch', on: boolean) => {
+    smartGen[key]++;
     emit('editFlag', key === 'select' ? 'dns_smart_select' : 'dns_smart_switch', on);
     if (on) void smartPick(['remote', 'direct'], key);
+};
+
+const onSmartMinutesChange = (e: Event) => {
+    const el = e.target as HTMLInputElement;
+    const raw = el.value.trim();
+    const parsed = raw === '' ? NaN : Number(raw);
+    const val = Number.isFinite(parsed)
+        ? Math.max(1, Math.min(1440, Math.round(parsed)))
+        : SMART_PICK_MINUTES;
+    if (el.value !== String(val)) el.value = String(val);
+    emit('edit', 'dns_smart_minutes', val);
 };
 </script>
 
@@ -451,7 +492,7 @@ const onSmartToggle = (key: 'select' | 'switch', on: boolean) => {
                     <div class="rt-every">
                         <input type="number" min="1" max="1440" step="1"
                                :value="form.dns_smart_minutes || SMART_PICK_MINUTES"
-                               @input="emit('edit', 'dns_smart_minutes', Number(($event.target as HTMLInputElement).value) || 0)"/>
+                               @change="onSmartMinutesChange"/>
                         <span>{{ t('dns.smartUnit') }}</span>
                     </div>
                 </div>

@@ -56,8 +56,8 @@ table.profiles tbody tr:last-child td {
     position: absolute;
     top: 0;
     bottom: 0;
-    left: calc(var(--rail-w, 40px) - 1px);
-    border-left: 1px solid var(--line-strong, #46566e);
+    right: calc(var(--rail-w, 40px) - 1px);
+    border-right: 1px solid var(--line-strong, #46566e);
 }
 
 /* --- state and rates --- */
@@ -172,26 +172,11 @@ table.profiles tbody tr:last-child td {
 }
 
 table.profiles {
-    /* Fixed layout, at its own natural width, with the column widths frozen once
-       per data set (App.vue measures the natural widths, writes them onto the header
-       cells, and their sum as this table min-width).
+    /* Fixed layout, filling the window, with the column widths frozen once per
+       data set (App.vue measures the natural widths and writes them onto the
+       header cells, as shares of the room the table has).
 
-       width auto rather than 100% is the load-bearing part. A panel taking the
-       seat narrows this table container, and both earlier arrangements made the
-       table itself respond: under auto sizing that meant re-measuring every cell of
-       every row on every frame of the move, and under width 100% it meant re-laying
-       out and repainting every row on every frame. Ten columns and a few hundred rows
-       is enough work to drop frames, which is what the seat change looked like from
-       the reader side.
-
-       So the table keeps its width and only moves. What it gives up instead is room:
-       when the container is narrower than the table — a panel is out, or the window
-       is small — the table overflows and .table-wrap scrolls sideways, which it is
-       already set up to do. A long name still gets exactly the room it asked for,
-       because the frozen widths are the natural ones; it gets it by overflowing now
-       rather than by pushing its neighbours narrower. Cells ellipsise (see td below),
-       so nothing spills over the column beside it. */
-    /* 100%, and no min-width, which is what lets the table shrink with the window.
+       100%, and no min-width, which is what lets the table shrink with the window.
        Under fixed layout a table narrower than the sum of its column widths
        shrinks the columns in proportion rather than overflowing, so every column
        stays on screen at any window size and the cells ellipsise as they get tight.
@@ -208,7 +193,7 @@ table.profiles {
     border-spacing: 0;
     font-size: 0.8125rem;
     /* rows keep their natural height whatever the panel's height is; the
-       rounded outline that fills the area lives on .table-wrap, the scroller,
+       outline that fills the area lives on .table-wrap, the scroller,
        so it no longer grows and shrinks with the row count */
 }
 
@@ -237,9 +222,13 @@ table.profiles td:nth-child(7) { width: 9.9%; }  /* latency */
 table.profiles th:nth-child(8),
 table.profiles td:nth-child(8) { width: 10.8%; }  /* speed */
 table.profiles th:nth-child(9),
-table.profiles td:nth-child(9) { width: 15.6%; } /* traffic */
+table.profiles td:nth-child(9) { width: 15.6%; } /* up speed */
 table.profiles th:nth-child(10),
-table.profiles td:nth-child(10) { width: 7.5%; } /* group */
+table.profiles td:nth-child(10) { width: 12.6%; } /* traffic */
+table.profiles th:nth-child(11),
+table.profiles td:nth-child(11) { width: 6.4%; }  /* purity */
+table.profiles th:nth-child(12),
+table.profiles td:nth-child(12) { width: 7.5%; }  /* group */
 
 table.profiles th {
     text-align: center;
@@ -320,13 +309,11 @@ table.profiles td:nth-child(9) {
     font-variant-numeric: tabular-nums;
 }
 
-/* The name and the address hold text of unbounded length, and text is scanned by its
-   left edge, so centring them leaves a ragged gap in front of every row. The headers
-   stay centred: a column heading is a short label in a known-width cell, and centring
-   it keeps the row of headings tidy, which matters more than the label lining up with
-   the data beneath it.
-   The protocol in front of them is a word too, but a short one out of a closed set, and
-   it reads better centred under its own heading. */
+/* The two columns that hold text of unbounded length keep the left edge: a name and an
+   address are scanned by their first character, and a column of them is read down that
+   one vertical line. Centred, each row's text starts somewhere else — the eye has no
+   edge to follow, which is what "ragged" means at a glance. Every other column holds a
+   figure or a short fixed word and sits in the middle of its cell (see the td rule). */
 table.profiles td:nth-child(2),
 table.profiles td:nth-child(3) {
     text-align: left;
@@ -459,25 +446,35 @@ table.profiles tbody {
     color: hsl(var(--tab-hue, 212) 58% 36%);
 }
 
-/* Thumbs-up marker for a low-latency node. Absolutely placed in the cell's
-   bottom-left corner so the centred number never shifts; the cell is the
-   positioning context. */
-table.profiles td.latency {
+/* Thumbs-up marker for a good node — a low latency, a fast download or a fast
+   upload. It stands in the gutter the table keeps down its left edge (see
+   --ok-gutter), as tall as the row it belongs to, so one node is one mark
+   rather than three small ones inside three cells. The cell is the positioning
+   context; the mark is as wide as the gutter and its height is the row's. */
+table.profiles td.type {
     position: relative;
 }
 
-.lat-ok {
+.ok-mark {
     position: absolute;
-    left: 3px;
-    bottom: 1px;
-    font-size: 0.5625rem;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: var(--ok-gutter, 20px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    /* 14px in px, not rem: this is the one mark in the table that has to read at a
+       glance beside 30px-tall rows, and the rem scale here is 14px against a
+       .5625rem (≈8px) icon it was before. */
+    font-size: 14px;
     line-height: 1;
     color: var(--green);
-    opacity: .85;
+    opacity: .9;
     pointer-events: none;
     /* a steady breath keeps the eye on the good nodes without turning into a
-       blink that draws more attention than the latency number itself */
-    animation: latOkPulse 1.4s ease-in-out infinite;
+       blink that draws more attention than the number itself */
+    animation: okMarkPulse 1.4s ease-in-out infinite;
     /* every visible row breathes at once — a column of them is a column of
        perpetual animators, so each is handed to the compositor: opacity and
        transform are the two it can run without repainting a glyph, and the
@@ -485,7 +482,7 @@ table.profiles td.latency {
     will-change: opacity, transform;
 }
 
-@keyframes latOkPulse {
+@keyframes okMarkPulse {
     0%, 100% {
         opacity: .9;
         transform: scale(1);
@@ -497,7 +494,7 @@ table.profiles td.latency {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .lat-ok {
+    .ok-mark {
         animation: none;
     }
 }

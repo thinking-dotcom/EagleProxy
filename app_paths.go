@@ -381,6 +381,10 @@ func (a *App) SetDataDir(dir string) error {
 	a.subMu.Lock()
 	err := a.reload(false)
 	a.subMu.Unlock()
+	// The traffic statistics follow the data directory: the hours are a
+	// reading of the traffic that happened in this folder, so the new folder
+	// brings its own history and the old one keeps its.
+	a.stats.setPath(abs)
 	if err != nil {
 		// The switch did not take. Without the rollback the session sat in the
 		// state this path used to produce: memory on the new directory, nothing
@@ -424,14 +428,27 @@ func (a *App) quiesceForDataDirChange() {
 	}
 	a.releaseTunRoutes()
 	if a.curSetting().SPModeSystemProxy() {
-		_ = a.applySystemProxy(false)
-		a.curSetting().SetSPModeSystemProxy(false)
+		// The flag follows the registry, not the attempt: a refused clear leaves
+		// Windows pointed at this app's inbound port, and every later cleanup
+		// path reads the flag before touching the registry. Clearing it on a
+		// failed write is how the machine is left on a port nothing serves while
+		// the switch reads "system proxy: off" (see SetVPNMode for the same
+		// rule, and clearStaleSystemProxy for the session that comes after).
+		if err := a.applySystemProxy(false); err != nil {
+			a.logf("[system proxy] 切换数据目录前的代理清理失败，保留开关记录以免残留: " + err.Error())
+		} else {
+			a.curSetting().SetSPModeSystemProxy(false)
+		}
 	}
 	a.curSetting().SetVPNMode(false)
 	// The server reads this file; an empty state is the only way to tell it to put the
 	// machine's resolvers back, and it is written while this process still knows the path.
 	a.releaseSystemDNS()
 	a.emitRunningState()
+	if ctx := a.curCtx(); ctx != nil {
+		runtime.EventsEmit(ctx, "spmode:changed")
+	}
+	a.refreshTrayStatus()
 }
 
 // samePath compares two directories the way the file system does: Windows paths are

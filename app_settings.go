@@ -144,10 +144,19 @@ func (a *App) UpdateSettings(in setting.Setting) error {
 			a.ensureLANFirewallRule(newPort)
 		}()
 	}
-	if id := a.RunningProfile(); id != core.StoppedID &&
-		(settingsNeedCoreRestart(before, next) || !a.coreServesCurrentMode(id)) {
-		if err := a.RestartProfile(); err != nil {
-			return fmt.Errorf("设置已保存，但核心重启失败: %w", err)
+	if id := a.RunningProfile(); id != core.StoppedID {
+		if settingsNeedCoreRestart(before, next) || !a.coreServesCurrentMode(id) ||
+			(next.VPNMode() && a.tunFrontConfigStale()) {
+			if err := a.RestartProfile(); err != nil {
+				return fmt.Errorf("设置已保存，但核心重启失败: %w", err)
+			}
+		} else if next.SPModeSystemProxy() &&
+			(before.SystemProxyFormat != next.SystemProxyFormat ||
+				before.SystemProxyBypass != next.SystemProxyBypass ||
+				before.InboundSocksPort != next.InboundSocksPort) {
+			if err := a.applySystemProxy(true); err != nil {
+				a.logf("[system proxy] 更新代理设置失败: " + err.Error())
+			}
 		}
 	}
 	return nil
@@ -272,15 +281,6 @@ func (a *App) ApplyRouting(name string, r setting.Routing) error {
 	if a.curSetting() == nil {
 		return fmt.Errorf("settings not loaded")
 	}
-	// What the file held before this save. A save that moved nothing but the
-	// two resolver addresses needs no rebuild at all: the core names the
-	// forwarder's ports — which never change — and which resolver stands behind
-	// a port is the forwarder's memory (syncDNSStub below). Without this, the
-	// DNS card's own debounced write (600ms after the last keystroke) stopped
-	// the core under a running node on every edit: a dropped download per
-	// character, and a toast saying the core had been restarted for a change
-	// that never needed it.
-	prev, prevErr := setting.LoadRouting(a.curDataDir(), name)
 	// The save and the forwarder's re-pointing are one unit with the object they land on:
 	// applySettingLocked replaces the live setting, and a save written to the copy it is
 	// replacing keeps the file and the memory apart (see SaveRouting).
@@ -295,6 +295,7 @@ func (a *App) ApplyRouting(name string, r setting.Routing) error {
 		a.applyMu.Unlock()
 		return fmt.Errorf("settings not loaded")
 	}
+	prev, prevErr := setting.LoadRouting(a.curDataDir(), name)
 	err := live.SaveRouting(name, &r)
 	if err == nil {
 		a.syncDNSStub()
@@ -386,8 +387,15 @@ func (a *App) rebuildCoreForRouting(running int) error {
 	}
 	if a.curSetting().VPNMode() {
 		if err := a.startVPNExternal(running, nil); err != nil {
+			a.modeMu.Lock()
+			a.releaseTunRoutes()
+			a.curSetting().SetVPNMode(false)
+			a.rememberSpmode()
+			a.refreshTrayStatus()
+			a.modeMu.Unlock()
 			return err
 		}
+		a.recordHotSnapshot()
 		// Same memory the direct branch pays below: a rebuild under TUN is still a
 		// start as far as "记住上次节点" is concerned.
 		a.rememberStarted(running)
@@ -395,8 +403,19 @@ func (a *App) rebuildCoreForRouting(running int) error {
 		return nil
 	}
 	if err := a.curController().Start(running); err != nil {
+		if a.curSetting().SPModeSystemProxy() {
+			a.modeMu.Lock()
+			if err2 := a.applySystemProxy(false); err2 != nil {
+				a.logf("[system proxy] 路由重建失败后代理清理失败: " + err2.Error())
+			}
+			a.curSetting().SetSPModeSystemProxy(false)
+			a.rememberSpmode()
+			a.refreshTrayStatus()
+			a.modeMu.Unlock()
+		}
 		return err
 	}
+	a.recordHotSnapshot()
 	a.rememberStarted(running)
 	a.notifyMessage("路由已更新，核心已自动重启")
 	return nil

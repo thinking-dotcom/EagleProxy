@@ -20,8 +20,9 @@ import (
 // covers the apps, including the ones installed later.
 const uwpExemptScript = `$ErrorActionPreference = 'Stop'
 $bad = 0
-$list = Get-AppxPackage -PackageTypeFilter Framework | Select-Object -ExpandProperty PackageFamilyName
+$list = Get-AppxPackage | Select-Object -ExpandProperty PackageFamilyName
 foreach ($p in $list) {
+  if ([string]::IsNullOrWhiteSpace($p)) { continue }
   CheckNetIsolation.exe LoopbackExempt %s -n="$p" | Out-Null
   if ($LASTEXITCODE -ne 0) { $bad++ }
 }

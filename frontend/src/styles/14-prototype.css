@@ -1,0 +1,2176 @@
+/* --- 14-prototype.css ---
+   原型 preview/redesign-v2.html 的逐项对齐层。
+
+   13-redesign.css 给出的是外壳（标题栏、左栏、密度、主题），这里把原型剩下
+   的部分——当前节点主卡、节点表格、状态栏、实时控制台、右侧订阅栏、菜单与
+   弹层——按原型自己的尺寸与配色重新落一遍：行高、表头、等宽数字列、徽章、
+   斑马线的取舍、悬浮层的圆角与阴影，都以原型为准。
+
+   颜色仍然读现有主题变量，所以 21 套主题与自定义配色继续可用；这里只改
+   形状、密度与留白。 */
+
+/* =====================================================================
+   1. 原型的令牌
+   ===================================================================== */
+:root {
+    --pt-r-sm: 4px;
+    --pt-r-md: 7px;
+    --pt-r-lg: 10px;
+    --pt-mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+    --pt-row-h: 34px;
+    --pt-cell-py: 7px;
+    --pt-fs: 12px;
+    --pt-head-h: 28px;
+    --pt-hero-pad: 13px;
+    --pt-gap: 12px;
+    --pt-pop: 0 12px 30px rgba(0, 0, 0, .42), 0 0 0 1px var(--line-strong);
+}
+
+[data-density="compact"] {
+    --pt-row-h: 26px;
+    --pt-cell-py: 3px;
+    --pt-fs: 11.5px;
+    --pt-head-h: 24px;
+    --pt-hero-pad: 10px;
+    --pt-gap: 8px;
+}
+
+/* =====================================================================
+   2. 标题栏
+   ===================================================================== */
+.app .titlebar {
+    /* 高度只认 --titlebar-h（见 13-redesign）：搜索框、按钮、下面内容区的
+       起点与各浮层的 top 都按同一个数排，写死一个数就对不上了。 */
+    height: var(--titlebar-h);
+    gap: 6px;
+    /* 左边不留内边距：搜索框自己带着与节点表格同样宽的一道（--rd-gap），
+       它的左边框因此与表格的左边框落在同一条线上。 */
+    padding: 0 8px 0 0;
+    background: var(--bg-2);
+    border-bottom: 1px solid var(--line);
+    /* 居中，不拉伸：栏里的每样东西都是自己那么高（28px 的一只小框），在
+       42px 的栏里居中待着。拉伸的做法让密度与视图两个开关的边框一直顶到
+       栏的上下来回，旁边的搜索框与按钮却是浮在中间的小盒——一排框高矮
+       不一，就是"没有垂直居中对齐"的那一眼。 */
+    align-items: center;
+    /* 标题栏通栏：功能栏在窗口右边，内容区为它让出宽度，但标题栏不
+       让——窗口键贴着窗口右缘，栏的上方留白给功能栏自己。 */
+    margin-right: calc(-1 * var(--rail-w));
+}
+
+/* 窗口键那组同理：三个键是三只小方块，不是三根通栏的条。 */
+.app .titlebar-controls {
+    align-items: center;
+    /* 折叠键改成了绝对定位（见 .rd-brand），把剩余空间吸收掉的活儿归这组，
+       窗口键于是仍然贴着窗口右缘。 */
+    margin-left: auto;
+    order: 3;
+}
+
+/* 栏的折叠键站在侧栏左边框的正上方：栏在哪，折它的那颗扣就在哪。绝对定位
+   而不是靠右排——栏宽是 --rail-w，按钮的圆心要落在窗口右缘往左 --rail-w
+   的那条线上，右移半个按钮的宽度正好把它压在这条线上。 */
+.app .rd-brand {
+    position: absolute;
+    top: 50%;
+    right: calc(var(--rail-w) - 14px);
+    transform: translateY(-50%);
+    /* 一只按钮那么宽，不多一分：多出来的宽度会把按钮推离那条线——它的圆心
+       要落在侧栏的左边框上。 */
+    width: 28px;
+    min-width: 0;
+    padding: 0;
+    gap: 0;
+    margin: 0;
+    order: 2;
+}
+
+.app .tb-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: var(--pt-r-sm);
+    color: var(--text-dim);
+    transition: background .14s, color .14s;
+}
+
+/* 主题与通知两只按钮：通知的角标是绝对定位的，按钮得是它的定位上下文。
+   这两个按钮原本挂在 .rd-menu-anchor 上（那个类带着 position: relative），
+   改成普通按钮之后上下文没了，角标便一路逃到标题栏的右上角——也就是窗口
+   的角上，成了那颗悬空的点。 */
+.app .tb-btn.panel-toggle {
+    position: relative;
+}
+
+.app .tb-btn:hover {
+    background: var(--hover-bg);
+    color: var(--text);
+}
+
+.app .titlebar-controls .tb-btn {
+    width: 30px;
+    height: 28px;
+}
+
+.app .titlebar-controls .tb-btn.close:hover {
+    background: var(--red);
+    color: #fff;
+}
+
+/* The order of the bar's right-hand cluster, as the prototype has it: the sweep
+   over the list, then the thing that adds to it, then the two framed toggles,
+   then the theme and the notice, and the LAN switch last before the window
+   buttons. The DOM order is the same list one step out of place — the test and
+   the add entry swapped — so the pair is put right here rather than by moving
+   markup around.
+   The brand block holds the rail's fold button, and the rail now stands on the
+   window's right edge: the block goes to the bar's right end, just before the
+   window buttons, so the button that folds the rail sits on the rail's side. */
+.app .titlebar>.rd-brand {
+    order: 2;
+}
+
+.app .titlebar>.titlebar-controls {
+    order: 3;
+}
+
+/* 搜索跟在栏首，紧跟着是密度与视图两组开关——它们管的是这张表自己的样子，
+   放在搜索框右边就是它的近邻；列表自己的几个开关（测速、添加）随后。 */
+.app .titlebar>.titlebar-search {
+    order: -3;
+}
+
+.app .titlebar>.rd-toggle {
+    order: -2;
+}
+
+.app .titlebar>.titlebar-test {
+    order: -1;
+}
+
+/* The LAN switch wears the bar's live green when sharing is on. */
+.app .titlebar .tb-btn.lan-toggle.on {
+    color: var(--green);
+}
+
+/* 搜索：原型是标题栏正中的一只方框，聚焦时边框转成强调色、底色抬一档。
+
+   但它不再绝对居中：栏右的条目一多（主题、通知、局域网、窗口键），一只
+   绝对定位的输入框就会压到它们身上，图标落在字里。现在它回到排布流里，
+   宽度自己收缩，栏的两端各不相欠。 */
+/* 标题栏上每一枚按钮都不参与拖拽命中测试。整条栏是拖拽面（05-layout 的
+   --wails-draggable: drag），Wails 于是把它交给系统的标题栏：落在没有被
+   豁免的按钮上的那一下，Windows 先记成"按住标题栏"，那一下的 click 未必送到
+   页面——铃铛按下去要等一下才开，就是这一下被吞了。栏里的其它按钮组（窗口键、
+   加号、测速、密度与视图、品牌键）各自带着 no-drag，唯独主题、通知与局域网
+   这三个是栏的直接子元素，一直漏着。 */
+.app .titlebar .tb-btn {
+    --wails-draggable: no-drag;
+}
+
+.app .titlebar-search {
+    position: static;
+    transform: none;
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 420px;
+    /* 搜索框站在栏的左手边：左边框与节点表格的左边框对齐——搜索框与表格
+       是同一栏的两行，那道竖线是两边共的一条。表格的外边距是 --rd-gap，
+       搜索框自己带着同样宽的一道（标题栏因此不再留左内边距）。 */
+    margin: 0 0 0 var(--rd-gap);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+/* 搜索：栏正中的一只方框，聚焦时边框转成强调色、底色抬一档。
+
+   只有一只框。放大镜在框内左侧、导入按钮在框内右侧，中间是输入框本身；
+   计数与清除按钮落在框外，框因此始终是同一个宽度，不随查询变长变短。 */
+.app .titlebar-search .status-search {
+    width: 100%;
+    min-width: 0;
+    gap: 8px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    background: none;
+}
+
+/* 框就是 .search-field：它包住放大镜、输入框与导入按钮。 */
+.app .titlebar-search .search-field {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    height: 28px;
+    /* 左：放大镜；右：导入按钮。 */
+    padding: 0 32px 0 30px;
+    border: 1px solid var(--line);
+    border-radius: var(--pt-r-sm);
+    background: var(--bg-3);
+    transition: border-color .15s, background .15s, box-shadow .15s;
+}
+
+.app .titlebar-search .search-field:focus-within {
+    border-color: var(--accent-edge);
+    background: var(--bg-4);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+/* 指针先说"这是一只框"：边缘抬到暗字那一档，聚焦时再由强调色接手。 */
+.app .titlebar-search .search-field:hover:not(:focus-within) {
+    border-color: var(--text-dim);
+}
+
+/* 输入框本身不再是一只框：边框与底色都在 .search-field 上，这里只管字。 */
+.app .node-search {
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    outline: none;
+    font-size: 12.5px;
+    color: var(--text);
+}
+
+.app .node-search:focus,
+.app .node-search:hover:not(:focus) {
+    border-color: transparent;
+    box-shadow: none;
+}
+
+/* 栏上的按钮不缩：缩了就只剩一个字压在另一个字上。 */
+.app .tb-btn,
+.app .rd-toggle {
+    flex: 0 0 auto;
+}
+
+.app .rd-toggle button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+.app .status-search-count {
+    font-family: var(--pt-mono);
+    font-size: 10.5px;
+    color: var(--text-faint);
+}
+
+.app .status-search-x,
+.app .search-file {
+    width: 20px;
+    height: 20px;
+    border-radius: var(--pt-r-sm);
+    color: var(--text-faint);
+}
+
+.app .status-search-x:hover,
+.app .search-file:hover {
+    background: var(--hover-bg);
+    color: var(--accent);
+}
+
+/* 密度与视图两组按钮：原型里各自带一只小框。 */
+.app .rd-toggle {
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--line);
+    border-radius: var(--pt-r-sm);
+    background: var(--bg-3);
+}
+
+.app .rd-toggle button {
+    height: 22px;
+    padding: 0 8px;
+    border-radius: var(--pt-r-sm);
+    color: var(--text-faint);
+    font-size: 11px;
+}
+
+.app .rd-toggle button:hover {
+    color: var(--text);
+}
+
+.app .rd-toggle button.on {
+    background: var(--bg-4);
+    color: var(--text);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .18);
+}
+
+/* 下拉菜单：原型是浮在栏下的一只小框，四角 7px。 */
+.app .rd-menu {
+    min-width: 168px;
+    max-height: 60vh;
+    padding: 5px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--pt-r-md);
+    background: var(--bg-4);
+    box-shadow: var(--pt-pop);
+}
+
+.app .rd-menu-label {
+    padding: 6px 9px 4px;
+    font-size: 10.5px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+}
+
+.app .rd-menu button {
+    padding: 7px 9px;
+    border-radius: var(--pt-r-sm);
+    font-size: 12.5px;
+    color: var(--text);
+}
+
+.app .rd-menu button:hover {
+    background: var(--hover-bg);
+}
+
+.app .rd-menu button.on {
+    color: var(--accent);
+}
+
+/* =====================================================================
+   3. 右侧功能栏
+   ===================================================================== */
+.app .appnav {
+    /* 宽度读 --rail-w，与内容区让出的宽度同一个数：折叠时侧栏收成图标条，
+       内容也跟着贴过来，不会被压住。 */
+    width: var(--rail-w);
+    padding: 12px 10px;
+    gap: 14px;
+    background: var(--bg-2);
+    border-left: 1px solid var(--line);
+    /* 栏停在状态栏上方：最底下那一条留给状态栏，出口地址与局域网端点在那里
+       一直排到窗口右缘（见 .app .statusbar）。栏若画到窗口底，这条就被它盖住，
+       右端只剩一个空角。 */
+    bottom: var(--status-h, 30px);
+}
+
+.app .rd-sec-label {
+    margin-bottom: 7px;
+    font-size: 10.5px;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+}
+
+.app .rd-sw-grid {
+    gap: 8px;
+}
+
+.app .rd-sw-card {
+    height: auto;
+    gap: 6px;
+    padding: 8px 7px;
+    border-radius: var(--pt-r-md);
+    background: var(--bg-3);
+}
+
+.app .rd-sw-card .ic {
+    font-size: 14px;
+}
+
+.app .rd-sw-name {
+    font-size: 11px;
+}
+
+.app .rd-sw-card.on {
+    border-color: color-mix(in srgb, var(--green) 42%, var(--line));
+    background: var(--green-soft);
+    color: var(--text);
+}
+
+/* 出站模式：原型里选中的一格是实心的强调色。 */
+.app .rd-egress {
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--pt-r-sm);
+    background: var(--bg-3);
+}
+
+.app .rd-egress button {
+    height: 26px;
+    border-radius: var(--pt-r-sm);
+    font-size: 11.5px;
+    color: var(--text-dim);
+}
+
+.app .rd-egress button.on {
+    background: var(--accent);
+    color: #08101a;
+    font-weight: 650;
+}
+
+[data-variant="light"] .app .rd-egress button.on {
+    color: #fff;
+}
+
+/* 底部的导航：原型里它是一条分隔线之下的一列。 */
+.app .rd-nav {
+    margin-top: auto;
+    padding-top: 8px;
+    gap: 2px;
+    border-top: 1px solid var(--line);
+}
+
+.app .rd-nav-link {
+    height: 32px;
+    gap: 10px;
+    padding: 0 8px;
+    border-radius: var(--pt-r-sm);
+    font-size: 12px;
+}
+
+.app .rd-nav-link .ic {
+    font-size: 15px;
+}
+
+.app .rd-nav-link.on {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.app .rd-badge {
+    background: var(--bg-4);
+    color: var(--text-faint);
+}
+
+.app .rd-nav-link.on .rd-badge {
+    background: var(--accent);
+    color: #08101a;
+}
+
+/* 折叠后的图标条：折叠时分组名收起，只留图标——并且每颗图标都站在与上面那
+   三颗（系统代理 / TUN / 启停）同一种方圆弧的底上。栏里不分成"有底的按钮"
+   与"没底的图标"两种东西。 */
+.app .rd-side.compact .rd-nav-link {
+    width: 40px;
+    height: 34px;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--pt-r-md);
+    background: var(--bg-3);
+}
+
+.app .rd-side.compact .rd-nav-link:hover {
+    border-color: var(--line-strong);
+    background: var(--bg-4);
+}
+
+.app .rd-side.compact .rd-nav-link.on {
+    border-color: var(--accent-edge);
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+/* =====================================================================
+   4. 当前节点主卡
+   ===================================================================== */
+.app .hero-card {
+    gap: 14px;
+    padding: var(--pt-hero-pad);
+    border-radius: var(--pt-r-lg);
+    border: 1px solid var(--line);
+    background: var(--bg-3);
+}
+
+.app .hero-card.live {
+    border-color: color-mix(in srgb, var(--green) 26%, var(--line));
+}
+
+/* 启动键：方圆弧的一枚钮（与栏里的开关卡同一种形状），运行时转绿并带一圈柔光。 */
+.app .hero-toggle {
+    width: 46px;
+    height: 46px;
+    border-radius: var(--pt-r-md);
+    border: 1px solid var(--line-strong);
+    background: var(--bg-4);
+    color: var(--text-dim);
+    transition: border-color .18s, color .18s, background .18s;
+}
+
+.app .hero-toggle:hover {
+    border-color: var(--accent-edge);
+    color: var(--text);
+}
+
+.app .hero-card.live .hero-toggle {
+    background: var(--green-soft);
+    border-color: var(--green);
+    color: var(--green);
+    box-shadow: 0 0 0 3px var(--green-soft);
+}
+
+/* 折叠成图标条后，启停键要和上面的开关卡、下面的导航图标同一副方圆弧：
+   40×34、1px 描边、--bg-3 的底。运行时只把字与描边染绿，底色仍留着——
+   先前绿辉把那层薄底冲没了，看上去就成了"没有背景的一只箭头"。 */
+.app .rd-side.compact .hero-card > .hero-toggle {
+    width: 40px;
+    height: 34px;
+    border: 1px solid var(--line);
+    border-radius: var(--pt-r-md);
+    background: var(--bg-3);
+    color: var(--text);
+}
+
+.app .rd-side.compact .hero-card.live > .hero-toggle {
+    border-color: var(--green);
+    background: color-mix(in srgb, var(--green) 14%, var(--bg-3));
+    color: var(--green);
+    box-shadow: none;
+}
+
+.app .hero-toggle .ic {
+    font-size: 18px;
+}
+
+.app .hero-body {
+    gap: 6px;
+}
+
+.app .hero-name {
+    font-size: 15px;
+    font-weight: 650;
+}
+
+/* 状态行：节点跑着还是停着，以及它跑了多久。 */
+.app .hero-sub {
+    gap: 14px;
+    font-size: 11.5px;
+    color: var(--text-dim);
+}
+
+.app .hero-state {
+    gap: 5px;
+    font-size: 11px;
+    color: var(--text-faint);
+}
+
+.app .hero-state i {
+    width: 5px;
+    height: 5px;
+}
+
+.app .hero-card.live .hero-state {
+    color: var(--green);
+}
+
+/* 运行状态：标题在卡片外面，与「代理接管」「出站模式」并列站着——栏里的段
+   标题都在自己的内容之外，这一节也不例外。标题下面是这一节唯一的卡：当前
+   节点与流量统计合成的那一张。 */
+.app .rd-run {
+    display: flex;
+    flex-direction: column;
+    /* 可以长，不可以被压：窗口矮的时候这一节让栏去滚（.rd-side 自己 overflow），
+       而不是把卡里的柱子与读数压没。flex-shrink 为 0 是这个意思。 */
+    flex: 1 0 auto;
+    min-height: min-content;
+}
+
+.app .rd-runtime {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: min-content;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--pt-r-lg);
+    background: var(--bg-3);
+    overflow: hidden;
+}
+
+/* 跑着的时候整张卡染绿。 */
+.app .rd-runtime:has(.hero-card.live) {
+    border-color: color-mix(in srgb, var(--green) 26%, var(--line));
+}
+
+.app .rd-runtime .rd-hero {
+    flex: 0 0 auto;
+    min-height: 0;
+}
+
+/* 卡里的两段卸掉各自的框：这一节只有一个外框，里面是内容，不是卡中卡。 */
+/* 运行中，启停键里写的是这个节点的净度：28px 的小方块里，三个字符加一个百分
+   号是能放下又不挤的最大字号。颜色走表格那一列同一把六档尺。 */
+.app .rd-runtime .hero-purity {
+    /* 只写数字，不带百分号——这一格说的是"这个节点的净度"，不是一道算式。
+       没有百分号之后 10px 也放得下三个数字（"100" 约 17px）。 */
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -.02em;
+    font-variant-numeric: tabular-nums;
+}
+
+.app .rd-runtime .hero-purity.pu-1 { color: var(--lat-1); }
+.app .rd-runtime .hero-purity.pu-2 { color: var(--lat-2); }
+.app .rd-runtime .hero-purity.pu-3 { color: color-mix(in srgb, var(--lat-2) 55%, var(--lat-3)); }
+.app .rd-runtime .hero-purity.pu-4 { color: var(--lat-3); }
+.app .rd-runtime .hero-purity.pu-5 { color: var(--lat-4); }
+.app .rd-runtime .hero-purity.pu-6 { color: var(--lat-5); }
+
+/* 卡里两段各自让出一圈气口（10px）：启停键与「剩余流量」原来顶在卡片的上缘
+   和左缘上，字是贴着边框写的；下面那一段的读数也贴着底边收尾。 */
+.app .rd-runtime .hero-card {
+    min-height: 0;
+    padding: 10px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+}
+
+.app .rd-runtime .ts-panel {
+    padding: 0 10px 10px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+}
+
+/* 读数是一张两行的表：方向在左（一行"下行"、一行"上行"），数字与单位靠右，
+   两行的数字因此落在同一条竖线上。原来的写法是两个箭头各带一个数，两行数字
+   的左缘随位数前后跳。 */
+.app .rd-runtime .hero-metrics {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+}
+
+.app .rd-runtime .hero-metrics .hero-rates {
+    display: grid;
+    gap: 2px;
+}
+
+.app .rd-runtime .hero-metrics .hero-rates div {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    align-items: baseline;
+    gap: 4px;
+    font-size: 10.5px;
+}
+
+.app .rd-runtime .hero-rate-k {
+    color: var(--text-faint);
+    font-size: 10px;
+    letter-spacing: .02em;
+}
+
+.app .rd-runtime .hero-metrics .hero-rates b {
+    font-size: 11px;
+}
+
+.app .rd-runtime .hero-metrics .hero-rates small {
+    font-size: 8.5px;
+    letter-spacing: .02em;
+}
+
+/* 曲线独佔一行，铺满整格：两行读数之下，它才是"这一分钟怎么走的"。高度收到
+   16px——栏不高时，这一行比一条粗一点的分隔线贵不了多少。 */
+.app .rd-runtime .hero-metrics .hero-spark {
+    width: 100%;
+    height: 16px;
+}
+
+/* 流量那一块：标题与"今日"一行，柱子居中，底下两个方向各成一行——记号、
+   名字在左，读数靠右，像一张两行的表。图例的记号收成 5px 的圆角方块，它们
+   是"哪一根柱子"，不是装饰。 */
+.app .rd-runtime .ts-head {
+    padding-bottom: 3px;
+    color: var(--text-dim);
+}
+
+/* 标题行就是开关：整行可点，箭头在最右，收起时它只占这一行。 */
+.app .rd-runtime .ts-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.app .rd-runtime .ts-toggle .ts-today {
+    margin-left: auto;
+}
+
+/* 箭头：两根线画一个转折，收起时朝右、展开后转 90° 朝下。颜色用 currentColor
+   —— 本主题没有 --text-faint，写成它会让整条 border 声明失效，箭头便一根线也
+   画不出来。 */
+.app .rd-runtime .ts-caret {
+    flex: 0 0 auto;
+    width: 6px;
+    height: 6px;
+    margin-top: -2px;
+    border-right: 1px solid currentColor;
+    border-bottom: 1px solid currentColor;
+    transform: rotate(-45deg);
+    transition: transform .14s, margin .14s;
+}
+
+.app .rd-runtime .ts-toggle[aria-expanded="true"] .ts-caret {
+    margin-top: 0;
+    transform: rotate(45deg);
+}
+
+.app .rd-runtime .ts-title {
+    color: var(--text-faint);
+    letter-spacing: .04em;
+}
+
+.app .rd-runtime .ts-today {
+    color: var(--text-faint);
+    font-size: 9.5px;
+}
+
+.app .rd-runtime .ts-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 2px;
+}
+
+/* 一列，撑满整格：默认的隐式列按内容宽排，读数便缩在中间，靠不到右缘。 */
+.app .rd-runtime .ts-foot {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+    padding-top: 7px;
+}
+
+.app .rd-runtime .ts-foot-item {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 10px;
+}
+
+.app .rd-runtime .ts-foot-item em {
+    color: var(--text-faint);
+    font-style: normal;
+}
+
+.app .rd-runtime .ts-foot-item b {
+    color: var(--text-dim);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+
+/* 下半段：流量统计。把它与节点分开的那条线不是表格的通栏格线——它两端在
+   卡片的内边距里淡出，只画中间一段，读起来是一口气的停顿，而不是两个格子
+   之间的边。 */
+.app .rd-runtime .rd-stats {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    /* 收起时这一段只有标题一行，高度跟着内容走；展开后才有下限：标题、一排柱
+       子、两行读数，压不到这个高度以下，窗口矮就由栏去滚（见 .rd-side），而
+       不是把柱子与读数压没（那会把它们从卡片的 overflow 里裁掉）。 */
+    min-height: 0;
+    padding-top: 12px;
+    border-top: 0;
+}
+
+.app .rd-runtime .rd-stats:has(.ts-chart) {
+    min-height: 96px;
+}
+
+.app .rd-runtime .rd-stats::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 11px;
+    right: 11px;
+    height: 1px;
+    /* 中间一档亮、两端淡到没有：比 --line 明显一点，才看得出这里断了一下；
+       又不能画满，满的那条就是格线。 */
+    background: linear-gradient(90deg,
+        transparent, var(--line-strong) 22%, var(--line-strong) 78%, transparent);
+    opacity: .5;
+}
+
+/* 折叠成图标条时，这一节只剩那颗启停键：标题（栏里所有段标题都收）、框与
+   统计都收起来。 */
+.app .rd-side.compact .rd-run {
+    flex: 0 0 auto;
+}
+
+.app .rd-side.compact .rd-runtime {
+    flex: 0 0 auto;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: none;
+}
+
+/* 外观这一行不随指针铺底色。整行是一块东西（三枚旋钮加样张），铺上悬停色
+   之后整条都亮起来，比行里任何一个能点的部件都显眼——可这一行除了旋钮与
+   样张，没有一处是"点一下会发生什么"的。 */
+.app .set-group .look-box .jf-field:hover {
+    background: none;
+}
+
+/* 三枚旋钮：字体大小、主题颜色、悬停颜色。表盘是一个圆，指针指到哪儿就
+   是哪个值，转动时指针背后那段弧跟着填满——值在区间里的位置一眼可见，
+   这正是一个指针比一排格子更擅长说的事。 */
+/* 旋钮与样张并排：左边三枚针，右边是它们合起来的样子。 */
+.app .look-knobs {
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 18px 22px;
+}
+
+.app .knob-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 18px;
+    padding: 2px 0;
+}
+
+/* 样张：三只方格并排，从左到右各答一枚旋钮——字号、主题、悬停。每格是正
+   方形，一格一个意思，不用在一张图里读三样东西。 */
+.app .look-preview {
+    flex: 1 1 210px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    min-width: 180px;
+    max-width: 300px;
+}
+
+.app .lp-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    aspect-ratio: 1;
+    border: 1px solid var(--line);
+    border-radius: var(--pt-r-md);
+    background: var(--bg-3);
+    color: var(--text-dim);
+    font-size: 9.5px;
+    overflow: hidden;
+}
+
+/* 字号方格：一个"字"，按当前字号排；下面的百分比是同一件事的数字。 */
+.app .lp-font b {
+    color: var(--text);
+    font-weight: 600;
+    line-height: 1;
+}
+
+.app .lp-font span {
+    color: var(--text-faint);
+    font-variant-numeric: tabular-nums;
+}
+
+/* 主题方格：这一格铺的就是主题自己的地，中间的色条是强调色。 */
+.app .lp-theme {
+    background: var(--bg);
+    color: var(--text-dim);
+}
+
+.app .lp-theme .lp-swatch {
+    background: var(--accent);
+}
+
+/* 悬停方格：卡面（--bg-3）上铺一层悬停色——指针划过一行时看到的就是这个，
+   行本来就在卡面上。 */
+.app .lp-hover {
+    background: var(--bg-3);
+}
+
+.app .lp-hover .lp-swatch {
+    background: var(--hover-bg);
+    /* 悬停色常常很淡，一格纯白看不出名堂：给它一道描边，色块才有边。 */
+    box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.app .lp-swatch {
+    width: 58%;
+    height: 12px;
+    border-radius: 3px;
+    background: var(--accent);
+}
+
+.app .knob {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    width: 64px;
+}
+
+.app .knob-dial {
+    width: 46px;
+    height: 46px;
+    display: block;
+    cursor: grab;
+    touch-action: none;
+    outline: none;
+    border-radius: 50%;
+}
+
+.app .knob-dial:active {
+    cursor: grabbing;
+}
+
+.app .knob-dial:focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* 盘面：一块比卡片高一档的圆地，加一圈描边——旋钮得看得出是一枚旋钮，而
+   不是画在卡上的一道弧。 */
+.app .knob-face {
+    fill: var(--bg-2);
+    stroke: var(--line-strong);
+    stroke-width: 1;
+}
+
+/* 刻度弧：底子用 --line-strong（比 --line 重一档），指针背后那段填的是当前
+   值。stroke 落在圆的边上，线宽就是表盘的厚度。 */
+.app .knob-track {
+    fill: none;
+    stroke: var(--line-strong);
+    stroke-width: 3.4;
+    stroke-linecap: round;
+}
+
+.app .knob-fill {
+    fill: none;
+    stroke-width: 3.4;
+    stroke-linecap: round;
+    transition: stroke .12s;
+}
+
+/* 指针粗一点：一像素的线在浅色主题上几乎看不见，而它正是这只控件说的话。 */
+.app .knob-needle {
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    transition: stroke .12s;
+}
+
+.app .knob-hub {
+    transition: fill .12s;
+}
+
+.app .knob-name {
+    color: var(--text-dim);
+    font-size: 10px;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.app .knob-read {
+    color: var(--text-faint);
+    font-size: 9.5px;
+    font-family: var(--pt-mono);
+    font-variant-numeric: tabular-nums;
+    text-transform: uppercase;
+}
+
+/* =====================================================================
+   5. 节点表格
+   ===================================================================== */
+.app .profiles {
+    font-size: var(--pt-fs);
+}
+
+/* 表头：一行小字，居中站在自己那一列的值上方——标签说的是整列的读数，
+   不该跟着值的左缘或右缘跑；各列的值照旧按内容对齐（文本靠左、数字靠右）。 */
+.app .profiles th {
+    height: var(--pt-head-h);
+    padding: 0 8px;
+    text-align: center;
+    background: var(--bg-2);
+    color: var(--text-faint);
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: .05em;
+    border-bottom: 1px solid var(--line);
+}
+
+/* 数字列的表头也居中：它们的值靠右，表头跟过去会让标签压在列的右缘上，
+   与左边那些列的标签看着不是一行字。 */
+.app .profiles th.port,
+.app .profiles th.latency,
+.app .profiles th.speed,
+.app .profiles th.ptraffic {
+    text-align: center;
+}
+
+/* 数据行：原型不用斑马线，行靠悬停与状态说话。值在格子里居中——横向居中
+   由 text-align 管，纵向居中由 vertical-align 管；两向都居中的格子读起来像
+   一张表格，而只横向居中的会浮在格子的上半截。 */
+.app .profiles td {
+    height: var(--pt-row-h);
+    padding: var(--pt-cell-py) 8px;
+    text-align: center;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--line);
+    color: var(--text-dim);
+}
+
+/* 上传测速关掉时，「上行速度」这一列不显示：那一列只会是一排横杠。用类把它
+   隐掉而不是从模板里拿掉——表格的列号是 CSS 与列宽算式共用的坐标，少一列就
+   全错位；这一列占的位置由其余十一列分掉，所以宽度那一层在切换时重测一次
+   （见 App.vue 的 uploadTest 监听）。 */
+.app .profiles.no-upload th:nth-child(9),
+.app .profiles.no-upload td:nth-child(9) {
+    display: none;
+}
+
+/* 数值列：横向也随全表居中，另加等宽数字——居中的一组数字，位数一变就会
+   左右跳，tabular-nums 让同一列的小数点各自对齐，不是靠空格凑出来的。 */
+.app .profiles td:nth-child(4),
+.app .profiles td:nth-child(7),
+.app .profiles td:nth-child(8),
+.app .profiles td:nth-child(9),
+.app .profiles td:nth-child(10),
+.app .profiles td:nth-child(11) {
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+/* 净度：与流量同样大小的等宽数字，颜色按数值分六档——95% 以上深绿、80% 以上
+   绿、65% 以上黄绿、50% 以上琥珀、35% 以上橙、再往下红。四档时绝大多数节点
+   都落在 80 以上，一列几乎同一个绿；六档让 96 与 81 不用读数字也分得开。 */
+.app .profiles td.purity {
+    font-family: var(--pt-mono);
+    font-size: 10px;
+}
+
+.app .profiles td.purity.pu-1 { color: var(--lat-1); }
+.app .profiles td.purity.pu-2 { color: var(--lat-2); }
+.app .profiles td.purity.pu-3 { color: color-mix(in srgb, var(--lat-2) 55%, var(--lat-3)); }
+.app .profiles td.purity.pu-4 { color: var(--lat-3); }
+.app .profiles td.purity.pu-5 { color: var(--lat-4); }
+.app .profiles td.purity.pu-6 { color: var(--lat-5); }
+
+/* 列间分割线：整张表按列切开。与行线同一个重量（--line，7% 白）——比页签
+   之间那档 38% 的细线重，因为表里横竖是一张网，两种轻重并存会读成两种格子。
+   表头与数据行都要画：只画一半的话，表头那一段看上去是悬空的。 */
+.app .profiles th + th,
+.app .profiles td + td {
+    border-left: 1px solid var(--line);
+}
+
+.app .profiles tbody tr:nth-child(even) {
+    background: transparent;
+}
+
+/* 地址、端口、传输、加密、流量：等宽字，数字对齐得上。 */
+.app .profiles .addr,
+.app .profiles .port,
+.app .profiles .net,
+.app .profiles .tls,
+.app .profiles .ptraffic {
+    font-family: var(--pt-mono);
+    font-size: 11px;
+}
+
+/* 流量那一列写的是两个方向的计数（↑ 1.2 GB / ↓ 12.8 GB），比别的数字列长
+   一截；字号收一档，列的自然宽度跟着收（121px → 110px），省下来的位置归
+   地址与订阅名称。其余数字列仍是 11px。 */
+.app .profiles td.ptraffic {
+    font-size: 10px;
+}
+
+.app .profiles .addr,
+.app .profiles .pgroup {
+    color: var(--text-faint);
+}
+
+.app .profiles .pgroup {
+    font-size: 11.5px;
+}
+
+.app .profiles .unit {
+    color: var(--text-faint);
+    font-size: 10px;
+    font-weight: 400;
+}
+
+/* 协议牌：原型给它的是订阅自己的颜色。--tab-hue 存的是色相的度数（见
+   hueFor），所以颜色由 hsl() 现算，而不是直接当成一个颜色值用。 */
+.app .profiles th.type,
+.app .profiles td.type {
+    /* 牌上写的是协议的全名（AnyTLS、Hysteria2），列宽是按纯文本量的，
+       徽章的边距要另算，否则最长的那两个会被截成 "AnyT…"。 */
+    min-width: 64px;
+}
+
+/* 表格左边留一条与行同高的窄巷，优秀节点的点赞落在里面（见 .ok-mark）：
+   牌与标题因此各让出这一条，整列不因多了一个标记而挪动。右侧也留同样一
+   条，牌才能在整格居中——只留左边的话，居中会让它偏右一条巷的一半。 */
+.app .profiles td:first-child {
+    padding-left: var(--ok-gutter, 20px);
+    padding-right: var(--ok-gutter, 20px);
+}
+
+/* 协议牌的色相：先是协议自己的（--proto-hue，见 hueForProtocol），协议表里没有
+   的名字才回落到订阅的 --tab-hue。同一族协议在每一行、每个订阅下都是同一个颜色，
+   这一列于是可以只看颜色就分得清 VLESS 与 Hysteria2。 */
+.app .profiles td.type .type-tag {
+    --tag-hue: var(--proto-hue, var(--tab-hue, 212));
+    padding: 1px 6px;
+    border-radius: 4px;
+    border: 1px solid hsl(var(--tag-hue) 45% 58% / .3);
+    background: hsl(var(--tag-hue) 45% 58% / .13);
+    color: hsl(var(--tag-hue) 42% 62%);
+    font-family: var(--pt-mono);
+    font-size: 10px;
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 15px;
+}
+
+/* 延迟：原型是一枚带底的徽章，底色由它自己的字色淡出而来。
+   徽章里的字与速度那一列的数一样大（11px，等宽）：两列是同一种读数，
+   大小不齐时它们看上去是两种东西。 */
+.app .profiles .lat-badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 3px;
+    border: 1px solid color-mix(in srgb, currentColor 34%, transparent);
+    background: color-mix(in srgb, currentColor 13%, transparent);
+    font-family: var(--pt-mono);
+    font-size: 11px;
+    font-weight: 400;
+}
+
+/* 延迟的档色：绿到红的一把尺。写在原型层里，是因为这一层最后——它那行通用
+   的 td 颜色会盖住前面任何一档。 */
+.app .profiles td.latency.lat-1 { color: var(--lat-1); font-weight: 600; }
+.app .profiles td.latency.lat-2 { color: var(--lat-2); font-weight: 600; }
+.app .profiles td.latency.lat-3 { color: var(--lat-3); }
+.app .profiles td.latency.lat-4 { color: var(--lat-4); font-weight: 600; }
+.app .profiles td.latency.lat-5 { color: var(--lat-5); font-weight: 600; }
+
+/* 速度：与延迟同样大小的等宽数字，颜色走自己的那一档尺——延迟那头是绿，
+   速度这头是蓝，往下同样是黄、橙、红。两列并排时各认各的。 */
+.app .profiles td.speed {
+    font-family: var(--pt-mono);
+    font-size: 11px;
+}
+
+.app .profiles td.speed.sp-1 { color: var(--accent); font-weight: 600; }
+.app .profiles td.speed.sp-2 { color: color-mix(in srgb, var(--accent) 58%, var(--text-dim)); font-weight: 600; }
+.app .profiles td.speed.sp-3 { color: var(--lat-3); }
+.app .profiles td.speed.sp-4 { color: var(--lat-4); font-weight: 600; }
+.app .profiles td.speed.sp-5 { color: var(--lat-5); font-weight: 600; }
+
+/* 卡片上的读数用的是同一套档色：同一份测量，换个看法也还是那个颜色。 */
+.app .node-card-foot .lat-1 { color: var(--lat-1); }
+.app .node-card-foot .lat-2 { color: var(--lat-2); }
+.app .node-card-foot .lat-3 { color: var(--lat-3); }
+.app .node-card-foot .lat-4 { color: var(--lat-4); }
+.app .node-card-foot .lat-5 { color: var(--lat-5); }
+.app .node-card-foot .sp-1 { color: var(--accent); }
+.app .node-card-foot .sp-2 { color: color-mix(in srgb, var(--accent) 58%, var(--text-dim)); }
+.app .node-card-foot .sp-3 { color: var(--lat-3); }
+.app .node-card-foot .sp-4 { color: var(--lat-4); }
+.app .node-card-foot .sp-5 { color: var(--lat-5); }
+
+/* 卡片上的净度用同一把尺：与表格那一列同色。 */
+.app .node-card-foot .pu-1 { color: var(--lat-1); }
+.app .node-card-foot .pu-2 { color: var(--lat-2); }
+.app .node-card-foot .pu-3 { color: color-mix(in srgb, var(--lat-2) 55%, var(--lat-3)); }
+.app .node-card-foot .pu-4 { color: var(--lat-3); }
+.app .node-card-foot .pu-5 { color: var(--lat-4); }
+.app .node-card-foot .pu-6 { color: var(--lat-5); }
+
+/* 卡片上的文字与表格逐列同一套墨色（表格是标准）：
+     名称   —— 表格的 name 列是 --text-dim；
+     协议   —— 表格的牌子按协议取色相，卡片也取同一个（--proto-hue）；
+     网络/加密、流量 —— 表格的 net / tls / 流量列都是 --text-dim；
+     延迟与速度 —— 上面那套档色，两处本来就已经一致。
+   此前卡片的名称与这一行都亮着 --text，协议又是一律的强调蓝，于是同一台节点
+   换个看法就换了一套颜色。 */
+.app .node-card-head b {
+    color: var(--text-dim);
+}
+
+/* 点赞：表格里那一枚（左侧窄条、绿色、慢慢呼吸）挪到卡片头里，缩到 12px 站
+   在名称前面——卡片没有那么宽的左缘可让，但记号本身是同一句话。 */
+.app .node-card .card-ok {
+    flex: 0 0 auto;
+    width: 12px;
+    height: 12px;
+    color: var(--green);
+    opacity: .9;
+    animation: okMarkPulse 1.4s ease-in-out infinite;
+    will-change: opacity, transform;
+}
+
+.app .node-card-head em {
+    --tag-hue: var(--proto-hue, var(--tab-hue, 212));
+    color: hsl(var(--tag-hue) 42% 62%);
+}
+
+/* 第二行读数（网络/加密、流量）：与表格对应列同色。原来写的是 --text-faint，
+   而本主题没有这个变量，声明失效后回落到继承的 --text——它比上一行的读数还
+   亮，正是这行与表格对不上的原因。 */
+.app .node-card-foot.dim {
+    color: var(--text-dim);
+}
+
+.app .profiles tr.selected td:first-child {
+    box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.app .profiles tr.running td:first-child {
+    box-shadow: inset 2px 0 0 var(--green);
+}
+
+.app .profiles tr.running .name {
+    font-weight: 600;
+}
+
+/* =====================================================================
+   6. 状态栏
+   ===================================================================== */
+.app .statusbar {
+    min-height: 30px;
+    background: var(--bg-2);
+    border-top: 1px solid var(--line);
+    font-size: 11px;
+    color: var(--text-faint);
+}
+
+.app .status-right {
+    gap: 12px;
+    padding: 0 12px;
+}
+
+.app .statusbar .pill {
+    padding: 1px 6px;
+    border-radius: var(--pt-r-sm);
+    border: 1px solid var(--line);
+    background: var(--bg-3);
+    color: var(--text-dim);
+    font-size: 11px;
+}
+
+.app .statusbar .node-ip,
+.app .statusbar .lan-ip {
+    font-family: var(--pt-mono);
+    font-size: 11px;
+    color: var(--text-dim);
+}
+
+/* =====================================================================
+   7. 实时控制台
+   ===================================================================== */
+.app .console {
+    background: var(--bg-2);
+    border-top: 1px solid var(--line);
+}
+
+.app .console-head {
+    height: 30px;
+    background: var(--bg-3);
+    border-bottom: 1px solid var(--line);
+    font-size: 11.5px;
+}
+
+.app .console-title {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.app .console-body {
+    font-family: var(--pt-mono);
+    font-size: 11px;
+    line-height: 1.7;
+}
+
+.app .log-filter-item {
+    border-radius: 3px;
+    font-size: 10.5px;
+}
+
+.app .log-filter-item.on {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+/* =====================================================================
+   8. 右侧订阅栏
+   ===================================================================== */
+.app .subdrop {
+    border: 1px solid var(--line);
+    border-right: 0;
+    border-radius: var(--pt-r-lg) 0 0 var(--pt-r-lg);
+    background: var(--bg-2);
+    box-shadow: -18px 0 44px rgba(0, 0, 0, .24);
+}
+
+.app .rd-sub-head {
+    height: 30px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-2);
+}
+
+.app .rd-sub-title {
+    font-size: 11.5px;
+    font-weight: 500;
+}
+
+.app .rd-sub-count {
+    min-width: 16px;
+    padding: 1px 5px;
+    border-radius: 8px;
+    background: var(--bg-4);
+    color: var(--text-faint);
+    font-size: 10px;
+}
+
+.app .subdrop .sub-card.active {
+    background: var(--accent-soft);
+    box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* =====================================================================
+   9. 右键菜单与设置停靠面板
+   ===================================================================== */
+.app .ctxmenu {
+    padding: 5px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--pt-r-md);
+    background: var(--bg-4);
+    box-shadow: var(--pt-pop);
+}
+
+.app .ctx-item {
+    padding: 6px 9px;
+    border-radius: var(--pt-r-sm);
+    font-size: 12px;
+}
+
+.app .settings-dock {
+    border: 1px solid var(--line-strong);
+    border-radius: var(--pt-r-lg);
+    background: var(--bg);
+    box-shadow: var(--pt-pop);
+}
+
+.app .set-dock-head {
+    height: 34px;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-2);
+}
+
+.app .set-dock-title {
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+.app .set-nav-item {
+    border-radius: var(--pt-r-sm);
+    font-size: 12px;
+}
+
+.app .set-nav-item.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+/* =====================================================================
+   10. 浅色地面上的浮层
+   ===================================================================== */
+/* 深色的投影落在白色的纸上会发闷，浅色主题下换成一枚更浅的影子（原型
+   的云白主题就是这么写的）。 */
+[data-variant="light"] .app .rd-menu,
+[data-variant="light"] .app .ctxmenu,
+[data-variant="light"] .app .settings-dock {
+    box-shadow: 0 12px 28px rgba(15, 23, 42, .13), 0 0 0 1px var(--line-strong);
+}
+
+/* =====================================================================
+   11. 节点列表的地面：订阅卡片铺在表格上
+   ===================================================================== */
+/* 列表区：节点表格、卡片视图、连接视图都在这块地面上。订阅卡片就铺在它
+   上面——读者在挑订阅时看到的是卡片，挑完回到节点表。 */
+.app .list-area {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.app .subs-cards {
+    position: absolute;
+    inset: 0;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--pt-r-lg);
+    background: var(--bg);
+    overflow: hidden;
+}
+
+.app .subs-cards-head {
+    flex: 0 0 auto;
+    display: flex;
+    /* 页面铺满整条栏：分隔线从栏顶走到栏底，与活跃连接那一扇窗同一套画法。 */
+    align-items: stretch;
+    gap: 0;
+    height: 30px;
+    padding: 0;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-2);
+}
+
+/* 头部右侧的关闭键撤了：这扇窗和活跃连接那一扇一样，靠"点外面"与 Escape
+   收起，页签条于是从头排到尾。 */
+
+/* 测速菜单从按钮右侧拉出：标题栏是横的，三个模式也横着排成一条，像从图标上
+   拉出来的一截；点一项就收回（见 App.vue 的 pickSpeedTest）。 */
+.app .titlebar-test .titlebar-menu {
+    flex-direction: row;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+}
+
+.app .titlebar-test .titlebar-menu button {
+    height: 24px;
+    padding: 0 10px;
+    border-radius: 5px;
+}
+
+/* 窗口顶上的两扇门：订阅分组与设置。它们是同一个窗口的两个页面。 */
+.app .ws-tabs {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    min-width: 0;
+}
+
+.app .ws-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0 10px;
+    border: 0;
+    border-left: 1px solid color-mix(in srgb, var(--line) 38%, transparent);
+    background: none;
+    color: var(--text-dim);
+    font-size: 11.5px;
+    cursor: pointer;
+}
+
+.app .ws-tab:first-child {
+    border-left: 0;
+}
+
+.app .ws-tab:hover {
+    background: var(--hover-bg);
+    color: var(--text);
+}
+
+.app .ws-tab.on {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.app .ws-count {
+    color: var(--text-faint);
+    font-size: 10px;
+}
+
+/* 窗口的身子：订阅卡片铺满它，设置的那一页也住在它里面。 */
+.app .ws-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+/* 设置页住在窗口里（嵌入模式）：它不再是自己那个浮着的面板，只带自己那两
+   栏——左边的选项卡与右边选项的页面。 */
+.app .settings-page {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    background: var(--bg);
+}
+
+.app .settings-page .set-dock-body {
+    flex: 1;
+    min-height: 0;
+    /* 左栏再宽一档：里面的方卡跟着长大，一排仍是四张，但每张都有余地放下
+       两行文字，而不是把 TUN 网卡挤成三行。 */
+    grid-template-columns: clamp(300px, 38%, 420px) minmax(0, 1fr);
+}
+
+/* 左栏的选项：一方一方的卡，横着排，一排排不下就换行——数字在上、名字在下，
+   像一副编号的抽屉。栏宽由上面那条留下，这里只管每张卡的最小边长。 */
+.app .settings-page .set-nav-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+    gap: 8px;
+    overflow: visible;
+}
+
+.app .settings-page .set-nav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    aspect-ratio: 1;
+    padding: 8px 6px;
+    border: 1px solid var(--line);
+    border-radius: var(--rd-r);
+    background: var(--bg-3);
+    font-size: 11.5px;
+    line-height: 1.25;
+    text-align: center;
+    /* 长名字（TUN 网卡 / DNS 解析）在方格里折行，不撑破卡片。 */
+    white-space: normal;
+    overflow: hidden;
+}
+
+/* 编号：从行首那一列搬到卡片顶端，仍是 01…10 的连续序号。 */
+.app .settings-page .set-nav-item::before {
+    grid-column: auto;
+    font-size: 10px;
+    text-align: center;
+    opacity: .5;
+}
+
+.app .settings-page .set-nav-item:hover {
+    border-color: var(--line-strong);
+    background: var(--bg-4);
+}
+
+.app .settings-page .set-nav-item.active {
+    border-color: var(--accent-edge);
+    background: var(--accent-soft);
+    color: var(--accent);
+    /* 方卡上没有"左边那条竖线"的位置：整块边框就是它的选中标记。 */
+    box-shadow: none;
+}
+
+.app .settings-page .set-nav-item.active::before {
+    opacity: 1;
+}
+
+/* 两个半区之间只留一排空档，不画线：一排方卡之间本来就靠间距分开，再横一
+   条线，这条线就成了这面墙里唯一一条横线。 */
+.app .settings-page .set-nav-sep {
+    grid-column: 1 / -1;
+    height: 0;
+    margin: 0;
+    border: 0;
+}
+
+.app .subs-cards-grid {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    /* 卡片横着排，排不下就换行——原型的排法。 */
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(236px, 100%), 1fr));
+    align-content: start;
+    /* 每张卡按自己的内容站住：一张开编辑器的那张会长下去，别的卡不被它
+       拉长——拉长的话，它们那排动作按钮会被顶到卡片的最下面，看上去像是
+       所有的卡都展开了。 */
+    align-items: start;
+    gap: 8px;
+    padding: 8px;
+}
+
+.app .subs-cards-empty {
+    grid-column: 1 / -1;
+    padding: 40px;
+    text-align: center;
+    color: var(--text-dim);
+    font-size: 12px;
+}
+
+/* 一张卡：紧凑些——卡上要说的只有名字、几个日期、一条额度与那几个动作，
+   它们各占一行已经够了，卡片不必长得像一块招牌。 */
+.app .sub-card2 {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 7px 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--pt-r-md);
+    background: var(--bg-3);
+    cursor: pointer;
+    transition: border-color .14s, background .14s;
+}
+
+.app .sub-card2:hover {
+    border-color: var(--line-strong);
+    background: var(--bg-4);
+}
+
+.app .sub-card2.active {
+    border-color: var(--accent-edge);
+    background: var(--accent-soft);
+}
+
+.app .sc-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.app .sc-name {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    font-size: 11.5px;
+    color: var(--text);
+}
+
+.app .sc-name-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.app .sc-count {
+    margin-left: auto;
+    flex: 0 0 auto;
+    font-family: var(--pt-mono);
+    font-size: 10px;
+    color: var(--text-faint);
+}
+
+.app .sc-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    font-size: 10px;
+    color: var(--text-faint);
+}
+
+.app .sc-meta-item.expiry.warn {
+    color: var(--red);
+}
+
+.app .sc-quota {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.app .sc-quota-track {
+    flex: 1;
+    min-width: 40px;
+    height: 3px;
+    border-radius: 99px;
+    background: var(--line);
+    overflow: hidden;
+}
+
+.app .sc-quota-track i {
+    display: block;
+    height: 100%;
+    border-radius: 99px;
+    background: hsl(var(--quota-hue, 130) 58% 50%);
+    transition: width .3s ease, background-color .3s ease;
+}
+
+.app .sc-quota-text {
+    flex: 0 0 auto;
+    font-size: 9.5px;
+    color: var(--text-faint);
+}
+
+.app .sc-acts {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    margin-top: auto;
+    padding-top: 1px;
+}
+
+/* 卡上的动作：改、刷新、删各有一色，两个"取走"的动作穿本色。 */
+.app .sc-acts .sub-act {
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--pt-r-sm);
+    background: none;
+    color: var(--text-faint);
+    font-size: 11px;
+    cursor: pointer;
+    transition: background .14s, color .14s;
+}
+
+.app .sc-acts .sub-act:hover {
+    background: hsl(var(--tab-hue, 212) 45% 50% / .16);
+    color: var(--accent);
+}
+
+.app .sc-acts .sub-act.refresh:hover {
+    color: var(--green);
+}
+
+.app .sc-acts .sub-act.danger:hover {
+    background: var(--red-soft);
+    color: var(--red);
+}
+
+.app .sc-acts .sub-act.danger.solid {
+    background: var(--red);
+    color: #fff;
+}
+
+/* =====================================================================
+   12. 活跃连接：停靠窗口左侧的一栏（功能栏在右，这一栏在左）
+   ===================================================================== */
+.app .conn-panel {
+    position: absolute;
+    top: var(--titlebar-h);
+    bottom: var(--status-h);
+    left: 0;
+    z-index: 46;
+    width: var(--conn-w);
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-2);
+    border-right: 1px solid var(--line-strong);
+    box-shadow: 8px 0 26px rgba(0, 0, 0, .22);
+}
+
+.app .conn-panel-head {
+    flex: 0 0 auto;
+    display: flex;
+    /* 视图铺满整条栏：分隔线于是从栏顶走到栏底，像表格里的列间线。 */
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 0;
+    height: 30px;
+    padding: 0;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-3);
+    /* 窄窗口里四个页签加关闭键可能差几个像素：多出来的那一点让这一条自己
+       滚，而不是把页签挤成两行。 */
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+}
+
+.app .conn-panel-head::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+}
+
+/* 出口信息：从状态栏上的浮层搬进这一栏，成为连接列表上面的一张卡。同样的
+   表头、标签行与纯净度色带，但不再绝对定位、不再悬浮——它是这一栏的段落。 */
+.app .conn-panel .conn-exit {
+    position: static;
+    flex: 0 0 auto;
+    width: auto;
+    max-width: none;
+    max-height: none;
+    overflow: visible;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--bg-3);
+    font-size: 11px;
+}
+
+.app .conn-panel .conn-exit .exit-hero {
+    padding: 7px 10px;
+    border-bottom: 0;
+    gap: 7px;
+}
+
+.app .conn-panel .conn-exit .exit-ip {
+    font-family: var(--pt-mono);
+    font-size: 11px;
+}
+
+.app .conn-panel .conn-exit .exit-hero-sub {
+    font-size: 10px;
+}
+
+.app .conn-panel .conn-exit .exit-hero-acts {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+}
+
+.app .conn-panel .conn-exit .exit-fold {
+    width: 19px;
+    height: 19px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: none;
+    color: var(--text-dim);
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.app .conn-panel .conn-exit .exit-fold:hover {
+    background: var(--hover-bg);
+    color: var(--text);
+}
+
+/* 展开的那部分自己滚：连接列表仍然是这一栏的主人，一张读久了的地址卡
+   不该把列表顶出屏幕。 */
+.app .conn-panel .conn-exit .conn-exit-body {
+    max-height: 240px;
+    overflow-y: auto;
+    border-top: 1px solid var(--line);
+}
+
+/* 出口信息独立成页时，它就是这一页的全部：占满窗口的身子，读数自己滚。 */
+.app .conn-panel .conn-exit-page {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.app .conn-panel .conn-exit-page .exit-hero {
+    padding: 10px 12px;
+}
+
+.app .conn-panel .conn-exit-page .conn-exit-body {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    border-top: 1px solid var(--line);
+    overscroll-behavior: contain;
+}
+
+/* 局域网共享页：指引搬进这一栏之后不再是那张"按内容撑宽"的浮卡——它得一栏
+   宽，句子在格子里折行，路径换成可换行的排法，否则整页横向溢出。 */
+.app .conn-panel .conn-lan {
+    position: static;
+    flex: 1 1 auto;
+    min-height: 0;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    max-height: none;
+    overflow-y: auto;
+    overflow-x: hidden;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--bg-2);
+    font-size: 11px;
+    overscroll-behavior: contain;
+}
+
+.app .conn-panel .conn-lan .lan-stub {
+    padding: 8px 10px 7px;
+}
+
+.app .conn-panel .conn-lan .lan-sheet {
+    grid-template-columns: auto minmax(0, 1fr);
+}
+
+.app .conn-panel .conn-lan .lan-th {
+    padding: 6px 8px 6px 10px;
+}
+
+.app .conn-panel .conn-lan .lan-td {
+    padding: 6px 10px 6px 8px;
+}
+
+/* 句子在窄栏里折行：卡片时代它是一行不许断的白字。 */
+.app .conn-panel .conn-lan .lan-td-text {
+    white-space: normal;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.app .conn-panel .conn-lan .lan-path {
+    flex-wrap: wrap;
+}
+
+.app .conn-panel .conn-lan .lan-dock {
+    flex-wrap: wrap;
+}
+
+.app .conn-panel .conn-lan .lan-note {
+    padding: 8px 10px;
+}
+
+.app .conn-panel .conn-list {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+}
+
+.app .conn-panel .conn-foot {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    border-top: 1px solid var(--line);
+    background: var(--bg-3);
+    font-size: 10.5px;
+}
+
+/* 面板的标题栏就是它的三个视图：视图名即窗名，视图之间用表格的列分隔线
+   隔开——同样的细线、同样的一档轻，栏与它下面的表于是同一张画。 */
+.app .conn-tabs {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    padding: 0;
+}
+
+.app .conn-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    /* 五个页签要在一栏宽的栏里排成一行：不折行，字与内边距各收一点，名字
+       仍写全（活跃连接 / 出口信息 / 局域网共享 / 主题 / 通知中心）。关闭键
+       已经撤掉，那条位置归页签。 */
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 0 4px;
+    border: 0;
+    border-left: 1px solid color-mix(in srgb, var(--line) 38%, transparent);
+    background: none;
+    color: var(--text-dim);
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.app .conn-tab:first-child {
+    border-left: 0;
+}
+
+.app .conn-tab:hover {
+    background: var(--hover-bg);
+    color: var(--text);
+}
+
+.app .conn-tab.on {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.app .conn-tab-badge {
+    min-width: 15px;
+    padding: 0 4px;
+    border-radius: 8px;
+    background: var(--green-soft);
+    color: var(--green);
+    font-size: 9.5px;
+    text-align: center;
+}
+
+/* 主题卡：每张卡自己带着那套主题的变量（data-theme），所以它画出来
+   就是那个主题的样子——指针划过即换上，指针离开又换回来。 */
+.app .theme-grid {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    align-content: start;
+    gap: 8px;
+    padding: 8px;
+}
+
+.app .theme-card {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 7px;
+    border: 1px solid var(--line);
+    border-radius: var(--pt-r-md);
+    background: var(--bg-3);
+    color: var(--text-dim);
+    text-align: left;
+    cursor: pointer;
+}
+
+.app .theme-card:hover {
+    border-color: var(--line-strong);
+}
+
+.app .theme-card.on {
+    border-color: var(--accent-edge);
+    background: var(--accent-soft);
+    color: var(--text);
+}
+
+/* 卡上那三块颜色：底、主色、状态色，一眼认得出那套配色。 */
+.app .theme-swatch {
+    display: flex;
+    height: 22px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+}
+
+.app .theme-swatch i {
+    display: block;
+    height: 100%;
+}
+
+.app .theme-swatch .sw-bg {
+    flex: 3;
+    background: var(--bg-2);
+}
+
+.app .theme-swatch .sw-accent {
+    flex: 1;
+    background: var(--accent);
+}
+
+.app .theme-swatch .sw-green {
+    flex: 1;
+    background: var(--green);
+}
+
+.app .theme-name {
+    font-size: 10.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 通知卡：窗口说过的话，一条一张卡。 */
+.app .notif-list {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+}
+
+/* 时间与正文并排，而不是上下两行：一条通知是"什么时候 + 说了什么"这一句，
+   横着读比竖着读更像一句话。卡高于是由正文的行数决定，左边那条色条跟着卡
+   走，长文本自己变高、短文本收窄。 */
+.app .notif-card {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 6px 8px;
+    border: 1px solid var(--line);
+    border-left-width: 2px;
+    border-radius: var(--pt-r-md);
+    background: var(--bg-3);
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+}
+
+.app .notif-card:hover {
+    border-color: var(--line-strong);
+    background: var(--bg-4);
+}
+
+.app .notif-card.ok {
+    border-left-color: var(--green);
+}
+
+.app .notif-card.err {
+    border-left-color: var(--red);
+}
+
+/* 时间自己一栏，不换行也不被正文挤动：等宽数字让它成为一条对齐的竖边。 */
+.app .notif-at {
+    flex: 0 0 auto;
+    color: var(--text-faint);
+    font-size: 9.5px;
+    line-height: 1.6;
+    white-space: nowrap;
+}
+
+/* 正文吃掉剩下的宽度并自己折行；min-width: 0 是让它真的能缩——flex 子项的
+   默认下限是内容宽度，不写这一条长单词会把卡片顶出栏外。 */
+.app .notif-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 11px;
+    line-height: 1.45;
+    word-break: break-word;
+}
+
+/* 面板开着的时候，表格让出一栏的宽度——不是被盖住，是自己变窄。 */
+.app {
+    /* 停靠在左侧的活跃连接面板以窗口为界，而不是以屏幕为界。 */
+    position: relative;
+    /* 连接栏的宽度：窗宽的四分之一，上下各留一个下限。表格让出的也是这
+       一个数，所以面板和表格永远对得上。 */
+    --conn-w: clamp(264px, 24vw, 320px);
+}
+
+.app>.body {
+    padding-left: calc(var(--conn-w) * var(--conn-open, 0));
+    transition: none;
+}
+
+.app .statusbar {
+    /* 两端都画到窗口边缘：状态栏是窗口的地板，不是内容区的地板。左右两条栏
+       （左边的活跃连接、右边的功能栏）都在它上方收住，让出来的角落于是也归
+       它——否则每开一条栏，窗口的角上就多一个不属于任何东西的空洞。 */
+    margin-left: 0;
+    margin-right: 0;
+}
+
+.app .content {
+    transition: none;
+}
+
+/* =====================================================================
+   13. 窄窗口
+   ===================================================================== */
+/* 窗口窄下来时先让搜索框收短，密度与视图两组开关留着——它们是栏上唯一能
+   换整套外观的入口，藏起来等于让读者以为这个程序没有第二种样子。 */
+@media (max-width: 1240px) {
+    .app .rd-toggle {
+        display: flex;
+    }
+}

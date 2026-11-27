@@ -13,7 +13,7 @@ import {t, langFromCode, setLang} from "./i18n";
 import {loadTips, tip} from "./tips";
 import {errText} from "./lib/shared";
 import {FILTER_ICONS, loadLogTemplates, nowStamp} from "./lib/logfilter";
-import {hueFor, metricGroup, MODE_HAS_LATENCY, MODE_HAS_SPEED, SPEED_MODES, PROTOCOLS, setRegionLocale} from "./lib/metrics";
+import {hueFor, metricGroup, MODE_HAS_LATENCY, MODE_HAS_PURITY, MODE_HAS_SPEED, SPEED_MODES, PROTOCOLS, setRegionLocale} from "./lib/metrics";
 import {clampScale, cssHex, CUSTOM_VARS, LIGHT_THEMES, readHover, THEMES, THEME_REMAP, UI_SCALE_MAX, UI_SCALE_MIN, wearCustom, wearHover} from "./lib/theme";
 import {startLanguage} from "./lib/settings-meta";
 import {SMART_PICK_MINUTES, SMART_TICK_MS, pickFastestDNS, roundChoice} from "./lib/dns";
@@ -25,25 +25,27 @@ import ConnectionsDialog from "./components/ConnectionsDialog.vue";
 import {type Dict} from "./lib/metrics";
 import {EGRESS_MODES} from "./lib/layout";
 import {CONFIG_KINDS} from "./lib/format";
-import {type PanelExit} from "./lib/subdraw";
 import {FolderFilled, FolderOpenFilled, AddFilled, RightFilled, PlayFilled, StopFilled, TransferHorizontalFilled,
-    DashboardFilled, FlashFilled, FileImportFilled, Edit2Filled, CopyFilled, Link2Filled,
+    DashboardFilled, GaugeFilled, FileImportFilled, Edit2Filled, CopyFilled, Link2Filled,
     Link3Filled, CodeFilled, QrcodeFilled, Delete2Filled,
     CloseFilled, Download3Filled, WifiFilled, EraserFilled, ShuffleFilled,
-    ArrowRightFilled, ServerFilled} from "./lib/icons";
+    ArrowRightFilled, ServerFilled,
+    LayoutRightbarCloseFilled, LayoutRightbarOpenFilled} from "./lib/icons";
 import {STOPPED} from "./composables/shared-consts";
 import {useLogs} from "./composables/useLogs";
 import {useConsoleDrag} from "./composables/useConsoleDrag";
-import {useSubsPanel} from "./composables/useSubsPanel";
-import {useSubsDrawer} from "./composables/useSubsDrawer";
+import {useSubsCards} from "./composables/useSubsCards";
 import {useColumnWidths} from "./composables/useColumnWidths";
 import {useExitIP} from "./composables/useExitIP";
 import {useActions} from "./composables/useActions";
 import ProfileRow from "./sections/ProfileRow.vue";
 import NavRail from "./sections/NavRail.vue";
-import SubsDrawer from "./sections/SubsDrawer.vue";
+import SubsCards from "./sections/SubsCards.vue";
+import Workspace from "./sections/Workspace.vue";
 import LogPanel from "./sections/LogPanel.vue";
 import StatusDock from "./sections/StatusDock.vue";
+import HeroCard from "./sections/HeroCard.vue";
+import NodeGrid from "./sections/NodeGrid.vue";
 
 // --- custom titlebar (frameless window) ---
 // The system frame is gone (Frameless: true in main.go); the .titlebar strip in
@@ -75,7 +77,9 @@ onMounted(() => {
     syncWinMax();
     window.addEventListener('resize', syncWinMax);
 });
-onBeforeUnmount(() => window.removeEventListener('resize', syncWinMax));
+onBeforeUnmount(() => {
+    window.removeEventListener('resize', syncWinMax);
+});
 
 // The node search, in the middle of the titlebar. Same two jobs the old box had: narrow
 // the list, and a link pasted + Enter becomes a subscription (see addSubFromSearch).
@@ -122,11 +126,23 @@ const onTitleSearchKey = (e: KeyboardEvent) => {
 // call after that is a line, and the ones before it (none: the earliest
 // notify runs in a mounted effect) are simply not yet wired.
 let pushNoticeLine: ((line: string, open: boolean) => void) | null = null;
+// The titlebar's notification dot counts only the notices this window actually said.
+const noticeCount = ref(0);
+// What the window has said, newest first: the notifications are a list of the
+// app's own answers, and they are read in the side panel (see ConnectionsDialog)
+// rather than in a dropdown that covered a corner of the screen.
+const notices = ref<{id: number; text: string; kind: 'ok' | 'err'; at: string}[]>([]);
+let noticeSeq = 0;
+// How many notices are kept. Enough for a session's worth of answers, and not
+// more: the list is a reading of what the window said, not a log.
+const NOTICE_CAP = 60;
 // Every notice opens the console, receipts included: the window's answers live there
 // now, and a reader who has closed the panel still gets to see what the app said —
 // including the "saved" they did not press anything to read.
 const notify = (text: string, kind: 'ok' | 'err' = 'ok') => {
     void kind;
+    if (!(connOpen.value && connView.value === 'notif')) noticeCount.value++;
+    notices.value = [{id: ++noticeSeq, text, kind, at: nowStamp().slice(0, 8)}, ...notices.value].slice(0, NOTICE_CAP);
     pushNoticeLine?.(`[app] ${text}`, true);
 };
 
@@ -151,9 +167,37 @@ const running = ref<number>(STOPPED);
 // core:exit carries has to be judged against the node running NOW, not against
 // the one that was running when the listener was built.
 const runningIdRef = ref(running.value);
-watch(running, v => {
+// The moment this node came up — the Hero's uptime reads from it, not from a mock.
+const runSince = ref(0);
+watch(running, (v, old) => {
     runningIdRef.value = v;
+    if (v !== STOPPED && old === STOPPED) runSince.value = Date.now();
+    if (v === STOPPED) runSince.value = 0;
 });
+
+// The redesign's window preferences: rail fold, row density and list view live in
+// localStorage like the drawer's width — they are this window's own choices.
+const railExpanded = ref(window.localStorage.getItem('rd-rail') !== 'compact');
+const density = ref(window.localStorage.getItem('rd-density') === 'compact' ? 'compact' : 'comfortable');
+const listView = ref<'table' | 'grid'>('table');
+// The side panel and the view of it that is on screen: the connections, the
+// themes, the notifications. One window for the three of them — the two title
+// bar dropdowns they used to be are gone, and what they opened is a view of
+// this panel now (see ConnectionsDialog).
+const connView = ref<'conn' | 'exit' | 'lan' | 'theme' | 'notif'>('conn');
+// The machine's LAN endpoint, published by the status bar (which reads and re-reads
+// it) so the connections window's LAN page can print the same two fields.
+const lanIp = ref('');
+const toggleRail = () => {
+    railExpanded.value = !railExpanded.value;
+    window.localStorage.setItem('rd-rail', railExpanded.value ? 'wide' : 'compact');
+};
+const toggleDensity = () => {
+    density.value = density.value === 'compact' ? 'comfortable' : 'compact';
+    window.localStorage.setItem('rd-density', density.value);
+    document.documentElement.setAttribute('data-density', density.value);
+};
+document.documentElement.setAttribute('data-density', density.value);
 // Every write to the running id goes through here, not only the commit-time sync
 // above: a core:exit can arrive between a start's setRunning and the commit that
 // would update the ref, and the exit guard reads that ref — it judged the new id
@@ -174,12 +218,7 @@ const setBusy = (v: boolean) => {
     busy.value = v;
 };
 
-const L = useLogs(notify);
-// The notice sink, bound now that the stream exists. Every notice from here
-// on is a stamped line of the console, beside the core's own output — and it
-// rides the window's own list (queueAppLine), not the backend's streamed
-// buffer, so reopening the panel re-reads the backend without erasing the
-// sentences this window said.
+const L = useLogs(notify, () => { routeTick.value++; });
 pushNoticeLine = (line: string, open: boolean) => {
     const d = new Date();
     const p = (n: number, w: number) => String(n).padStart(w, '0');
@@ -189,7 +228,7 @@ const {
     logs, showLogs, logFilter, logLevel, logPaused, shownLogs, catLive, logCtx,
     logRef, onLogScroll,
     clearLogs, copyLogs, addLogLineToRoute, exportLogs,
-    queueLogLine, drainLogs, flushPendingLogs,
+    queueLogLine, queueAppLine, drainLogs, flushPendingLogs,
     loadFileCats, loadAllLogs, toggleLogs, openLogsOnce,
 } = L;
 
@@ -198,11 +237,40 @@ const {consoleH, consoleDragging, consoleNow, consoleRef,
     onConsoleGripDown, onConsoleGripMove, onConsoleGripUp, onConsoleGripKey, resetConsoleH} = C;
 
 const connOpen = ref(false);
-// How the connections window has been asked to leave, if it has: 'flip', the door
-// swing back, when the reader dismissed it. It stays mounted until the swing has
-// finished; without this the entry button could only open it, and a second click
-// had nothing to say. Being displaced by the drawer is not a kind: it goes at once.
-const connExit = ref<PanelExit | null>(null);
+const openPanel = (view: 'conn' | 'exit' | 'lan' | 'theme' | 'notif') => {
+    if (connOpen.value && connView.value === view) {
+        connOpen.value = false;
+        return;
+    }
+    connView.value = view;
+    connOpen.value = true;
+};
+
+let noticesSeen = false;
+watch([connOpen, connView], ([open, v]) => {
+    if (open && v === 'notif') {
+        noticeCount.value = 0;
+        noticesSeen = true;
+        return;
+    }
+    if (!open && noticesSeen) {
+        if (noticeCount.value === 0) notices.value = [];
+        noticesSeen = false;
+    }
+});
+// A press on the status bar's exit address opens the panel on the exit page and
+// leaves it open: the report is a page of that window now (see ExitInfo).
+const showExit = () => {
+    connView.value = 'exit';
+    connOpen.value = true;
+};
+// The LAN endpoint does the same for its own page (see LanShare): the steps used to
+// be a card of their own over the bar.
+const showLan = () => {
+    connView.value = 'lan';
+    connOpen.value = true;
+};
+
 const spMode = ref<{ vpn: boolean; systemProxy: boolean }>({vpn: false, systemProxy: false});
 // Which of the two switches has a press still out. TUN answers slowly — the core
 // is stopped and restarted, and with the internal driver the whole app goes
@@ -302,12 +370,11 @@ const titleTestMenuEl = ref<HTMLDivElement | null>(null);
 const titleEgressRef = ref<HTMLSpanElement | null>(null);
 const titleEgressMenuEl = ref<HTMLDivElement | null>(null);
 
-const D = useSubsDrawer({connOpen, connExit, groups});
-const {subsDrop, subsClosing, openSubs, closeSubs, hardCloseSubs, subsBtnRef} = D;
-
-const P = useSubsPanel(subsDrop);
-const {panelWUser, panelW, panelResizing, panelRef, nameCols,
-    onPanelGripDown, onPanelGripMove, onPanelGripUp, onPanelGripKey, resetPanelW} = P;
+const D = useSubsCards({groups});
+const {subsDrop, openSubs, closeSubs, hardCloseSubs, subsBtnRef} = D;
+// The cards are not opened on purpose at start-up: they stand on the node
+// list's ground, and the list is what the window is for. The rail's entry is
+// one press away whenever the reader wants to change subscription.
 
 // Bumped only on a deliberate tab click. The tbody is keyed by this counter
 // rather than by gid, because gid also changes while the pointer merely
@@ -316,11 +383,35 @@ const {panelWUser, panelW, panelResizing, panelRef, nameCols,
 const listKey = ref(0);
 
 const tableRef = ref<HTMLTableElement | null>(null);
+// Whether the upload direction is measured at all (settings: 上传测速). Off, the
+// table's 上行速度 column and the card's ↑ reading are not shown — they would be a
+// column of dashes. Read from the settings file here because both list views draw
+// from it; the column stays in the markup and is hidden by class, so the table's
+// column indices (and the width arithmetic built on them) never move.
+// Off until the settings say otherwise: the upload direction is no longer measured
+// by default, and the table must not show a column the default run never fills.
+const uploadTest = ref(false);
+
 const W = useColumnWidths({tableRef, profiles, listKey, gid});
+// A column coming or going leaves the frozen widths describing a different table:
+// measure again once the class has landed, so the eleven that remain take the
+// width the twelfth used to hold.
+watch(uploadTest, () => { W.measureColumns(); }, {flush: 'post'});
 void W;
 
 const E = useExitIP(running);
-const {exitIP, exitTick, infoOpen, infoRef, nodeIpRef} = E;
+const {exitIP, exitTick} = E;
+// The exit page is v-if'd and asks for its full reading on every mount. A backend that
+// cannot produce the risk detail would be asked again on each visit — a full round with
+// retries each time. One ask a minute is enough for a report that changes when the
+// address does.
+let lastDetailAsk = 0;
+const needExitDetail = () => {
+    if (!exitIP.value || exitIP.value.riskDetail) return;
+    if (Date.now() - lastDetailAsk < 60_000) return;
+    lastDetailAsk = Date.now();
+    exitTick.value++;
+};
 
 // The reader's own offset on the type scale, remembered the way the drawer's width is
 // — localStorage, written and applied the moment it is chosen — rather than through
@@ -438,21 +529,62 @@ watch(configPick, (v, _, onCleanup) => {
 // heap raise between here and there.
 watch(configPick, v => {
     if (!v) return;
-    const about = document.querySelector('.appnav-about');
     const bar = statusbarRef.value;
     const el = configMenuEl.value;
-    if (!el || (!about && !bar)) return;
-    const band = bar ? bar.getBoundingClientRect() : about!.getBoundingClientRect();
-    const left = about ? about.getBoundingClientRect().right + 6 : band.left + 8;
-    el.style.left = `${Math.round(left)}px`;
+    if (!el || !bar) return;
+    const band = bar.getBoundingClientRect();
+    el.style.left = `${Math.round(band.left + 8)}px`;
     el.style.top = `${Math.round(band.top)}px`;
     el.style.height = `${Math.round(band.height)}px`;
 }, {flush: 'post'});
 const editor = ref<{ title: string; initial: Dict; onSave: (v: Dict) => Promise<void>; onDiscard?: () => Promise<void> } | null>(null);
-// The settings dialog, and which of its cards the caller came for: the rail's gear
-// asks for the form, its routing button for the routing card inside it — that card
-// is the routing window now, and it is scrolled to rather than hunted for.
 const settingsOpen = ref<null | 'plain' | 'routing'>(null);
+
+const workspaceMode = computed<'subs' | 'settings'>(() => (settingsOpen.value ? 'settings' : 'subs'));
+const setWorkspaceMode = (m: 'subs' | 'settings') => {
+    if (m === 'settings') {
+        subsDrop.value = false;
+        settingsOpen.value = 'plain';
+        return;
+    }
+    settingsOpen.value = null;
+    openSubs();
+};
+const closeWorkspace = () => {
+    settingsOpen.value = null;
+    subsDrop.value = false;
+};
+const toggleWorkspace = (m: 'subs' | 'settings') => {
+    if (workspaceMode.value === m && (subsDrop.value || settingsOpen.value)) {
+        closeWorkspace();
+        return;
+    }
+    setWorkspaceMode(m);
+};
+const openRoutingSettings = () => {
+    subsDrop.value = false;
+    settingsOpen.value = 'routing';
+};
+const onWorkspaceKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return;
+    if (document.querySelector('.modal-mask, .ctxmenu, .config-bar-menu, .titlebar-menu')) return;
+    if (!subsDrop.value && !settingsOpen.value) return;
+    closeWorkspace();
+};
+onMounted(() => window.addEventListener('keydown', onWorkspaceKey));
+onBeforeUnmount(() => window.removeEventListener('keydown', onWorkspaceKey));
+
+watch([subsDrop, settingsOpen], ([subs, set], _was, onCleanup) => {
+    if (!subs && !set) return;
+    const onDown = (e: MouseEvent) => {
+        const target = e.target as HTMLElement | null;
+        if (!target) return;
+        if (target.closest('.subs-cards, .appnav, .modal-mask, .ctxmenu, .config-bar-menu, .titlebar')) return;
+        closeWorkspace();
+    };
+    window.addEventListener('mousedown', onDown, true);
+    onCleanup(() => window.removeEventListener('mousedown', onDown, true));
+});
 
 // The dock covers the left end of the window, and the panels that live over the
 // table — the console, the connections window, the subscriptions drawer — share
@@ -465,12 +597,11 @@ const settingsOpen = ref<null | 'plain' | 'routing'>(null);
 watch(settingsOpen, s => {
     if (!s) return;
     if (showLogs.value) showLogs.value = false;
-    if (connOpen.value) connExit.value = 'flip';
-    if (subsDrop.value) subsClosing.value = 'flip';
+    if (connOpen.value) connOpen.value = false;
+    if (subsDrop.value) subsDrop.value = false;
     egressOpen.value = false;
     titleAddOpen.value = false;
     titleTestOpen.value = false;
-    infoOpen.value = false;
     aboutOpen.value = false;
     importOpen.value = false;
     // The node editor is not closed, it is taken away: the modal's own close
@@ -524,17 +655,21 @@ const gConfirm = ref<number | null>(null);
 // is no floating dialog and nothing to dock; a gid here is enough.
 const groupEditGid = ref<number | null>(null);
 const moveOpen = ref(false);
+const moveTargetId = ref(-1);
 const previewOpen = ref(false);
 const previewText = ref('');
-// The copy button's short-lived "done": the text is already on the clipboard, and a
-// tooltip that says so is the whole acknowledgement — a toast for every press would
-// be louder than the act.
 const previewCopied = ref(false);
+let previewCopyTimer = 0;
 const copyPreview = async () => {
     try {
-        await navigator.clipboard.writeText(previewText.value);
+        try {
+            await navigator.clipboard.writeText(previewText.value);
+        } catch {
+            await API.WriteClipboard(previewText.value);
+        }
         previewCopied.value = true;
-        window.setTimeout(() => { previewCopied.value = false; }, 1200);
+        window.clearTimeout(previewCopyTimer);
+        previewCopyTimer = window.setTimeout(() => { previewCopied.value = false; }, 1200);
     } catch { /* a refused clipboard: the text is still selectable by hand */ }
 };
 const qrOpen = ref(false);
@@ -542,32 +677,29 @@ const qrDataUrl = ref('');
 const scanErr = ref('');
 
 const testing = ref(false);
-// Also mirrored in a ref for the re-entry guard, same reason as busyRef.
 const testingRef = ref(false);
 const setTesting = (v: boolean) => {
     testingRef.value = v;
     testing.value = v;
 };
-// Which run is going, so the bar can name it (see SPEED_RUNNING_KEYS).
-// Only read while testing is true, so it needs no reset of its own.
 const testingMode = ref(0);
 const testProgress = ref<{ done: number; total: number }>({done: 0, total: 0});
 const traffic = ref<{ up: number; down: number; upRate: number; downRate: number; count: number }>({up: 0, down: 0, upRate: 0, downRate: 0, count: 0});
 
-// The LAN devices riding the shared inbound: the poll's count of distinct
-// non-loopback sources among the live connections. The badge on the Wi-Fi
-// icon reads it; zero draws nothing.
 const lanDevices = ref(0);
 
-// The window-resize gate for the traffic poll's list re-render (see the
-// profile:traffic handler): every resize event pushes the deadline out, and
-// the poll held behind it lands once the edge has stood still.
 const profileTrafficGate = {
     until: 0,
     pending: null as null | {r: {id: number; up: number; down: number}, apply: (p: main.ProfileInfo) => main.ProfileInfo},
     flush: 0,
 };
-window.addEventListener('resize', () => { profileTrafficGate.until = Date.now() + 200; }, {passive: true});
+const onTrafficResize = () => { profileTrafficGate.until = Date.now() + 200; };
+window.addEventListener('resize', onTrafficResize, {passive: true});
+onBeforeUnmount(() => {
+    window.removeEventListener('resize', onTrafficResize);
+    window.clearTimeout(profileTrafficGate.flush);
+    window.clearTimeout(previewCopyTimer);
+});
 
 // Result sorting: the first press on a column puts the better value on top — the
 // lowest latency and the highest speed — the second press turns it over, and a
@@ -611,9 +743,10 @@ const A = useActions({
     // Late-bound: refreshEgress is declared below with the state it feeds.
     refreshEgress: () => refreshEgress(),
     exitTick, gConfirm, importOpen, importText, scanErr, previewOpen, previewText,
-    qrOpen, qrDataUrl, moveOpen, listKey, query, subBusy, subsDrop, connOpen, connExit,
+    qrOpen, qrDataUrl, moveOpen, listKey, query, subBusy, subsDrop, connOpen,
     showLogs, openLogsOnce, editor, notify, loadFileCats,
     openSubs, closeSubs, hardCloseSubs,
+    showSubsView: () => setWorkspaceMode('subs'),
 });
 const {
     loadProfiles, reload, reloadQuiet, profileLoadSeq, selectGroup, hoverSwitch, hoverTimer,
@@ -621,7 +754,7 @@ const {
     updateSub, deleteGroup, gConfirmTimer, toggleSP, setEgressMode,
     addProfile, editProfile, cloneProfile, deleteProfile, copyLink,
     doImport, importConfigFile, importFromClipboard, doPreview, addSubFromSearch, moveTo,
-    showQR, showUrlQR, exportGroupConfig, copySubUrl, scanImage, openConns,
+    showQR, showUrlQR, exportGroupConfig, copySubUrl, scanImage,
 } = A;
 
 // The DNS card's smart pick, on a timer.
@@ -662,41 +795,28 @@ const runSmartPick = async (force: boolean) => {
             if (Date.now() - lastSmart.current < minutes * 60 * 1000) return;
         }
         const round = await pickFastestDNS({remote: route.remote_dns, direct: route.direct_dns});
-        // Published even when neither resolver moved: the ranking is what the round
-        // produced either way, and it is the usual answer. Merged, because the card's own
-        // buttons measure one list at a time and those numbers are still good.
         dnsLatency.value = {...dnsLatency.value, ...round.latency};
         lastSmart.current = Date.now();
-        // What to write is the switches' business and not this function's (see
-        // roundChoice): 优选 takes the fastest, 切换 only refuses to sit on a slow one.
-        const next: any = {...route};
+        const currentActive = (await API.GetActiveRouting()) ?? '';
+        if (currentActive !== name) return;
+        let fresh: any = null;
+        try { fresh = await API.GetRouting(name); } catch { /* the copy will do */ }
+        const cur: any = fresh && typeof fresh === 'object' ? fresh : route;
+        if (!cur.dns_smart_select && !cur.dns_smart_switch) return;
         const changed: Record<string, string> = {};
         const moved: string[] = [];
         for (const side of ['remote', 'direct'] as const) {
-            const won = roundChoice(side, route, round);
-            if (!won) continue;
             const field = side === 'remote' ? 'remote_dns' : 'direct_dns';
-            if (next[field] === won.value) continue;
-            next[field] = won.value;
+            if (cur[field] !== route[field]) continue;
+            const won = roundChoice(side, cur, round);
+            if (!won || cur[field] === won.value) continue;
             changed[field] = won.value;
             moved.push(`${t(side === 'remote' ? 'routing.remoteDNS' : 'routing.directDNS')} ${won.name}`);
         }
-        // The same resolvers winning again is the usual outcome of a round: nothing to
-        // write, and nothing to say about it.
         if (moved.length === 0) return;
-        // Re-read before writing: the copy above was taken before a round that
-        // can run for tens of seconds, and the settings card may have saved its
-        // own edits — or be holding them — for the same file in between. The
-        // write therefore starts from the file as it is now and changes only the
-        // fields this round owns; everything else stays the caller's.
-        let fresh: any = null;
-        try { fresh = await API.GetRouting(name); } catch { /* the copy will do */ }
-        const write: any = fresh && typeof fresh === 'object' ? {...next, ...fresh} : next;
-        Object.assign(write, changed);
-        await API.SaveRouting(name, new setting.Routing(write));
-        notify(`${t(route.dns_smart_select ? 'dns.smartAuto' : 'dns.switched')} ${moved.join(' · ')}`, 'ok');
-        // An open settings card is holding the profile as it was; the file under it has
-        // moved (see the dialog's routeTick effect).
+        const write: any = {...cur, ...changed};
+        await API.ApplyRouting(name, new setting.Routing(write));
+        notify(`${t(cur.dns_smart_select ? 'dns.smartAuto' : 'dns.switched')} ${moved.join(' · ')}`, 'ok');
         routeTick.value++;
     } catch {
         // A round that could not be made says nothing: it will come round again, and the
@@ -761,7 +881,9 @@ const applyLanguage = (code: number) => {
     // asked for is fetched here. The tick follows the fetch rather than preceding it:
     // it is what puts the words already on screen into the language that was asked
     // for, and a tick before the words arrive would render the same text twice.
-    loadTips(lang).then(() => langTick.value++).catch(e => { console.error('loadTips failed:', e); });
+    loadTips(lang)
+        .catch(e => { console.error('loadTips failed:', e); })
+        .finally(() => { langTick.value++; });
 };
 
 const syncUi = async () => {
@@ -773,6 +895,10 @@ const syncUi = async () => {
     theme.value = THEMES[s.theme_schema === '2'
         ? Number(s.theme ?? 0)
         : (THEME_REMAP[Number(s.theme ?? 0)] ?? Number(s.theme ?? 0))]?.id ?? 'dark';
+    // 上传测速 off means the upload direction is never measured, so a column of
+    // dashes is a column that says nothing — the list drops it instead (see the
+    // table's no-upload class and NodeGrid's own row).
+    uploadTest.value = !!s.test_upload;
 };
 
 // The custom palette rides as inline variables, not as a rule of its own in
@@ -855,6 +981,22 @@ const setUiScale = (v: number | ((prev: number) => number)) => {
 const setTheme = (v: string | ((prev: string) => string)) => {
     theme.value = typeof v === 'function' ? v(theme.value) : v;
 };
+let themePersistSeq = 0;
+const persistTheme = async (id: string) => {
+    theme.value = id;
+    const idx = THEMES.findIndex(x => x.id === id);
+    if (idx < 0) return;
+    const seq = ++themePersistSeq;
+    try {
+        const s: any = await API.GetSettings();
+        if (seq !== themePersistSeq) return;
+        const next = {...s, theme: String(idx), theme_schema: '2'};
+        await API.UpdateSettings(new setting.Setting(next));
+        warmSettingsCache(next);
+    } catch (e) {
+        notify(errText(e), 'err');
+    }
+};
 
 const onChangeSettings = async () => {
     // The group on screen at the moment the settings
@@ -923,15 +1065,48 @@ watch([searching, groupIds, () => gid.value, profilesEpoch], (_, __, onCleanup) 
 const searchPool = computed<main.ProfileInfo[]>(
     () => (searching.value ? [...profiles.value, ...otherProfiles.value] : profiles.value));
 
+// The Hero reads the running node from every list it can see, and keeps the last
+// answer: a node can keep running while the reader opens another subscription,
+// and the card should not turn blank just because its row left this table.
+const runningProfileCache = ref<main.ProfileInfo | null>(null);
+const runningProfile = computed(() => {
+    if (running.value === STOPPED) return null;
+    return profiles.value.find(p => p.id === running.value)
+        ?? otherProfiles.value.find(p => p.id === running.value)
+        ?? (runningProfileCache.value?.id === running.value ? runningProfileCache.value : null);
+});
+watch([profiles, otherProfiles, running], () => {
+    if (running.value === STOPPED) {
+        runningProfileCache.value = null;
+        return;
+    }
+    const hit = profiles.value.find(p => p.id === running.value)
+        ?? otherProfiles.value.find(p => p.id === running.value);
+    if (hit) runningProfileCache.value = hit;
+}, {immediate: true});
+
 const sortedProfiles = computed<main.ProfileInfo[]>(() => {
     if (!sort.value) return searchPool.value;
     const {key, dir} = sort.value;
+    // The other measured column breaks the ties. A run that measured both — the full
+    // test does — leaves the one it is not sorted by in list order under it, which is
+    // a ranked column sitting on top of an unranked one: the reader reads the second
+    // column as a second ranking and finds it arbitrary. So the speed is the tie-break
+    // of a latency sort and the latency of a speed sort, each read with its own better
+    // end on top (a low latency, a high speed — see FIRST_SORT_DIR).
+    const other: 'latency' | 'downSpeed' = key === 'latency' ? 'downSpeed' : 'latency';
+    const otherDir: 1 | -1 = FIRST_SORT_DIR[other];
     const arr = [...searchPool.value];
     arr.sort((a, b) => {
         const ga = metricGroup(a[key]), gb = metricGroup(b[key]);
         if (ga !== gb) return ga - gb;
         if (ga !== 0) return a.id - b.id; // untested/failed rows: keep list order
-        return (a[key] - b[key]) * dir || a.id - b.id;
+        const main = (a[key] - b[key]) * dir;
+        if (main !== 0) return main;
+        const oa = metricGroup(a[other]), ob = metricGroup(b[other]);
+        if (oa !== ob) return oa - ob;
+        if (oa !== 0) return a.id - b.id;
+        return (a[other] - b[other]) * otherDir || a.id - b.id;
     });
     return arr;
 });
@@ -1057,7 +1232,8 @@ watch([ctx, logCtx], (_, __, onCleanup) => {
 // The titlebar's two lists answer the same two: a press outside the cluster, or
 // Escape, puts them away — the same courtesy every list on this window extends.
 // Written once for both, since the bar now holds two of them.
-const watchTitleMenu = (open: Ref<boolean>, cluster: Ref<HTMLSpanElement | null>, menu: Ref<HTMLDivElement | null>) => {
+const watchTitleMenu = (open: Ref<boolean>, cluster: Ref<HTMLSpanElement | null>,
+                        menu: Ref<HTMLDivElement | null>, side: 'down' | 'right' = 'down') => {
     watch(open, (isOpen, _, onCleanup) => {
         if (!isOpen) return;
         const onDown = (e: MouseEvent) => {
@@ -1083,13 +1259,11 @@ const watchTitleMenu = (open: Ref<boolean>, cluster: Ref<HTMLSpanElement | null>
     // belonging to the bar, not to the button that opened it. Clamped to the
     // window, because the bar's right-end entries would centre half off it.
     //
-    // The floor is the rail's own right edge, not the window's. The add entry is the
-    // bar's leftmost button and its list is 130px wide, so centring it under a 34px
-    // glyph put more than half of it over the rail — the list drew across the
-    // navigation column it has nothing to do with (measured: menu at x=14 with the
-    // rail 0–40). The rail is measured rather than assumed: it is the element that
-    // says where the content begins, and a number copied from its stylesheet would
-    // stop being true the day that width changes.
+    // The ceiling is the rail's own left edge, not the window's. The rail stands on
+    // the window's right edge now, and the list hanging off a bar button must not
+    // reach under it — the rail is measured rather than assumed: it is the element
+    // that says where the content ends, and a number copied from its stylesheet
+    // would stop being true the day that width changes.
     watch(open, isOpen => {
         if (!isOpen) return;
         const btn = cluster.value?.querySelector('button');
@@ -1097,10 +1271,20 @@ const watchTitleMenu = (open: Ref<boolean>, cluster: Ref<HTMLSpanElement | null>
         if (!btn || !el) return;
         const r = btn.getBoundingClientRect();
         const nav = document.querySelector('.appnav');
-        const floor = (nav ? nav.getBoundingClientRect().right : 40) + 8;
-        const left = Math.max(floor, Math.min(
+        const ceiling = nav ? nav.getBoundingClientRect().left - 8 : window.innerWidth - 8;
+        if (side === 'right') {
+            // Pulled out to the right of the button and centred on it: the bar is a
+            // row, so the list is a row too — the three modes come out sideways
+            // instead of dropping a column over the table below.
+            const left = Math.max(8, Math.min(r.right + 6, ceiling - el.offsetWidth));
+            const top = r.top + r.height / 2 - el.offsetHeight / 2;
+            el.style.left = `${Math.round(left)}px`;
+            el.style.top = `${Math.round(top)}px`;
+            return;
+        }
+        const left = Math.max(8, Math.min(
             r.left + r.width / 2 - el.offsetWidth / 2,
-            window.innerWidth - el.offsetWidth - 8,
+            ceiling - el.offsetWidth,
         ));
         el.style.left = `${Math.round(left)}px`;
         el.style.top = `${r.bottom + 6}px`;
@@ -1108,7 +1292,26 @@ const watchTitleMenu = (open: Ref<boolean>, cluster: Ref<HTMLSpanElement | null>
 };
 
 watchTitleMenu(titleAddOpen, titleAddRef, titleMenuEl);
-watchTitleMenu(titleTestOpen, titleTestRef, titleTestMenuEl);
+// The test list is the one that pulls out sideways: the bar is a row, and three short
+// words read as a row too — a column dropped under the gauge covers the table instead.
+watchTitleMenu(titleTestOpen, titleTestRef, titleTestMenuEl, 'right');
+// Its button stands only on a list with rows (see the v-if in the titlebar). When the
+// list empties the button and its menu leave the DOM while the open flag stays up, so
+// coming back to a list that has rows drew the menu again — unpositioned and without
+// the outside-click and Escape listeners, since the flag never changed. The flag goes
+// out with the button.
+watch(() => profiles.value.length, n => { if (n === 0) titleTestOpen.value = false; });
+
+// One pick, once. The press is what folds the list: it closes here and the sweep
+// starts in the same breath, so the row retracts under the finger instead of after
+// the click has travelled through a button that is about to be removed. The click
+// path stays for the keyboard, which sends no mousedown; the guard makes whichever
+// of the two arrives second a no-op.
+const pickSpeedTest = (mode: number) => {
+    if (!titleTestOpen.value) return;
+    titleTestOpen.value = false;
+    speedTest(mode, true);
+};
 // The outbound mode moved up from the status bar and joins the same machinery:
 // outside click, Escape, and the dock-under-the-button pass — one behaviour for
 // every list the bar holds.
@@ -1228,9 +1431,11 @@ watch(sub, s => {
 // click and its keyboard activation, so the two cannot drift apart.
 const openGroup = (id: number) => {
     // a click is a deliberate change of subscription, so this is the one
-    // path that replays the list's entrance animation
+    // path that replays the list's entrance animation.
     listKey.value++;
     selectGroup(id);
+    // The cards stand on the node list's ground, so picking one has to give
+    // the list back: the reader chose a subscription to see its nodes.
     closeSubs();
 };
 
@@ -1273,9 +1478,11 @@ const autoUpdateCheck = async () => {
 
 // Late enough that the window paints first, early enough that the answer is on
 // screen while the reader is still settling in.
+let autoUpdateTimer = 0;
 onMounted(() => {
-    setTimeout(() => { void autoUpdateCheck(); }, 3000);
+    autoUpdateTimer = window.setTimeout(() => { void autoUpdateCheck(); }, 3000);
 });
+onBeforeUnmount(() => { window.clearTimeout(autoUpdateTimer); });
 
 // The About card's update check. One at a time (a double press gets one answer
 // and one toast, not two requests), and the outcome is a toast either way: "no
@@ -1448,6 +1655,12 @@ const onGroupEditReload = async () => {
 };
 
 const hueForGid = computed(() => hueFor(gid.value));
+const moveCandidates = computed(() => {
+    const targetId = moveTargetId.value >= 0 ? moveTargetId.value : selected.value;
+    const sel = searchPool.value.find(p => p.id === targetId);
+    const curGid = sel ? sel.gid : gid.value;
+    return groups.value.filter(g => g.id !== curGid);
+});
 
 // The two context menus' provisional position (the placement watch above writes
 // the clamped value once the real height is known). The window arithmetic lives
@@ -1517,8 +1730,7 @@ onBeforeUnmount(() => statusRo?.disconnect());
 
 // 模板表达式会把顶层 setup ref 解包成值，而各 section 需要拿到 ref 本体
 // （由子组件写入 .value），所以经一个普通对象转发。
-const fwd = {subsBtnRef, panelRef, consoleRef, logRef, statusbarRef,
-    egressRef, nodeIpRef, infoRef};
+const fwd = {subsBtnRef, consoleRef, logRef, statusbarRef, egressRef};
 
 // The root style: the same three blocks the React version wrote, plus the read of
 // langTick that makes a language change re-render this component (Vue's render
@@ -1526,33 +1738,15 @@ const fwd = {subsBtnRef, panelRef, consoleRef, logRef, statusbarRef,
 const appStyle = computed<CSSProperties>(() => {
     void langTick.value;
     return {
-        // The rail is a fixed strip: it is not folded away any more, so
-        // --rail-w is the one width rather than a choice between two.
-        '--rail-w': '40px',
-        // The panels that take the left seat — the subscriptions drawer and the
-        // connections window — are not layers above the content: the table
-        // gives up the width instead of being covered, which is what --gutter on
-        // .app adds up. Either one being out is what opens it, and only ever one
-        // of them: they share the seat.
-        //
-        // A panel on its way out has already handed the seat back: the table
-        // starts taking its width at the same moment the panel starts to leave, so
-        // the two move together and arrive together — the entrance, in the other
-        // direction. It used to be the other way round: the table waited for the
-        // panel to finish first, which made a close two movements in a row instead
-        // of one mirrored movement.
-        //
-        // The settings are not in this sum. They do not take the seat beside the
-        // table, they take the table's own box and stand on it (see the seat),
-        // so nothing is given up here — the panel is measured against the table
-        // wherever the table already is, and the table does not move.
-        '--panel-open': ((subsDrop.value && !subsClosing.value) || (connOpen.value && !connExit.value)) ? 1 : 0,
-        // The drawer's dragged width, and only that: with no width of the reader's
-        // own the variable is left out entirely, so that --panel-w on .app falls
-        // back to the window's share of itself (see the rule there). Writing the
-        // automatic width here instead would put the share back into JavaScript,
-        // where it has to be recomputed on every resize to stay right.
-        ...(panelWUser.value === null ? {} : {'--panel-w-user': `${panelWUser.value}px`}),
+        // The rail folds between the labelled sidebar and an icon strip; the
+        // layout's inset reads this same number.
+        '--rail-w': railExpanded.value ? '196px' : '56px',
+        // The connections panel is docked down the window's right side, and it
+        // is the only thing that takes a column out of the body: the table
+        // gives up the width rather than being covered. The subscription cards
+        // are not in this sum — they stand on the node list's own ground (see
+        // .subs-cards) and the list they cover is the list they replace.
+        '--conn-open': connOpen.value ? 1 : 0,
     } as CSSProperties;
 });
 
@@ -1583,9 +1777,10 @@ onMounted(() => {
                 profiles.value = list;
                 applyRunning(rp);
             }
-            logs.value = ((await API.GetLogs()) ?? []).map(l => ({line: l, cat: 'core'}));
+            const bootLogs = ((await API.GetLogs()) ?? []).map(l => ({line: l, cat: 'core'}));
+            if (logs.value.length === 0) logs.value = bootLogs;
             const logDir = await API.GetLogDir();
-            if (logDir) logs.value = [...logs.value, {line: `${nowStamp()} >>> ${t('log.dirLine')}: ${logDir}`, cat: 'core'}];
+            if (logDir) queueAppLine(`${nowStamp()} >>> ${t('log.dirLine')}: ${logDir}`, false);
             spMode.value = await API.GetSPMode() as { vpn: boolean; systemProxy: boolean };
             refreshLanShare();
             await syncUi();
@@ -1593,13 +1788,6 @@ onMounted(() => {
     })();
 });
 
-// The settings dock's cache is warmed here rather than at the dock's mount, and
-// this is why: the dock's pages below the hand-written cards are built from the
-// settings object, and an object that has not arrived yet is no cards at all —
-// a first open used to show the nav standing there while the pages assembled
-// behind it, one wire-trip later. Read once at startup, and the first open has
-// the same head start the second one already had. A failed read costs nothing:
-// the dock's own open reads again.
 onMounted(() => {
     (async () => {
         try {
@@ -1609,26 +1797,12 @@ onMounted(() => {
     })();
 });
 
-// The window's event wiring, installed once (the React effect ran under deps
-// [notify], which never changed; here the handlers read the refs at call time, so
-// there is nothing to re-register).
 let logOff: (() => void)[] = [];
+let prewarmPoll = 0;
 onMounted(() => {
-    // The log translation table, once: the panel matches the plain text the
-    // backend writes against it, so a language switch repaints the lines
-    // already on screen. Chinese needs no table — the text is Chinese already.
     void loadLogTemplates();
-    // The prewarm may already have finished before this window mounted, so read the
-    // flag once here; the event below covers the case where it lands afterwards.
-    //
-    // Neither alone is enough: the prewarm often finishes AFTER this read (a cold
-    // task start is seconds), and the event can land in the gap before the
-    // listener below is registered — a lost event with an early read left the
-    // tick off for the whole session. So the read is repeated for the first half
-    // minute, which is longer than any prewarm wait the backend runs, and stops
-    // as soon as the answer is yes (or the window has passed).
     let prewarmTries = 0;
-    const prewarmPoll = window.setInterval(async () => {
+    prewarmPoll = window.setInterval(async () => {
         if (tunPrewarmOK.value || ++prewarmTries > 15) {
             window.clearInterval(prewarmPoll);
             return;
@@ -1736,24 +1910,29 @@ onMounted(() => {
             // are totals, so the last one standing is the current one, and it is
             // applied once the edge has stood still.
             const apply = (p: main.ProfileInfo) => p.id === r.id ? {...p, up: r.up, down: r.down} : p;
+            const scheduleFlush = (delay: number) => {
+                profileTrafficGate.flush = window.setTimeout(() => {
+                    profileTrafficGate.flush = 0;
+                    const rem = profileTrafficGate.until - Date.now();
+                    if (rem > 0) { scheduleFlush(rem + 20); return; }
+                    const held = profileTrafficGate.pending;
+                    profileTrafficGate.pending = null;
+                    if (held) { profiles.value = profiles.value.map(held.apply); otherProfiles.value = otherProfiles.value.map(held.apply); }
+                }, delay);
+            };
             const now = Date.now();
             if (now < profileTrafficGate.until) {
                 profileTrafficGate.pending = {r, apply};
-                if (!profileTrafficGate.flush) {
-                    profileTrafficGate.flush = window.setTimeout(() => {
-                        profileTrafficGate.flush = 0;
-                        const held = profileTrafficGate.pending;
-                        profileTrafficGate.pending = null;
-                        if (held) { profiles.value = profiles.value.map(held.apply); otherProfiles.value = otherProfiles.value.map(held.apply); }
-                    }, profileTrafficGate.until - now + 20);
-                }
+                if (!profileTrafficGate.flush) scheduleFlush(profileTrafficGate.until - now + 20);
                 return;
             }
             profiles.value = profiles.value.map(apply);
             otherProfiles.value = otherProfiles.value.map(apply);
         }),
-        EventsOn("speedtest:result", (r: { id: number; mode: number; latency: number; downSpeed?: number; upSpeed?: number }) => {
-            if (testProgress.value.total > 0) testProgress.value = {...testProgress.value, done: Math.min(testProgress.value.done + 1, testProgress.value.total)};
+        EventsOn("speedtest:result", (r: { id: number; mode: number; latency: number; downSpeed?: number; upSpeed?: number; purity?: number }) => {
+            if (testingRef.value && r.mode === testingMode.value && testProgress.value.total > 0) {
+                testProgress.value = {...testProgress.value, done: Math.min(testProgress.value.done + 1, testProgress.value.total)};
+            }
             const apply = (p: main.ProfileInfo) => {
                 if (p.id !== r.id) return p;
                 const next = {...p};
@@ -1762,6 +1941,7 @@ onMounted(() => {
                 if (MODE_HAS_LATENCY(r.mode)) next.latency = r.latency;
                 if (MODE_HAS_SPEED(r.mode)) next.downSpeed = r.downSpeed ?? 0;
                 if (MODE_HAS_SPEED(r.mode) && r.upSpeed) next.upSpeed = r.upSpeed;
+                if (MODE_HAS_PURITY(r.mode)) next.purity = r.purity ?? 0;
                 return next;
             };
             profiles.value = profiles.value.map(apply);
@@ -1787,21 +1967,16 @@ onMounted(() => {
                 // reader's group or clear their selection — the settings
                 // file the -1 used to be resolved from lags a just-made
                 // switch, so the old answer would drag the view back.
-                const viewGid = newGid >= 0 ? newGid : gid.value;
-                // The same guard the load path uses, because this writes the same
-                // list: without it a slow ListProfiles for the group the backend
-                // just switched to could land after one the reader had asked for
-                // by hand, leaving one group's nodes under another group's
-                // highlight — and nothing later would correct it. The group
-                // switch rides behind the same guard: setGid used to run before
-                // the ask, so a list dropped by the seq check left the highlight
-                // on a group whose rows never arrived until the next reload.
+                const rawViewGid = newGid >= 0 ? newGid : gid.value;
+                const viewGid = groups.value.some(g => g.id === rawViewGid)
+                    ? rawViewGid
+                    : (groups.value[0]?.id ?? -1);
                 const loadSeq = ++profileLoadSeq.current;
-                const list = await API.ListProfiles(viewGid);
+                const list = viewGid < 0 ? [] : await API.ListProfiles(viewGid);
                 if (seq !== groupsChangedSeq.current) return;
                 if (loadSeq !== profileLoadSeq.current) return;
-                if (newGid >= 0) {
-                    gid.value = newGid;
+                if (newGid >= 0 || viewGid !== gid.value) {
+                    gid.value = viewGid;
                     selected.value = -1;
                 }
                 profiles.value = list;
@@ -1811,7 +1986,9 @@ onMounted(() => {
         // The outbound mode can be changed from outside the window too — the hotkey
         // steps through the four — and the bar reads it from the settings file rather
         // than from its own last press. This is that file changing.
-        EventsOn("egress:changed", (mode: string) => egress.value = mode),
+        EventsOn("egress:changed", (mode: string) => {
+            egress.value = mode === 'block' ? 'rule' : (mode || 'rule');
+        }),
         // The start-up TUN prewarm reached a live resident server: raise the bar's
         // green tick. The backend sends this once, when the prewarm's wait ends.
         EventsOn("tun:prewarm", (ok: boolean) => tunPrewarmOK.value = !!ok),
@@ -1819,7 +1996,7 @@ onMounted(() => {
         // panel is open is this side's state, so the backend only says which one was
         // asked for (see emitHotkeyToWindow) — and it brings the window up first, so
         // a press is never spent on a panel behind a hidden window.
-        EventsOn("hotkey:connections", () => openConns()),
+        EventsOn("hotkey:connections", () => openPanel('conn')),
         EventsOn("hotkey:logs", () => toggleLogs()),
         // The backend's own messages (a mode waiting for a node, a TUN start's
         // steps and failures) are lines of the console's stream now — the
@@ -1831,6 +2008,7 @@ onMounted(() => {
     // window to hand to any more.
 });
 onBeforeUnmount(() => {
+    window.clearInterval(prewarmPoll);
     logOff.forEach(f => f && f());
     // This effect is installed once for the window's life, but a StrictMode
     // remount (dev) tears it down; the lines still in the batch belong to the
@@ -1849,19 +2027,26 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div :class="`app${panelResizing ? ' resizing' : ''}`" ref="appRef" :style="appStyle">
+    <div class="app" ref="appRef" :style="appStyle">
         <!-- Custom titlebar for the frameless window: the strip is the drag
              surface, the cluster on the right holds min / max / close. No
              caption text on the left, matching the system frame's Title: "". -->
         <div class="titlebar" @dblclick="titlebarDblClick">
-            <!-- The node search, in the middle of the strip. It is the one line in the
-                window that is the window's whole width, so the field sits where a
-                reader looks for one; the strip's own entries keep the two ends. Placed
-                absolutely rather than as a flex item: the ends hold different numbers of
-                entries from one mode to the next, and a gap would move the field with
-                them. The wrapper opts out of the caption hit-test (see
-                .titlebar-search) so typing reaches the field and a double click on it
-                does not maximise the window. -->
+            <span class="rd-brand">
+                <button class="tb-btn" :title="t(railExpanded ? 'rd.fold' : 'rd.unfold')"
+                        :aria-label="t(railExpanded ? 'rd.fold' : 'rd.unfold')"
+                        :aria-expanded="railExpanded" @click="toggleRail">
+                    <component :is="railExpanded ? LayoutRightbarCloseFilled : LayoutRightbarOpenFilled" class="ic"/>
+                </button>
+            </span>
+            <!-- The node search, at the left of the strip, its left edge on the
+                node table's own left border: the field and the table are two
+                rows of the same column, and the border they share is what says
+                so. Placed absolutely rather than as a flex item: the strip's
+                entries hold different numbers from one mode to the next, and a
+                gap would move the field with them. The wrapper opts out of the
+                caption hit-test (see .titlebar-search) so typing reaches the
+                field and a double click on it does not maximise the window. -->
             <span class="titlebar-search" @dblclick.stop>
                 <span class="status-search">
                     <span class="search-field">
@@ -1875,8 +2060,8 @@ onBeforeUnmount(() => {
                         <input ref="searchInput"
                                class="node-search"
                                :value="query"
-                               :placeholder="t('search.placeholder')"
-                               :aria-label="t('search.placeholder')"
+                               :placeholder="t('rd.searchHint')"
+                               :aria-label="t('rd.searchHint')"
                                @input="query = ($event.target as HTMLInputElement).value"
                                @keydown="onTitleSearchKey"/>
                         <!-- The config-file import, in the field's right end: a folder
@@ -1955,16 +2140,14 @@ onBeforeUnmount(() => {
                         :title="t('btn.testGroup')"
                         :aria-label="t('btn.testGroup')"
                         @click="titleTestOpen = !titleTestOpen">
-                    <FlashFilled class="ic"/>
+                    <GaugeFilled class="ic"/>
                 </button>
                 <div v-if="titleTestOpen" class="egress-menu titlebar-menu" role="menu"
                      ref="titleTestMenuEl"
                      :aria-label="t('btn.testGroup')">
                     <button v-for="m in SPEED_MODES" :key="m.key" role="menuitem"
-                            @click="() => {
-                                titleTestOpen = false;
-                                speedTest(m.mode, true);
-                            }">
+                            @mousedown.prevent="pickSpeedTest(m.mode)"
+                            @click="pickSpeedTest(m.mode)">
                         {{ t(m.key) }}
                     </button>
                 </div>
@@ -1992,17 +2175,50 @@ onBeforeUnmount(() => {
                             @click="() => { egressOpen = false; setEgressMode(m); }">
                         {{ t(`egress.${m}`) }}
                     </button>
+                    <!-- 出站模式由路由规则决定，所以这张菜单末尾留一扇门直达路由卡片。
+                         它带着 focus=routing 打开设置页，让那一页直接站在路由卡上。 -->
+                    <button @click="() => { egressOpen = false; openRoutingSettings(); }">
+                        {{ t('dlg.routing.title') }}
+                    </button>
                 </div>
             </span>
-            <!-- The LAN-share switch, beside the outbound mode: letting a phone on the
-                same Wi-Fi dial this machine's port is a fact about the whole window and
-                its one listening socket, which is why it sits on the bar rather than in
-                the settings dialog. One glyph now, the Wi-Fi waves the phone dials
-                through — the label and the capsule it rode on went with the words, and
-                the state reads in the green the bar's other live things wear. The name
-                is in the tooltip, where a bare icon keeps its subject; the press
-                restarts the node when one is up, so a busy flag keeps a second press
-                off the first. -->
+            <div class="rd-toggle" role="group" :aria-label="t('rd.density')">
+                <button :class="{on: density === 'comfortable'}" @click="density !== 'comfortable' && toggleDensity()">{{ t('rd.comfort') }}</button>
+                <button :class="{on: density === 'compact'}" @click="density !== 'compact' && toggleDensity()">{{ t('rd.compact') }}</button>
+            </div>
+            <div class="rd-toggle" role="group" :aria-label="t('rd.view')">
+                <button :class="{on: listView === 'table'}" :title="t('rd.tableView')" @click="listView = 'table'">
+                    <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h12M2 8h12M2 12h12"/></svg>
+                </button>
+                <button :class="{on: listView === 'grid'}" :title="t('rd.gridView')" @click="listView = 'grid'">
+                    <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>
+                </button>
+            </div>
+            <!-- The theme and the notifications are two views of the side panel now
+                (see ConnectionsDialog), not two dropdowns of their own: each of
+                these doors opens that window on its own view, and pressing it
+                again puts it away. -->
+            <button class="tb-btn panel-toggle" :title="t('rd.theme')" :aria-label="t('rd.theme')"
+                    :aria-expanded="connOpen && connView === 'theme'"
+                    @click="openPanel('theme')">
+                <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8z" stroke-linejoin="round"/></svg>
+            </button>
+            <button class="tb-btn panel-toggle" :title="t('rd.notif')" :aria-label="t('rd.notif')"
+                    :aria-expanded="connOpen && connView === 'notif'"
+                    @click="openPanel('notif')">
+                <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2a4 4 0 0 1 4 4v2.6l1.2 2.2a.6.6 0 0 1-.5.9H3.3a.6.6 0 0 1-.5-.9L4 8.6V6a4 4 0 0 1 4-4z" stroke-linejoin="round"/><path d="M6.6 13.5a1.5 1.5 0 0 0 2.8 0" stroke-linecap="round"/></svg>
+                    <i v-if="noticeCount" class="rd-notif-dot"/>
+                </button>
+            <!-- The LAN-share switch, at the end of the bar's cluster: letting a
+                phone on the same Wi-Fi dial this machine's port is a fact about
+                the whole window and its one listening socket, which is why it
+                sits on the bar rather than in the settings dialog. One glyph
+                now, the Wi-Fi waves the phone dials through — the label and the
+                capsule it rode on went with the words, and the state reads in
+                the green the bar's other live things wear. The name is in the
+                tooltip, where a bare icon keeps its subject; the press restarts
+                the node when one is up, so a busy flag keeps a second press off
+                the first. -->
             <button type="button"
                     class="tb-btn lan-toggle"
                     :class="[lanShare ? 'on' : '', lanDevices > 0 ? 'live counted' : '']"
@@ -2014,13 +2230,14 @@ onBeforeUnmount(() => {
                     @click="toggleLanShare">
                 <WifiFilled class="ic"/>
                 <!-- The devices riding the shared inbound, beside the glyph: the
-                     poll's count of distinct non-loopback sources. In the corner it
-                     collided with the icon itself; here the button widens to hold the
-                     pair, and the number reads as a count rather than a smudge. Zero
-                     draws nothing; past 99 the digits stop, the way a counter that
-                     mostly says "a lot" should. -->
+                     poll's count of distinct non-loopback sources. In the corner
+                     it collided with the icon itself; here the button widens to
+                     hold the pair, and the number reads as a count rather than a
+                     smudge. Zero draws nothing; past 99 the digits stop, the way
+                     a counter that mostly says "a lot" should. -->
                 <span v-if="lanDevices > 0" class="lan-count" aria-hidden="true">{{ lanDevices > 99 ? '99+' : lanDevices }}</span>
             </button>
+            <span class="tb-sep"></span>
             <div class="titlebar-controls">
                 <button class="tb-btn" type="button" @click="winMinimise"
                         :aria-label="t('btn.minimize')" :title="t('btn.minimize')">
@@ -2042,24 +2259,22 @@ onBeforeUnmount(() => {
         <NavRail :sp-mode="spMode" :sp-busy="spBusy" :has-groups="groups.length > 0"
                  :subs-drop="subsDrop" :show-logs="showLogs" :conn-open="connOpen"
                  :proxy-engaged="proxyEngaged" :subs-btn-ref="fwd.subsBtnRef" :lang-tick="langTick"
-                 @open-settings="settingsOpen = settingsOpen ? null : 'plain'"
+                 :collapsed="!railExpanded" :egress="egress" :egress-busy="busy"
+                 :conn-count="Math.round(traffic.count || 0)"
+                 @open-settings="toggleWorkspace('settings')"
                  @open-about="onAbout"
-                 @toggleSP="toggleSP" @toggle-subs="subsDrop ? closeSubs() : openSubs()"
-                 @toggle-logs="toggleLogs" @open-conns="openConns"/>
-
-        <SubsDrawer v-if="subsDrop"
-                    :groups="groups" :gid="gid" :busy="busy" :sub-busy="subBusy"
-                    :g-confirm="gConfirm" :group-edit-gid="groupEditGid" :name-cols="nameCols"
-                    :panel-w="panelW" :panel-resizing="panelResizing" :subs-closing="subsClosing"
-                    :panel-ref="fwd.panelRef" :edit-reload="onGroupEditReload" :lang-tick="langTick"
-                    @grip-down="onPanelGripDown" @grip-move="onPanelGripMove" @grip-up="onPanelGripUp"
-                    @grip-key="onPanelGripKey" @grip-dbl="resetPanelW"
-                    @open-group="openGroup" @hover-switch="hoverSwitch"
-                    @update-sub="updateSub" @delete-group="deleteGroup"
-                    @showUrlQR="showUrlQR" @copy-url="copySubUrl"
-                    @export-config="gid2 => configPick = configPick?.mode === 'export' && configPick.gid === gid2 ? null : {mode: 'export', gid: gid2}"
-                    @toggle-edit="gid2 => groupEditGid = groupEditGid === gid2 ? null : gid2"
-                    @edit-done="groupEditGid = null" @edit-notify="notify"/>
+                 @toggleSP="toggleSP" @set-egress="setEgressMode"
+                 @toggle-subs="toggleWorkspace('subs')"
+                 @toggle-logs="toggleLogs" @open-conns="openPanel('conn')">
+            <!-- The card for the node this window is running. It used to float
+                over the node list, on top of it; it stands in the right rail
+                now, where the controls are — the node this window is on, read
+                where the modes are set. -->
+            <HeroCard :profile="runningProfile" :running-id="running"
+                      :running="running !== STOPPED" :busy="busy"
+                      :since="runSince" :traffic="traffic"
+                      @toggle="running !== STOPPED ? stop() : start(selected >= 0 ? selected : (shownProfiles[0]?.id ?? -1))"/>
+        </NavRail>
 
         <div class="body">
             <!-- The column the node table lives in. It used to turn away about its
@@ -2071,11 +2286,15 @@ onBeforeUnmount(() => {
                 (measured columns frozen, scroll position intact) and fades (see .veil
                 in App.css), so the turn is a dimmer, not a page turn. -->
             <main class="content">
-                <div :class="settingsOpen ? 'table-wrap veil' : 'table-wrap'"
+                <!-- The node list's own ground. The subscription cards stand on it
+                     while they are being read, and the list comes back the moment
+                     they are closed. -->
+                <div class="list-area">
+                <div v-if="listView === 'table'" :class="settingsOpen ? 'table-wrap veil' : 'table-wrap'"
                      ref="tableWrapRef"
                      :style="{'--tab-hue': hueForGid}"
                      @contextmenu.prevent="ctx = null">
-                    <table class="profiles" ref="tableRef">
+                    <table :class="uploadTest ? 'profiles' : 'profiles no-upload'" ref="tableRef">
                         <thead>
                         <tr>
                             <!-- First, where the table had it before the column went away:
@@ -2104,6 +2323,7 @@ onBeforeUnmount(() => {
                                 <span v-if="sort?.key === 'upSpeed'" class="sort-mark">{{ sort.dir === 1 ? '▲' : '▼' }}</span>
                             </th>
                             <th class="ptraffic">{{ t('col.traffic') }}</th>
+                            <th class="purity">{{ t('col.purity') }}</th>
                             <th>{{ t('col.group') }}</th>
                         </tr>
                         </thead>
@@ -2121,7 +2341,7 @@ onBeforeUnmount(() => {
                                     :running="p.id === running"
                                     @select="selectRow" @start="startRow" @ctx="ctxRow"/>
                         <tr v-if="searchPool.length === 0">
-                            <td colspan="11" class="empty">{{ t('table.empty') }}</td>
+                            <td colspan="12" class="empty">{{ t('table.empty') }}</td>
                         </tr>
                         <!-- Two different emptinesses: a group with no nodes is the
                             group's own state, while nothing matching a search means
@@ -2129,12 +2349,49 @@ onBeforeUnmount(() => {
                             the two it is keeps the reader from hunting the group
                             selector for a problem that sits in the search box. -->
                         <tr v-if="searchPool.length > 0 && shownProfiles.length === 0">
-                            <td colspan="11" class="empty">{{ t('search.none') }}</td>
+                            <td colspan="12" class="empty">{{ t('search.none') }}</td>
                         </tr>
                         </tbody>
                     </table>
                 </div>
-
+                <NodeGrid v-else :profiles="shownProfiles" :selected="selected" :running="running"
+                          :upload-test="uploadTest"
+                          @select="selectRow" @start="startRow"
+                          @ctx="(e, id) => ctxRow(e, id)"/>
+                <!-- The workspace: the subscriptions and the settings share this
+                     one window, which stands on the node list's ground. -->
+                <Workspace v-if="subsDrop || settingsOpen"
+                           :mode="workspaceMode" :count="groups.length"
+                           @mode="setWorkspaceMode">
+                    <SubsCards v-if="!settingsOpen"
+                               :groups="groups" :gid="gid" :busy="busy" :sub-busy="subBusy"
+                               :g-confirm="gConfirm" :group-edit-gid="groupEditGid"
+                               :edit-reload="onGroupEditReload" :lang-tick="langTick"
+                               @open-group="openGroup" @hover-switch="hoverSwitch"
+                               @update-sub="updateSub" @delete-group="deleteGroup"
+                               @showUrlQR="showUrlQR" @copy-url="copySubUrl"
+                               @export-config="gid2 => configPick = configPick?.mode === 'export' && configPick.gid === gid2 ? null : {mode: 'export', gid: gid2}"
+                               @toggle-edit="gid2 => groupEditGid = groupEditGid === gid2 ? null : gid2"
+                               @edit-done="groupEditGid = null" @edit-notify="notify"
+                               @close="closeSubs"/>
+                    <SettingsDialog v-else
+                                    embedded
+                                    @close="closeWorkspace()"
+                                    @notify="notify"
+                                    @language="applyLanguage"
+                                    :route-tick="routeTick"
+                                    :dns-latency="dnsLatency"
+                                    :on-dns-latency="setDnsLatency"
+                                    :node-on="running !== STOPPED"
+                                    :focus="settingsOpen === 'routing' ? 'routing' : undefined"
+                                    :ui-scale="uiScale" @update:ui-scale="setUiScale"
+                                    :system-scale="sysScale"
+                                    :theme="theme" @update:theme="setTheme"
+                                    :tun-on="spMode.vpn"
+                                    :egress="egress" @update:egress="setEgressMode"
+                                    :on-change-settings="onChangeSettings"/>
+                </Workspace>
+                </div>
             </main>
         </div>
 
@@ -2151,14 +2408,14 @@ onBeforeUnmount(() => {
                   @scroll="onLogScroll"
                   @body-ctx="at => logCtx = at" @line-ctx="at => logCtx = at"/>
 
-        <StatusDock ref="statusDockEl" :traffic="traffic"
+        <StatusDock ref="statusDockEl"
                     :testing="testing" :testing-mode="testingMode" :test-progress="testProgress"
-                    :running="running"
-                    :exit-ip="exitIP" :info-open="infoOpen" :tunPrewarmOK="tunPrewarmOK"
-                    :statusbar-ref="fwd.statusbarRef"
-                    :node-ip-ref="fwd.nodeIpRef" :info-ref="fwd.infoRef" :lang-tick="langTick"
-                    @toggle-info="infoOpen = !infoOpen"
-                    @copied="ok => notify(tip(ok ? 'copied' : 'log.copyFailed'), ok ? 'ok' : 'err')"
+                    :running="running" :exit-ip="exitIP"
+                    :tunPrewarmOK="tunPrewarmOK"
+                    :statusbar-ref="fwd.statusbarRef" :lang-tick="langTick"
+                    @open-exit="showExit"
+                    @open-lan="showLan"
+                    @lan-endpoint="ip => lanIp = ip"
                     @stop-test="stopSpeedtest"
                     @logs="!showLogs && toggleLogs()"/>
 
@@ -2217,6 +2474,7 @@ onBeforeUnmount(() => {
             </button>
             <button class="ctx-item"
                     @click="() => {
+                        moveTargetId = ctx?.id ?? selected;
                         ctx = null;
                         moveOpen = true;
                     }">
@@ -2305,7 +2563,7 @@ onBeforeUnmount(() => {
             </button>
         </div>
 
-        <Modal v-if="importOpen" :title="t('dlg.import.title')" wide @close="importOpen = false">
+        <Modal v-if="importOpen" :title="t('dlg.import.title')" wide @close="importOpen = false; scanErr = ''">
             <p class="hint">{{ t('dlg.import.hint') }}</p>
             <textarea class="rawjson" rows="14" v-model="importText"
                       placeholder="vmess://...&#10;trojan://..."/>
@@ -2455,28 +2713,12 @@ onBeforeUnmount(() => {
             </div>
         </Modal>
 
-        <SettingsDialog v-if="settingsOpen"
-                        @close="settingsOpen = null"
-                        @notify="notify"
-                        @language="applyLanguage"
-                        :route-tick="routeTick"
-                        :dns-latency="dnsLatency"
-                        :on-dns-latency="setDnsLatency"
-                        :node-on="running !== STOPPED"
-                        :focus="settingsOpen === 'routing' ? 'routing' : undefined"
-                        :ui-scale="uiScale" @update:ui-scale="setUiScale"
-                        :system-scale="sysScale"
-                        :theme="theme" @update:theme="setTheme"
-                        :tun-on="spMode.vpn"
-                        :egress="egress" @update:egress="setEgressMode"
-                        :on-change-settings="onChangeSettings"/>
-
-        <Modal v-if="moveOpen" :title="t('dlg.move.title')" @close="moveOpen = false">
+        <Modal v-if="moveOpen" :title="t('dlg.move.title')" @close="moveOpen = false; moveTargetId = -1">
             <ul class="picklist">
-                <li v-for="g in groups.filter(g => g.id !== gid)" :key="g.id" @click="moveTo(g.id)">
+                <li v-for="g in moveCandidates" :key="g.id" @click="moveTo(g.id, moveTargetId)">
                     <span><FolderFilled class="ic"/>{{ g.name || t('groups.unnamed') }}</span>
                 </li>
-                <li v-if="groups.filter(g => g.id !== gid).length === 0" class="empty">{{ t('groups.none') }}</li>
+                <li v-if="moveCandidates.length === 0" class="empty">{{ t('groups.none') }}</li>
             </ul>
         </Modal>
 
@@ -2497,11 +2739,20 @@ onBeforeUnmount(() => {
             </div>
         </Modal>
 
+        <!-- The side panel: the connections, the themes and the notifications are
+             three views of this one window (see ConnectionsDialog). -->
         <ConnectionsDialog v-if="connOpen"
-                           :exiting="connExit"
-                           @closing="connExit = $event"
-                           @close="() => { connExit = null; connOpen = false; }"
-                           @notify="notify"/>
+                          :view="connView"
+                          :theme="theme"
+                          :notices="notices"
+                          :exit-ip="exitIP" :lan-endpoint="lanIp" :lang-tick="langTick"
+                          @need-detail="needExitDetail"
+                          @close="connOpen = false"
+                          @view="connView = $event"
+                          @preview="setTheme"
+                          @pick-theme="persistTheme"
+                          @open-log="connOpen = false; noticeCount = 0; !showLogs && toggleLogs()"
+                          @notify="notify"/>
 
         <Modal v-if="qrOpen" :title="t('dlg.qr.title')" extra-class="qr" @close="qrOpen = false">
             <div class="qr-wrap">

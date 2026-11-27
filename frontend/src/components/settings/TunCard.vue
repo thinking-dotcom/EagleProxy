@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, onMounted, ref} from 'vue';
+import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import {t} from '../../i18n';
 import {errText} from '../../lib/shared';
 import {type Dict} from '../../lib/metrics';
@@ -20,6 +20,7 @@ const props = defineProps<{
     // What the core answers to `version`, "" while nothing has been asked or the binary
     // would not say. The stack row turns on it (see nativeStack).
     coreVersion: string;
+    dataDirTick?: number;
 }>();
 
 const emit = defineEmits<{patch: [p: Dict]; notify: [text: string, kind?: 'ok' | 'err']}>();
@@ -39,7 +40,7 @@ const tunIdle = computed(() => props.tunOn ? '' : ' tun-idle');
 // stored 1000 displayed with IPv6 on would name a number nothing uses. Both readings
 // are taken from the same pair of keys here, so the field and the checkbox can never
 // come to disagree about it.
-const vpnMtu = computed(() => Math.max(Number(props.obj.vpn_mtu ?? 9000) || 9000, props.obj.vpn_ipv6 ? 1280 : 1000));
+const vpnMtu = computed(() => Math.max(Number(props.obj.vpn_mtu ?? 1500) || 1500, props.obj.vpn_ipv6 ? 1280 : 1000));
 
 // The cache file is written for store_fakeip, so with FakeDNS off there is nothing in
 // it to keep. Two conditions share one class: .tun-idle says "written only where
@@ -87,7 +88,7 @@ const onIpv6Change = (e: Event) => {
     const ipv6 = (e.target as HTMLInputElement).checked;
     // 尚未落定的草稿丢掉：下拉框的这次改动以状态里的 MTU 为准。
     mtuDraft.value = null;
-    const mtu = Number(props.obj.vpn_mtu ?? 9000) || 9000;
+    const mtu = Number(props.obj.vpn_mtu ?? 1500) || 1500;
     emit('patch', {vpn_ipv6: ipv6, vpn_mtu: ipv6 ? Math.max(mtu, 1280) : mtu});
 };
 
@@ -135,31 +136,53 @@ const tunStack = () => {
 // unlocked by another client shows as unlocked. Turning it on costs one UAC prompt.
 const uwpOn = ref(false);
 const uwpBusy = ref(false);
-onMounted(() => {
-    API.UWPLoopback().then(v => { uwpOn.value = !!v; }).catch(() => {});
+let alive = true;
+let uwpTouched = false;
+const loadUwp = () => {
+    API.UWPLoopback().then(v => {
+        if (alive && !uwpTouched && !uwpBusy.value) uwpOn.value = !!v;
+    }).catch(() => {});
+};
+onMounted(loadUwp);
+onBeforeUnmount(() => { alive = false; });
+watch(() => props.dataDirTick, () => {
+    uwpTouched = false;
+    loadUwp();
 });
 const toggleUwp = async (e: Event) => {
     const box = e.target as HTMLInputElement;
+    const prev = uwpOn.value;
     const next = box.checked;
-    // The press shows at once. The elevated run takes seconds — one UAC prompt and a
-    // subprocess per framework — and a box that sat unchecked (and disabled) for the
-    // whole of it read as a switch that never took the click.
+    uwpTouched = true;
     uwpOn.value = next;
     uwpBusy.value = true;
+    let failed = false;
     try {
         await API.SetUWPLoopback(next);
     } catch (err) {
-        emit('notify', errText(err), 'err');
+        failed = true;
+        if (alive) emit('notify', errText(err), 'err');
     } finally {
-        // What was recorded is the answer: a dismissed prompt and a refused re-lock
-        // both leave the note as it was, and the box follows it back.
         try {
-            uwpOn.value = await API.UWPLoopback();
-        } catch { /* keep the intent */ }
-        box.checked = uwpOn.value;
-        uwpBusy.value = false;
+            const cur = await API.UWPLoopback();
+            if (alive) uwpOn.value = !!cur;
+        } catch {
+            if (alive && failed) uwpOn.value = prev;
+        }
+        if (alive) {
+            box.checked = uwpOn.value;
+            uwpBusy.value = false;
+        }
     }
 };
+
+const flushDraft = () => {
+    if (mtuDraft.value === null) return;
+    const mtu = clampMtu(mtuDraft.value);
+    mtuDraft.value = null;
+    emit('patch', {vpn_mtu: mtu});
+};
+defineExpose({flushDraft});
 </script>
 
 <template>

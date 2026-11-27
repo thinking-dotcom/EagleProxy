@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {ref} from 'vue';
+import {ref, watch} from 'vue';
 import {t} from "../i18n";
 import {CloseFilled, SaveFilled} from '../lib/icons';
 import JsonForm from "../JsonForm.vue";
@@ -22,13 +22,18 @@ const props = defineProps<{
 
 const emit = defineEmits<{close: []}>();
 
-const obj = ref<Dict>(props.initial);
+const clone = (d: Dict): Dict => JSON.parse(JSON.stringify(d ?? {}));
+const obj = ref<Dict>(clone(props.initial));
 const err = ref('');
 const saving = ref(false);
 
+watch(() => props.initial, next => {
+    obj.value = clone(next);
+    err.value = '';
+    saving.value = false;
+});
+
 const save = async () => {
-    // One press, one save: a double click on the button must not write the
-    // same profile twice (the second write races the dialog already closing).
     if (saving.value) return;
     saving.value = true;
     try {
@@ -37,12 +42,21 @@ const save = async () => {
         emit('close');
     } catch (e) {
         err.value = errText(e);
+    } finally {
         saving.value = false;
     }
 };
 
 const cancel = async () => {
-    await props.onDiscard?.();
+    if (saving.value) return;
+    saving.value = true;
+    try {
+        await props.onDiscard?.();
+    } catch {
+        // Best-effort rollback of a newly created draft profile.
+    } finally {
+        saving.value = false;
+    }
     emit('close');
 };
 </script>
@@ -54,7 +68,7 @@ const cancel = async () => {
         </div>
         <div v-if="err" class="errline">{{ err }}</div>
         <div class="modal-foot">
-            <button class="btn ghost" @click="cancel()"><CloseFilled class="ic"/>{{ t('btn.cancel') }}</button>
+            <button class="btn ghost" :disabled="saving" @click="cancel()"><CloseFilled class="ic"/>{{ t('btn.cancel') }}</button>
             <button class="btn primary" :disabled="saving" @click="save"><SaveFilled class="ic"/>{{ t('btn.save') }}</button>
         </div>
     </Modal>

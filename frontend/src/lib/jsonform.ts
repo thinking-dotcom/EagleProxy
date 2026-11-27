@@ -30,7 +30,7 @@ export const LONG_KEYS = new Set([
 // Language-neutral on purpose: it is a list of addresses, the same for every UI
 // language, so it lives here rather than in the i18n tables.
 export const FIELD_PLACEHOLDERS: Record<string, string> = {
-    sp_bypass: '<local>;localhost;*.local;127.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.2*;172.30.*;172.31.*;192.168.*;*zhihu.com;*zhimg.com;*jd.com;*360buyimg.com;100ime-iat-api.xfyun.cn',
+    sp_bypass: '<local>;localhost;*.local;127.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;172.22.*;172.23.*;172.24.*;172.25.*;172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;192.168.*;*zhihu.com;*zhimg.com;*jd.com;*360buyimg.com;100ime-iat-api.xfyun.cn',
 };
 
 export function fieldPlaceholder(key: string): string | undefined {
@@ -135,13 +135,16 @@ export function canonicalHotkey(combo: string): string {
     if (parts.length === 0) return '!' + raw;
     const mods: string[] = [];
     for (let i = 0; i < parts.length - 1; i++) {
+        let m = '';
         switch (parts[i].toLowerCase()) {
-            case 'ctrl': case 'control': mods.push('ctrl'); continue;
-            case 'shift': mods.push('shift'); continue;
-            case 'alt': mods.push('alt'); continue;
-            case 'meta': case 'win': case 'super': case 'cmd': mods.push('win'); continue;
+            case 'ctrl': case 'control': m = 'ctrl'; break;
+            case 'shift': m = 'shift'; break;
+            case 'alt': m = 'alt'; break;
+            case 'meta': case 'win': case 'super': case 'cmd': m = 'win'; break;
+            default: return '!' + raw; // Parse: "unknown hotkey modifier"
         }
-        return '!' + raw; // Parse: "unknown hotkey modifier"
+        if (mods.includes(m)) return '!' + raw;
+        mods.push(m);
     }
     const key = parts[parts.length - 1].toUpperCase()
         .replace(/^RETURN$/, 'ENTER')
@@ -166,10 +169,30 @@ export function isPlainObject(v: Json): v is Record<string, Json> {
 }
 
 export function arrayToText(arr: Json[]): string {
-    return arr.map(x => (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(', ');
+    // A comma-joined line round-trips only while every element is a plain
+    // scalar with no comma of its own. Objects and comma-bearing strings are
+    // written as JSON instead: joining them would split one element into
+    // several on the way back (see textToArray), so a single keystroke in the
+    // field rewrote a list the reader had not meant to change.
+    const plain = arr.every(x => x === null || typeof x !== 'object');
+    if (plain && arr.every(x => !String(x).includes(','))) {
+        return arr.map(x => String(x)).join(', ');
+    }
+    return JSON.stringify(arr);
 }
 
 export function textToArray(text: string, sample: Json[] | undefined): Json[] {
+    // The JSON form arrayToText falls back to. Parsed first, so a JSON literal
+    // is never split on the commas a nested object or a string may carry.
+    const body = text.trim();
+    if (body.startsWith('[')) {
+        try {
+            const parsed = JSON.parse(body);
+            if (Array.isArray(parsed)) return parsed as Json[];
+        } catch {
+            // Half-typed: fall through to the comma form, as before.
+        }
+    }
     const parts = text.split(',').map(s => s.trim()).filter(s => s.length > 0);
     const numeric = sample && sample.length > 0 && sample.every(x => typeof x === 'number');
     if (numeric) {

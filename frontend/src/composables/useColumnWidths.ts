@@ -2,7 +2,15 @@
 // App.tsx (the writeColumnWidths / measureColumns block and its three effects).
 import {onBeforeUnmount, onMounted, watch, type Ref} from 'vue';
 import type {main} from '../../wailsjs/go/models';
-import {LIVE_COLS, LIVE_SLACK, RESIZE_SETTLE_MS, speedCell, TEXT_COLS, trafficCell} from '../lib/metrics';
+import {RESIZE_SETTLE_MS, speedCell, TEXT_COLS, trafficCell} from '../lib/metrics';
+
+// A text column is drawn at the width of its longest value, and that is the whole
+// rule: the reader came to this table to read what the subscription handed over, and a
+// hostname cut at 260px told them less than a table they had to scroll. The number
+// below is only a floor under absurdity — a value long enough to make one column wider
+// than a monitor — not a width the normal list ever meets: the hostnames a subscription
+// carries run to about three hundred pixels.
+const MAX_TEXT_W = 640;
 
 export function useColumnWidths(deps: {
     tableRef: Ref<HTMLTableElement | null>;
@@ -35,12 +43,21 @@ export function useColumnWidths(deps: {
     // so a plain window resize runs this with a ratio of 1: the write is a pure
     // redistribution over the new width, which is why the table tracks the window edge
     // frame for frame.)
-    const natural: {current: {widths: number[]; fs: number} | null} = {current: null};
+    const natural: {current: {widths: number[]; caps: number[]; fs: number} | null} = {current: null};
     // The widest metric text seen since the last calibration, as the signature
     // the widening watcher below compares against: bytes in one unit are the
     // same length wide, so a counter counting up inside "MB" is noiseless,
     // while data arriving, a unit step and a reset are all strokes.
     const metricSig: {current: number} = {current: 0};
+
+    // The width the table has to live in: the scroller's own width. The table is
+    // never drawn wider than it (see writeColumnWidths — a narrow window shrinks
+    // the columns rather than cutting one off), so the two are the same number and
+    // the scroller's is the one that answers.
+    const containerWidth = (t: HTMLTableElement) => {
+        const scroller = t.closest('.table-wrap') as HTMLElement | null;
+        return Math.max(1, (scroller ? scroller.clientWidth : t.clientWidth));
+    };
 
     // The half of the column logic that writes rather than measures: ten numbers divided
     // into ten shares and written onto ten cells. Nothing here reads the layout, so a
@@ -56,63 +73,52 @@ export function useColumnWidths(deps: {
         const total = widths.reduce((x, y) => x + y, 0) || 1;
         const surplus = drawn - total;
         if (surplus <= 0) {
-            // A table narrower than its own content. The proportional shrink this table
-            // has always done charged that deficit to every column alike, and on the
-            // value columns that charged badly: 'AnyTLS' is one word — show it whole at
-            // its natural width or cut one word off, nothing in between — while the three
-            // text columns are built to ellipsize and can give up hundreds of pixels
-            // without losing the read. So the deficit goes to the text columns first,
-            // each down to a small floor, waterfilled by what each still has above it;
-            // only any part they cannot pay comes back as one fold applied to every
-            // column, which is where deep sub-600px tables land and something simply
-            // has to be cut. On a window that fits, nothing is charged and none of this
-            // moves.
-            const deficit = -surplus;
-            // The floor keeps a text column from paying itself out of existence: about
-            // one word of mono or two of CJK past the padding, scaling with the window
-            // but never under 36px — past that the `title` on the cell carries the value.
-            const floor = Math.max(36, drawn * 0.04);
-            const textIdx = widths.map((_, i) => i).filter(i => TEXT_COLS.has(i));
-            const give = widths.map(() => 0);
-            let need = deficit;
-            // Proportional-to-remaining-room per pass is the waterfilling: the first
-            // pass stops every column together at even progress toward each floor, and
-            // a column that hits its floor early drops out of the next pass while the
-            // others keep paying. Three columns, one floor each — it converges before
-            // the passes run out.
-            for (let pass = 0; pass < 8 && need > 0.5; pass++) {
-                const pool = textIdx.filter(i => widths[i] - give[i] > floor + 0.5);
-                const cap = pool.reduce((a, i) => a + widths[i] - give[i] - floor, 0);
-                if (cap <= 0) break;
-                const take = Math.min(need, cap);
-                pool.forEach(i => {
-                    give[i] += take * (widths[i] - give[i] - floor) / cap;
-                });
-                need -= take;
-            }
-            const afterText = widths.map((w, i) => w - give[i]);
-            const afterSum = afterText.reduce((x, y) => x + y, 0);
-            const scale = afterSum > drawn ? drawn / afterSum : 1;
+            // The window is narrower than the table's own content. It used to halve the
+            // text columns first and then, still short, draw everything at those floors
+            // — which is how a subscription of long hostnames came out as a table of
+            // four characters per name: every column narrower than its own value, with
+            // the reader told nothing about it. A column is drawn at the width of its
+            // longest value (the two that have no natural length stop at MAX_TEXT_W),
+            // and when that does not fit the window the table is drawn at that width and
+            // scrolls sideways, where the whole value is one turn of the wheel away —
+            // not a field cut to a hint in a table that pretends to fit.
+            const out = widths.map((w, i) => (TEXT_COLS.has(i) ? Math.min(w, MAX_TEXT_W) : w));
+            // A hair for the protocol column: its badge is one unbreakable word measured
+            // to the pixel, and the percentage written back is rounded to two decimals —
+            // a tenth of a pixel short is enough to cut "AnyTLS" down to "AnyT…".
+            out[0] += 1;
             ths.forEach((th, i) => {
-                th.style.width = (afterText[i] * scale / drawn * 100).toFixed(2) + '%';
+                th.style.width = out[i].toFixed(0) + 'px';
             });
+            t.style.width = out.reduce((x, y) => x + y, 0).toFixed(0) + 'px';
             return;
         }
-        // There is room to give out. The columns with slack borrow from it first — that
-        // is what keeps a rate that grows, or a protocol word, from being cut off — and
-        // only what they do not need goes to the text columns, in their own proportions.
-        // Which means a window that has room for the columns and no more gives it all to
-        // those with slack, and the text columns sit at their natural widths rather than
-        // being squeezed to pay for a headroom they were never asked about.
-        const liveNeed = ths.reduce((a, _, i) => a + (LIVE_COLS.has(i) ? widths[i] * (LIVE_SLACK - 1) : 0), 0);
-        const liveGiven = Math.min(liveNeed, surplus);
-        const liveRoom = liveNeed > 0 ? liveGiven / liveNeed : 0;
-        const textSurplus = surplus - liveGiven;
+        // There is room to give out, and it all goes to the text columns: a field is
+        // drawn at the width of the longest value it has, and no wider. That is what a
+        // column of figures asks for — 443, tcp, TLS and 28 ms say everything they have
+        // to say at their own width — while the name, the address and the subscription
+        // are the three whose values have no length at all (a hostname can be anything),
+        // and the three that ellipsise when the window is narrow.
+        //
+        // The live columns used to take up to half again their content first (see
+        // LIVE_SLACK): headroom for a rate that grows while it counts, so a cell that
+        // went from "0 B/s" to "18.42 MB/s" would not be cropped under a frozen share.
+        // The measurement folds the widest cell of the column in, so the crop it was
+        // guarding against is already answered at measure time — and in exchange every
+        // numeric column was drawn wider than any number it ever held, which is the
+        // empty quarter of each cell the reader sees between the figures.
+        // The table is back to filling the window: the sideways scroll it may have been
+        // given a moment ago is dropped with it.
+        t.style.width = '';
         const textNeed = ths.reduce((a, _, i) => a + (TEXT_COLS.has(i) ? widths[i] : 0), 0);
         ths.forEach((th, i) => {
-            let px = widths[i];
-            if (LIVE_COLS.has(i)) px += widths[i] * (LIVE_SLACK - 1) * liveRoom;
-            else if (TEXT_COLS.has(i) && textNeed > 0) px += textSurplus * (widths[i] / textNeed);
+            // The protocol column takes one pixel more than its own content for the same
+            // reason the squeeze gives it one: its badge is one unbreakable word, and the
+            // percentage below is rounded to a tenth of a pixel.
+            const base = widths[i] + (i === 0 ? 1 : 0);
+            const px = TEXT_COLS.has(i) && textNeed > 0
+                ? base + surplus * (widths[i] / textNeed)
+                : base;
             th.style.width = (px / drawn * 100).toFixed(2) + '%';
         });
         // No min-width is written, and none is wanted: a floor here would put the
@@ -131,6 +137,21 @@ export function useColumnWidths(deps: {
     // window's resize event incremented, and an effect keyed on it, which meant every
     // frame of a dragged window edge re-rendered the whole application to go and set ten
     // widths that only ever reach the DOM.
+    // One retry on the next frame, at most one queued: a measurement that found the
+    // layout not ready (see the two guards inside measureColumns) asks for this instead
+    // of writing what it read.
+    let remeasureFrame = 0;
+    let remeasureRetries = 0;
+    const MAX_MEASURE_RETRIES = 10;
+    const scheduleMeasure = () => {
+        if (remeasureFrame || remeasureRetries >= MAX_MEASURE_RETRIES) return;
+        remeasureRetries++;
+        remeasureFrame = requestAnimationFrame(() => {
+            remeasureFrame = 0;
+            measureColumns();
+        });
+    };
+
     const measureColumns = () => {
         const t = deps.tableRef.value;
         if (!t) return;
@@ -156,7 +177,17 @@ export function useColumnWidths(deps: {
         if (!t.querySelector('tbody tr[data-pid]')) return;
         // How wide the table is drawn, taken before the measurement below flips it: the
         // share a column wants is its own width over the row it will actually get.
-        const drawn = Math.max(1, t.clientWidth);
+        const drawn = containerWidth(t);
+        // A container that has not been laid out yet — the first frame of a window, a
+        // drawer still opening, a panel mid-move — answers a width of zero, and every
+        // cell measured under it answers zero too. Those zeroes used to be written
+        // straight out, and the columns then sat crushed (a 20px 协议 column showing
+        // "V") until something else happened to re-measure. A width under 200px cannot
+        // be this table's real seat: wait for the next frame instead of freezing it.
+        if (drawn < 200) {
+            scheduleMeasure();
+            return;
+        }
         const prevLayout = t.style.tableLayout;
         const prevWidth = t.style.width;
         // max-content is what asks for the natural width: without it the auto layout
@@ -173,32 +204,70 @@ export function useColumnWidths(deps: {
             if (row.cells.length !== ths.length) return null;
             return row.cells[i] as HTMLElement;
         };
+        // The caption's own width, kept beside the content's: a column may not be
+        // squeezed below the width of the word that names it, or the heading is the
+        // first thing the squeeze eats. Measured off the word itself — a header cell's
+        // box is the whole column, so its own rect says nothing about its caption.
+        const capCtx = document.createElement('canvas').getContext('2d');
+        const caps = ths.map(th => {
+            const cs = getComputedStyle(th);
+            if (!capCtx) return Math.ceil(th.getBoundingClientRect().width);
+            capCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+            const text = (th.textContent ?? '').trim();
+            const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+            return Math.ceil(capCtx.measureText(text).width + pad);
+        });
+        // The cells are measured twice: once as boxes, once as words. The boxes are what
+        // this table says about itself, and a table that was once written too narrow says
+        // it back — a cell that ellipsises "AnyTLS" reports the width of the ellipsis, so
+        // a measurement that trusts only the layout re-derives its own mistake and the
+        // column never recovers. The canvas does not read the table: it answers how wide
+        // the words are in the font they are drawn in, whatever the current shares say.
+        // The box is still folded in (a badge with padding round a word is wider than the
+        // word), and the wider of the two wins.
         const widths = ths.map((th, i) => {
-            let w = Math.ceil(th.getBoundingClientRect().width);
+            let w = caps[i];
             for (const row of bodyRows) {
                 const td = tdOf(row, i);
-                if (td) {
-                    w = Math.max(w, Math.ceil(td.getBoundingClientRect().width));
-                }
+                if (!td) continue;
+                w = Math.max(w, Math.ceil(td.getBoundingClientRect().width));
+                const text = (td.textContent ?? '').trim();
+                if (!capCtx || !text) continue;
+                const cs = getComputedStyle(td);
+                capCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+                const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+                w = Math.max(w, Math.ceil(capCtx.measureText(text).width + pad));
             }
             return w;
         });
         t.style.tableLayout = prevLayout;
         t.style.width = prevWidth;
+        // The same story one step later: a layout that was not there yet answers a set of
+        // widths that add up to a few dozen pixels for eleven columns. Writing those is
+        // worse than writing nothing — the frozen shares would then belong to a table that
+        // never existed. Measure again on the next frame.
+        if (widths.reduce((a, b) => a + b, 0) < 300) {
+            scheduleMeasure();
+            return;
+        }
         // Kept for the resize to scale from. The font size is sampled here rather than at
         // the resize because this is the one moment the two are known to belong together.
+        remeasureRetries = 0;
         natural.current = {
             widths,
+            caps,
             fs: parseFloat(getComputedStyle(document.documentElement).fontSize) || 0,
         };
         writeColumnWidths(widths, drawn);
     };
 
-    // The two moments this has to be called from: the list arriving under it, and the
-    // window settling after a resize (the resize effect below). The row count is in the
-    // first because the list comes asynchronously — the measurement finds the table empty
-    // and returns, and nothing else would bring it back, since neither listKey nor a
-    // settled resize has happened in between.
+    // The moments this has to be called from: the list arriving under it, a change of
+    // the root font size (the resize effect below only settles for that one), and the
+    // first mount. A plain resize is not among them — its answer is arithmetic on the
+    // widths already frozen here. The row count is in the first because the list comes
+    // asynchronously — the measurement finds the table empty and returns, and nothing
+    // else would bring it back, since neither listKey nor a font change has happened
+    // in between.
     // Length rather than the list itself: the traffic poll replaces the array every 1.5s,
     // and re-measuring ten headers on every poll is the cost this freeze exists to avoid.
     // gid is in there for the one other change of list that keeps the count: a hover
@@ -230,8 +299,14 @@ export function useColumnWidths(deps: {
         if (!t || !t.querySelector('tbody tr[data-pid]')) return;
         let sig = 0;
         for (const p of profiles) {
+            // The two text columns count here as well: a subscription just imported has
+            // hostnames longer than anything the last measurement saw, and the 地址 column
+            // is the one that has to grow for them. Without this the shares stayed at the
+            // width of whatever the list held when it was measured — which on a first run
+            // is the placeholder, and every value then came out ellipsised.
             const len = trafficCell(p.up, p.down).length
-                + speedCell(p.downSpeed).length + speedCell(p.upSpeed).length;
+                + speedCell(p.downSpeed).length + speedCell(p.upSpeed).length
+                + (p.name?.length ?? 0) + (p.address?.length ?? 0);
             if (len > sig) sig = len;
         }
         if (measuredForGid !== deps.gid.value) {
@@ -260,7 +335,19 @@ export function useColumnWidths(deps: {
     // or a frame can see.
     let frame = 0;
     let settle = 0;
-    const onResize = () => {
+    // The width the last write was made against. The observer reports every change of
+    // its target's box, height included — and a column write can change a row's height
+    // (a cell that starts wrapping), which came back as another "resize", rewrote the
+    // widths, changed the height again... Each round also restarted the settle timer,
+    // so the measurement kept being postponed: that is the pause the panel's opening
+    // showed, with the columns sitting at their old shares while the loop ran.
+    let lastWidth = -1;
+    const onResize = (entries?: ResizeObserverEntry[]) => {
+        if (entries && entries.length) {
+            const w = Math.round(entries[entries.length - 1].contentRect.width);
+            if (w === lastWidth) return;
+            lastWidth = w;
+        }
         if (!frame) {
             frame = requestAnimationFrame(() => {
                 frame = 0;
@@ -269,26 +356,60 @@ export function useColumnWidths(deps: {
                 if (!nat || !t) return;
                 const fs = parseFloat(getComputedStyle(document.documentElement).fontSize) || nat.fs;
                 const k = nat.fs > 0 ? fs / nat.fs : 1;
-                writeColumnWidths(nat.widths.map(w => w * k), Math.max(1, t.clientWidth));
+                writeColumnWidths(nat.widths.map(w => w * k), containerWidth(t));
             });
         }
+        // A width change alone needs no measurement: the frozen widths are divided
+        // over the new width, and the arithmetic above is the whole answer. Only a
+        // change of the root font size can move the natural widths, and that is the
+        // one case the settle below waits for — it used to run after every resize,
+        // which is what put a stop of a fifth of a second between the panel appearing
+        // and the columns taking its width.
+        const nat = natural.current;
+        if (!nat) return;
+        const fs = parseFloat(getComputedStyle(document.documentElement).fontSize) || nat.fs;
+        if (Math.abs(fs - nat.fs) < 0.01) return;
         clearTimeout(settle);
         settle = window.setTimeout(measureColumns, RESIZE_SETTLE_MS);
     };
     let tableRo: ResizeObserver | null = null;
+    // The box to watch is the scroller's, not the table's: once the columns have been
+    // given fixed pixel widths (the too-narrow case), the table no longer follows its
+    // container, so its own width stops changing while the space around it does — and
+    // an observer on it would never hear about the panel that took a third of the
+    // window. The scroller changes in every one of those cases.
+    const watchBox = () => (deps.tableRef.value?.closest('.table-wrap') as HTMLElement | null) ?? deps.tableRef.value ?? null;
+    // The window's own resize carries an event rather than observer entries; the
+    // handler above reads entries, so the window is handed a version that has none.
+    const onWindowResize = () => onResize();
     onMounted(() => {
-        window.addEventListener('resize', onResize);
-        // The table's own box is watched as well as the window: the drawer seat
-        // (settings/subscriptions) and the log panel promise no resize event of
-        // the window, yet they change the width the table has to live in — an
-        // observer answers every such move with the same two-half response.
+        window.addEventListener('resize', onWindowResize);
+        // The table's seat is watched as well as the window: the drawer seat
+        // (settings/subscriptions), the connections panel and the log panel promise no
+        // resize event of the window, yet they change the width the table has to live
+        // in — an observer answers every such move with the same two-half response.
         tableRo = new ResizeObserver(onResize);
-        if (deps.tableRef.value) tableRo.observe(deps.tableRef.value);
+        const box = watchBox();
+        if (box) tableRo.observe(box);
     });
+    // The table is v-if'd by the table/grid switch, so switching views replaces
+    // the element. The one-shot mount measurement never sees the new one and a
+    // ResizeObserver does not report its old target's removal (checked in the
+    // browser: removing an observed node fires no callback), so the new table
+    // would sit in fixed layout with eleven equal columns. Re-bind and measure
+    // whenever the ref becomes a different element.
+    watch(() => deps.tableRef.value, el => {
+        if (!el) return;
+        tableRo?.disconnect();
+        lastWidth = -1;
+        tableRo?.observe((el.closest('.table-wrap') as HTMLElement | null) ?? el);
+        measureColumns();
+    }, {flush: 'post'});
     onBeforeUnmount(() => {
-        window.removeEventListener('resize', onResize);
+        window.removeEventListener('resize', onWindowResize);
         tableRo?.disconnect();
         if (frame) cancelAnimationFrame(frame);
+        if (remeasureFrame) cancelAnimationFrame(remeasureFrame);
         clearTimeout(settle);
     });
 

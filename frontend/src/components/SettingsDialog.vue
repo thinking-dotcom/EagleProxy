@@ -38,13 +38,14 @@ export function warmSettingsCache(s: Record<string, unknown>) {
 import {computed, onBeforeUnmount, onMounted, ref, watch, type CSSProperties, type Ref} from 'vue';
 import * as API from "../../wailsjs/go/main/App";
 import {setting} from "../../wailsjs/go/models";
-import {t} from "../i18n";
+import {getLang, t} from "../i18n";
 import {tip} from "../tips";
 import JsonForm from "../JsonForm.vue";
 import Modal from "./Modal.vue";
 import {applyRoute, errText} from "../lib/shared";
 import {rsCategoryOf, type Dict} from "../lib/metrics";
-import {buildCustomPalette, computedHex, cssHex, CUSTOM_GROUND, CUSTOM_HUE, CUSTOM_VARS, HOVER_VAR, hueHex, pickedColor, readCustomPalette, scaleFromIndex, scaleIndex, THEMES, UI_SCALE_CELLS, UI_SCALE_MAX, UI_SCALE_MIN, wearHover} from "../lib/theme";
+import {buildCustomPalette, computedHex, cssHex, CUSTOM_GROUND, CUSTOM_HUE, CUSTOM_VARS, hexOf, HOVER_VAR, hueHex, hueOf, pickedColor, readCustomPalette, scaleFromIndex, scaleIndex, THEMES, toneOf, UI_SCALE_CELLS, UI_SCALE_MAX, UI_SCALE_MIN, wearHover} from "../lib/theme";
+import Knob from './Knob.vue';
 import {FRAME_KEYS, GROUP_FULL_ROW, GROUP_IN_STARTUP, LANGUAGES, rememberLanguage, ROUTING_SLIDE, SETTING_GROUPS, SETTING_HIDDEN, SETTING_SECTIONS} from "../lib/settings-meta";
 import {canonicalHotkey} from "../lib/jsonform";
 import TunCard from "./settings/TunCard.vue";
@@ -94,6 +95,11 @@ const props = defineProps<{
     // into the slider's range. The double click hands it back, so "default"
     // keeps meaning what it meant on first run: the machine's own size.
     systemScale: number;
+    // Whether this is a page inside the workspace (see Workspace.vue) rather
+    // than a panel of its own. Embedded, the window around it carries the head
+    // and the ways out, so this one brings only its two columns and does not
+    // close itself on a press outside or on Escape.
+    embedded?: boolean;
 }>();
 
 // The interface size, which lives in the app rather than in this form (it is written
@@ -169,19 +175,18 @@ const storedColor = (): string => {
     return computedHex('--accent', hueHex(storedHue()));
 };
 const toneColor = ref(storedColor());
-watch(theme, () => { toneColor.value = storedColor(); });
+let wearingTone = false;
+watch(theme, t2 => {
+    const idx = THEMES.findIndex(x => x.id === t2);
+    if (idx >= 0 && obj.value && String(obj.value.theme ?? '') !== String(idx)) {
+        obj.value = {...obj.value, theme: String(idx)};
+    }
+    if (wearingTone) return;
+    toneColor.value = storedColor();
+    hoverColor.value = computedHex(HOVER_VAR, '#151518');
+    syncHueDials();
+}, {flush: 'post'});
 
-// Derive, keep, wear. The settings file gets the custom entry's own place in THEMES,
-// like any other palette's number.
-//
-// The picker streams a colour per mouse move, so three things are kept off that path:
-// the variables are written once per frame rather than once per event (a rAF that has
-// not run yet already owns the latest colour), the window's own background is told
-// once the dragging stops — it is an IPC call into the backend, each one repaint of a
-// window the pointer is not even over — and the settings object is only rewritten when
-// the theme id actually changes, which it does once. Without that the whole window
-// restyled and re-rendered for every pixel the pointer crossed, which is what read as
-// the program stuttering.
 const CUSTOM_INDEX = String(THEMES.findIndex(x => x.id === 'custom'));
 let toneFrame = 0;
 let toneSettle: number | undefined;
@@ -195,9 +200,6 @@ const paintTone = () => {
     }
     document.documentElement.setAttribute('data-variant', pal[CUSTOM_GROUND] === 'pale' ? 'light' : 'dark');
     document.documentElement.setAttribute('data-theme', 'custom');
-    // The frame edges are the system's and only follow the backend, so the background
-    // is handed over once the pick has settled — as hex, which is all the binding reads
-    // and not the form this palette is written in (see cssHex).
     clearTimeout(toneSettle);
     toneSettle = window.setTimeout(() => {
         const bg = cssHex(pal['--bg'] ?? '');
@@ -206,29 +208,72 @@ const paintTone = () => {
 };
 
 const wearTone = () => {
-    // The palette is kept before the theme id moves: setting theme runs the watcher
-    // that re-reads the field's colour out of the stored palette (see storedColor),
-    // and a record still holding the previous pick would snap the field back to a
-    // colour nobody chose — the "picked black, field shows light blue" bug.
     const pal = buildCustomPalette(toneColor.value);
     try { window.localStorage.setItem('custom-palette', JSON.stringify(pal)); } catch { /* private mode keeps its silence: this palette lives for the run */ }
-    if (theme.value !== 'custom') theme.value = 'custom';
-    if (obj.value && String(obj.value.theme ?? '') !== CUSTOM_INDEX) {
-        obj.value = {...obj.value, theme: CUSTOM_INDEX};
+    wearingTone = true;
+    try {
+        if (theme.value !== 'custom') theme.value = 'custom';
+        if (obj.value && String(obj.value.theme ?? '') !== CUSTOM_INDEX) {
+            obj.value = {...obj.value, theme: CUSTOM_INDEX};
+        }
+    } finally {
+        Promise.resolve().then(() => { wearingTone = false; });
     }
     if (!toneFrame) toneFrame = requestAnimationFrame(paintTone);
 };
-const pickTone = (e: Event) => {
-    toneColor.value = (e.target as HTMLInputElement).value;
-    wearTone();
-};
-
 // The hover surface, as its own field: the colour a row, a menu item or a button
 // paints under the pointer (see --hover-bg in 01-theme.css). It follows the same
 // shape the theme colour keeps — a field, and it applies while it is being picked.
 const hoverColor = ref(computedHex(HOVER_VAR, '#151518'));
-const pickHover = (e: Event) => {
-    hoverColor.value = (e.target as HTMLInputElement).value;
+
+// ---- the three dials ----
+// Each of these settings is one number between two ends, which is what a needle is
+// a picture of: the type scale over its range, and a colour over the wheel. The
+// values themselves are unchanged — the scale still walks the same cells, a colour
+// keeps the saturation and lightness it had — only the way they are set has moved
+// from a row of cells and two system pickers to three dials.
+const scaleNorm = computed({
+    get: () => scaleIndex(uiScale.value) / (UI_SCALE_CELLS - 1),
+    set: (v: number) => { uiScale.value = scaleFromIndex(Math.round(v * (UI_SCALE_CELLS - 1))); },
+});
+const sysScaleNorm = computed(() => scaleIndex(props.systemScale) / (UI_SCALE_CELLS - 1));
+
+// The two colour dials. Their position is kept here rather than derived from the
+// colour on every read, and that is not a shortcut: a grey has no hue — an 8-bit hex
+// at 2% saturation rounds every turn of the dial back to the same colour, so the
+// needle snapped home and the dial could not be turned at all.
+//
+// A dial for a colour needs a colour that carries a hue, and a colour only carries
+// one away from the ends of the lightness axis: at 0% every hue is black and at 100%
+// every hue is white, so a palette picked at #000000 turned its dial and kept its
+// value — the readout stayed #000000 while the needle moved. Saturation and
+// lightness are therefore held inside the band where a hue survives the round trip,
+// and the dial's own position is what the reader is turning.
+const HUE_FLOOR = 12;
+const LIGHT_FLOOR = 8;
+const LIGHT_CEIL = 92;
+const withHue = (hex: string, v: number) => {
+    const {s, l} = toneOf(hex);
+    return hexOf(
+        Math.round(v * 360) % 360,
+        Math.max(s, HUE_FLOOR),
+        Math.min(LIGHT_CEIL, Math.max(LIGHT_FLOOR, l)),
+    );
+};
+const toneHue = ref(hueOf(toneColor.value) / 360);
+const hoverHue = ref(hueOf(hoverColor.value) / 360);
+const syncHueDials = () => {
+    toneHue.value = hueOf(toneColor.value) / 360;
+    hoverHue.value = hueOf(hoverColor.value) / 360;
+};
+const setToneHue = (v: number) => {
+    toneHue.value = v;
+    toneColor.value = withHue(toneColor.value, v);
+    wearTone();
+};
+const setHoverHue = (v: number) => {
+    hoverHue.value = v;
+    hoverColor.value = withHue(hoverColor.value, v);
     wearHover(hoverColor.value);
 };
 
@@ -248,6 +293,7 @@ const rsBusy = ref(false);
 // card belongs to it; with nothing on the card at all there is the one bar, nameless,
 // whose button asks in the dialog as it always did.
 const rsCats = computed(() => {
+    void getLang();
     if (ruleSets.value.length === 0) return [{key: '', label: '', code: ''}];
     const seen: {key: string; label: string; code: string}[] = [];
     for (const rs of ruleSets.value) {
@@ -273,23 +319,29 @@ const portBusy = ref(false);
 // never downloads is a rule that quietly never matches, and the core reports nothing.
 // Reading the list back after every action is what keeps the card honest — the
 // download lands in the same directory the reader can open beside it.
+let rsLoadSeq = 0;
 const refreshRuleSets = async () => {
+    const seq = ++rsLoadSeq;
     try {
-        ruleSets.value = await API.RuleSets();
+        const list = await API.RuleSets();
+        if (seq !== rsLoadSeq) return;
+        ruleSets.value = list;
     } catch {
+        if (seq !== rsLoadSeq) return;
         ruleSets.value = [];
     }
-    // The freshness check is the network question the list itself is not: it can
-    // fail on the same networks the downloads fail on, and its failure says nothing
-    // about the list — the buttons stand down, the rows stay.
     try {
-        rsUpdates.value = await API.RuleSetUpdates() ?? {};
+        const updates = await API.RuleSetUpdates() ?? {};
+        if (seq !== rsLoadSeq) return;
+        rsUpdates.value = updates;
     } catch {
+        if (seq !== rsLoadSeq) return;
         rsUpdates.value = {};
     }
 };
 
 const downloadRuleSet = async (tag?: string) => {
+    if (rsBusy.value) return;
     rsBusy.value = true;
     try {
         if (tag) {
@@ -308,30 +360,23 @@ const downloadRuleSet = async (tag?: string) => {
 };
 
 const removeRuleSet = async (tag: string) => {
+    if (rsBusy.value) return;
+    rsBusy.value = true;
     try {
         await API.RemoveRuleSet(tag);
         emit('notify', tip('ruleset.removed', tag));
         await refreshRuleSets();
     } catch (e) {
         emit('notify', errText(e), 'err');
+    } finally {
+        rsBusy.value = false;
     }
 };
 
-// Adding rules of one's own. The picker takes several files at a time, because a
-// country's rules rarely come as one file and making the round trip per file is
-// making it once for each file the reader meant to add together. The country is then
-// asked for once, of the whole batch: it is the one thing the reader knows about all
-// of them that the file names do not say (see App.ImportRuleSets, and the fold's name
-// that reads it back). Cancelling the picker is not an import and opens nothing;
-// cancelling the window writes nothing.
 const pickRuleSetFiles = async (defaultCountry = '') => {
     try {
         const paths = await API.PickRuleSetFiles();
         if (!paths || paths.length === 0) return;
-        // The bar the press came from knows which country its rules bite in, and
-        // that is the answer the country field starts with — typed once rather than
-        // asked every time. The field stays editable, because the reader may hold
-        // files of two countries under one hand.
         rsCountry.value = defaultCountry;
         rsAdd.value = paths;
     } catch (e) {
@@ -340,7 +385,7 @@ const pickRuleSetFiles = async (defaultCountry = '') => {
 };
 
 const importRuleSets = async () => {
-    if (!rsAdd.value) return;
+    if (!rsAdd.value || rsBusy.value) return;
     rsBusy.value = true;
     try {
         const n = await API.ImportRuleSets(rsAdd.value, rsCountry.value.trim());
@@ -354,18 +399,14 @@ const importRuleSets = async () => {
     }
 };
 
-// The inbound port. A port held by another program shows up as "the node will not
-// start", with nothing in that message pointing at the number — so the number can be
-// asked about directly, and a free one picked without leaving the dialog.
 const checkInboundPort = async () => {
+    if (portBusy.value || !obj.value) return;
+    const portToCheck = portDraft.value !== null ? Number(portDraft.value) : Number(obj.value.inbound_socks_port ?? 0);
+    if (portDraft.value !== null) commitPort();
     portBusy.value = true;
     try {
-        // The pair standing in the fields, not the one in the file: what is being
-        // asked about is what the reader typed, and the file catches up 650ms later
-        // (see CheckInboundPort on the Go side). The answer names the pair it is
-        // about, so the note can never be read as being about another number.
-        const st = await API.CheckInboundPort(String(obj.value?.inbound_address ?? ''),
-            Number(obj.value?.inbound_socks_port ?? 0));
+        const st = await API.CheckInboundPort(String(obj.value.inbound_address ?? ''),
+            Number.isFinite(portToCheck) ? portToCheck : 0);
         const about = t('port.about', st.address, st.port);
         portOk.value = st.free || st.ours;
         portNote.value = st.free ? t('port.available') + about
@@ -380,10 +421,12 @@ const checkInboundPort = async () => {
 };
 
 const pickFreePort = async () => {
+    if (portBusy.value) return;
+    const draftBefore = portDraft.value;
     portBusy.value = true;
     try {
         const p = await API.FreeInboundPort();
-        portDraft.value = null;
+        if (portDraft.value === draftBefore) portDraft.value = null;
         if (obj.value) obj.value = {...obj.value, inbound_socks_port: p};
         portOk.value = true;
         portNote.value = `${t('port.picked')} ${p}`;
@@ -395,24 +438,7 @@ const pickFreePort = async () => {
     }
 };
 
-// A captured combination that could not be recorded, and why: another row already
-// holds it, or Windows would not take it. Told apart because the reader can act on
-// one of the two.
 const hotkeyClash = ref<{combo: string; owner: string | null} | null>(null);
-
-// Escape belongs to that dialog while it is up, not to the sheet behind it. Both are
-// listeners on the window, and the sheet's was registered on the way in — so this one
-// asks for the capture phase, which is what runs first.
-watch(hotkeyClash, (clash, _, onCleanup) => {
-    if (!clash) return;
-    const onKey = (e: KeyboardEvent) => {
-        if (e.key !== 'Escape') return;
-        e.stopPropagation();
-        hotkeyClash.value = null;
-    };
-    window.addEventListener('keydown', onKey, true);
-    onCleanup(() => window.removeEventListener('keydown', onKey, true));
-});
 
 // The raw object cut into the subjects SETTING_GROUPS names, in that order, with
 // everything the table does not know about collected into one last group. Built
@@ -460,67 +486,26 @@ const framesOf = (title: string) => {
     };
 };
 
-// The type-scale track is a row of equal cells, so the pointer's choice is which
-// cell it is over — the same arithmetic the cells are drawn with, which is what
-// keeps the lit run ending under the pointer. Rounded rather than floored: the
-// nearest cell is the one being pointed at, and flooring would make a cell answer
-// only over its right-hand edge.
-const onScalePointer = (e: PointerEvent) => {
-    const r = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
-    if (r.width <= 0) return;
-    uiScale.value = scaleFromIndex(Math.round((e.clientX - r.left) / r.width * (UI_SCALE_CELLS - 1)));
-};
+// 字号、主题色与悬停色现在都是旋钮（见 Knob.vue）：拖动、方向键与双击复位由
+// 那个组件自己处理，这里只剩把它们接到各自的设置上（见 scaleNorm / toneHue /
+// hoverHue 三个 computed）。
 
-// The keyboard half of the same control: one cell per press, Home and End for the
-// two ends. A control drawn as cells that could only be driven by a pointer would
-// be one half the readers cannot use at all.
-const onScaleKey = (e: KeyboardEvent) => {
-    if (!['ArrowRight', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
-    e.preventDefault();
-    // The window's carousel reads the same arrows (see onArrowKey); one press
-    // must move the scale or the card, not both.
-    e.stopPropagation();
-    const i = scaleIndex(uiScale.value);
-    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
-        uiScale.value = scaleFromIndex(i + 1);
-    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
-        uiScale.value = scaleFromIndex(i - 1);
-    } else if (e.key === 'Home') {
-        uiScale.value = UI_SCALE_MIN;
-    } else {
-        uiScale.value = UI_SCALE_MAX;
-    }
-};
+let alive = true;
+const tunCardRef = ref<InstanceType<typeof TunCard> | null>(null);
+const dataDirTick = ref(0);
+const initObjSnap = obj.value ? JSON.stringify(obj.value) : null;
+let loadSeq = 0;
 
-const onScaleDown = (e: PointerEvent) => {
-    // capture keeps the moves coming after the pointer
-    // leaves the rail, which is what makes dragging across
-    // it feel held rather than chased; the browser may
-    // refuse, and the drag still works without it
-    try {
-        (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
-    } catch { /* the drag runs without it */ }
-    onScalePointer(e);
-};
-
-const onScaleMove = (e: PointerEvent) => {
-    // dragging is the point of a control shaped like this, so
-    // the moves are followed while the button is held
-    if (e.buttons) onScalePointer(e);
-};
-
-onMounted(() => { (async () => {
-    // GetSettings alone is what the fields below the hand-written cards read
-    // from, so it is the one call the dock actually waits for. The other
-    // three reads (and the rule-set scan of disk, which is the slowest thing
-    // here by far) start in the same breath and land whenever they land —
-    // their cards are slides of their own, and a slow answer only paints
-    // those slides late, not the fields the whole dock is judged by.
+const loadSettings = async (forceReplace = false) => {
+    const seq = ++loadSeq;
+    let prefetched = {dir: '', core: '', start: false, ok: false};
     const others = Promise.all([
         API.GetDataDir(),
         API.GetCorePath(),
         API.GetAutostart(),
     ]).then(([dir, core, start]) => {
+        if (!alive || seq !== loadSeq) return;
+        prefetched = {dir, core, start, ok: true};
         dataDir.value = dir;
         appliedDataDir.value = dir;
         corePath.value = core;
@@ -530,53 +515,48 @@ onMounted(() => { (async () => {
     try {
         s = (await API.GetSettings()) as Dict;
     } catch (e) {
-        // Nothing below can save anything: the watch list below is gated on the
-        // load for exactly this reason (a diff against a baseline that was never
-        // taken would write the file back over itself). Said out loud instead of
-        // leaving a panel whose fields look editable and are not.
-        emit('notify', errText(e), 'err');
+        if (alive && seq === loadSeq) emit('notify', errText(e), 'err');
         return;
     }
-    // Any, and deliberately: the settings file is the backend's own shape, read
-    // with plain key access throughout the dock. Stamping routes the copy through
-    // a typed rim (Record<string, unknown>) only to be honest about what the remap
-    // touches; letting the rim spread from here would have every field below paint
-    // the file's keys unknown.
+    if (!alive || seq !== loadSeq) return;
     const o: Record<string, any> = stampLayout(JSON.parse(JSON.stringify(s)));
-    settingsCache = o;
-    obj.value = o;
-    // The watch list below runs only once the load has landed — its first run is
-    // what takes the baseline — and this is the line that opens it. Without it the
-    // whole panel was a form that never saved: every edit came and went with the
-    // window, with nothing on screen to say so.
-    loaded.value = true;
-    try {
-        extraCores.value = o.extraCore?.core_map ? JSON.parse(o.extraCore.core_map) : {};
-    } catch {
-        extraCores.value = {};
+    settingsCache = JSON.parse(JSON.stringify(o));
+    const editedEarly = !forceReplace && initObjSnap !== null && obj.value !== null && JSON.stringify(obj.value) !== initObjSnap;
+    const initialExtra = (() => {
+        try { return o.extraCore?.core_map ? JSON.parse(o.extraCore.core_map) : {}; } catch { return {}; }
+    })();
+    if (!editedEarly) {
+        obj.value = JSON.parse(JSON.stringify(o));
+        extraCores.value = JSON.parse(JSON.stringify(initialExtra));
+    } else {
+        // The reader typed before the read answered: the object on screen is the cached
+        // copy they have edited, and that cached copy — not the read — is what the save
+        // below must diff against. With the read as its baseline the whole cache was
+        // written back over it, including whatever another path had changed meanwhile.
+        // The extra cores are not part of what they edited in that window; they take
+        // the read's answer so their unrelated rows are not rewritten either.
+        extraCores.value = JSON.parse(JSON.stringify(initialExtra));
     }
-    // The rule sets arrive on their own — their card is on another slide, and
-    // a slow scan of disk must not hold the fields back.
     void refreshRuleSets();
     await others;
-})(); });
+    if (!alive || seq !== loadSeq) return;
+    baselineRef = (editedEarly && initObjSnap ? JSON.parse(initObjSnap) : JSON.parse(JSON.stringify(o))) as Dict;
+    writtenSettings = JSON.stringify([o, prefetched.ok ? prefetched.start : autoStart.value, prefetched.ok ? prefetched.core : corePath.value, initialExtra]);
+    loadedRef = true;
+    loaded.value = true;
+    if (settingsSignature() !== writtenSettings) {
+        dirtySettings = true;
+        saveSettings();
+    }
+};
 
-// What 保存 used to do, without the round of applause: it writes the panel's own
-// state back to its homes and lets the backend re-read the settings. Silent, and
-// it never closes the panel — it is the checkout, not the way out.
+onMounted(() => { void loadSettings(false); });
+
 const persist = async () => {
-    // The data directory is not written here at all: it is committed when its
-    // field is left (see commitDataDir). A debounced write of a text field the
-    // reader is mid-way through typing is a store switch per pause.
-    // Two side-writes, each kept apart from the settings file below: a core path the
-    // system refuses, or an autostart entry a policy blocks, used to throw before the
-    // write that actually carries the panel's fields — the fields kept their new
-    // values while the file kept the old ones, and one error toast was the only clue.
     const problems: unknown[] = [];
     {
         try {
             await API.SetCorePath(corePath.value.trim());
-            // The stack row is the core's answer, and the core has just changed.
             probeCore();
         } catch (e) {
             problems.push(e);
@@ -588,125 +568,76 @@ const persist = async () => {
         problems.push(e);
     }
     if (obj.value) {
-        // What this panel changed, key by key, against what the load handed it —
-        // and everything else re-read from the file at this moment. Writing the
-        // whole snapshot back was how a mode changed elsewhere while the panel
-        // stood open (the routing card's own call, the status bar, the tray, a
-        // hotkey) got silently rolled back to its value at open, file and live
-        // core left disagreeing about which mode is on. The line between "this
-        // panel owns it" and "it does not" cannot be drawn by SETTING_HIDDEN:
-        // that set says which rows are not drawn, and the hand-written cards own
-        // half of what it lists — the port pair, the egress mode, the vpn
-        // switches — so sending only the changed keys is the one rule that holds
-        // for both kinds.
+        const snapshot = JSON.parse(JSON.stringify(obj.value)) as Dict;
         const before: Dict = baselineRef ?? {};
         const changed: Dict = {};
-        for (const k of Object.keys(obj.value)) {
-            if (JSON.stringify(obj.value[k]) !== JSON.stringify(before[k])) changed[k] = obj.value[k];
+        for (const k of Object.keys(snapshot)) {
+            if (JSON.stringify(snapshot[k]) !== JSON.stringify(before[k])) changed[k] = snapshot[k];
         }
-        // The theme keys can never win the diff above: stampLayout wrote the
-        // schema stamp into the baseline too, and the Go side drops the empty
-        // value, so 'theme_schema' stayed out of the file forever — every restart
-        // then ran the old-number remap over a palette that had already been
-        // renumbered, landing on a different theme than the one picked (index
-        // >= 9 reshuffled every time). They are this panel's own; they always go.
-        changed.theme_schema = obj.value.theme_schema;
-        changed.theme = obj.value.theme;
+        changed.theme_schema = snapshot.theme_schema;
+        changed.theme = snapshot.theme;
         let fresh: Dict;
         try {
             fresh = (await API.GetSettings()) as Dict;
         } catch {
-            // The file could not be re-read: the snapshot is the old
-            // behaviour, which is better than losing the edit entirely.
             fresh = before;
         }
         const merged: Dict = {
             ...fresh,
             ...changed,
-            extraCore: {...((obj.value.extraCore as Dict) ?? {}), core_map: JSON.stringify(extraCores.value)},
+            extraCore: {...((snapshot.extraCore as Dict) ?? {}), core_map: JSON.stringify(extraCores.value)},
         };
         await API.UpdateSettings(new setting.Setting(merged));
-        // The write landed, so it is the new baseline: the next save diffs
-        // against what the file now holds rather than against the open.
-        baselineRef = JSON.parse(JSON.stringify(obj.value)) as Dict;
+        settingsCache = stampLayout(JSON.parse(JSON.stringify(merged)));
+        baselineRef = snapshot;
     }
     await props.onChangeSettings();
-    // The settings file was written; only a side-write is still owed. Reported, so the
-    // reader knows which one, and after the write so it cannot take the write with it.
     if (problems.length) throw problems[0];
 };
 
-// The data directory's own commit, on leaving the field. The switch is heavy —
-// resolve the text, create the folder, rebuild the manager on it, stop the core
-// — and a keystroke-pause is not a reader saying where it goes.
+let dataDirBusy = false;
 const commitDataDir = async () => {
     const want = dataDir.value.trim();
-    if (!want || want === appliedDataDir.value) return;
+    if (dataDirBusy || !want || want === appliedDataDir.value) return;
+    dataDirBusy = true;
     try {
         await API.SetDataDir(want);
         appliedDataDir.value = want;
         await props.onChangeSettings();
+        if (!alive) return;
+        loaded.value = false;
+        loadedRef = false;
+        dirtySettings = false;
+        routePending = false;
+        writtenSettings = null;
+        writtenRoute = null;
+        baselineRef = null;
+        dataDirTick.value++;
+        await loadSettings(true);
+        await refreshRoutes(true);
+        probeCore(true);
     } catch (e) {
-        emit('notify', errText(e), 'err');
-        // Back to the folder the app is really using: leaving the text standing
-        // would say the switch had happened.
-        dataDir.value = appliedDataDir.value;
+        if (alive) {
+            emit('notify', errText(e), 'err');
+            dataDir.value = appliedDataDir.value;
+        }
+    } finally {
+        dataDirBusy = false;
     }
 };
-// Read through a ref by the unmount flush below, which is registered once and
-// must not close over the first render's copy of the function.
-// （Vue 侧：setup 里的函数天然稳定，不存在过期闭包，直接引用即可。）
 
-// The panel saves itself: every edit settles for .65s (a field you are typing into
-// keeps moving the frame — each keystroke restarts the wait) and is then written as
-// below. There is no 保存 button for a reader to forget, because the reason it
-// existed was the panel holding the changes until the reader said so, and it no
-// longer holds anything.
-// The first run of the effect is the load itself — the panel's own state arriving
-// is every key on the watch list at once — and it is marked loaded rather than
-// written back; what a reader has not edited is not a change to save.
 let loadedRef = false;
 let busyRef = false;
-// Whether the open's own load has landed. The guard below used to read
-// "dataDir and corePath are not undefined", which is true on the very first
-// frame — both start as '' — so the panel marked itself loaded before the load
-// arrived, took the load itself for an edit, and wrote the whole file back 650ms
-// after being opened. When the prefetch failed it was worse than noisy: the
-// write failed on the empty data directory, the rest of that write never ran,
-// and every later edit in the session failed the same way while the fields went
-// on showing values that were never saved.
 const loaded = ref(false);
-// The data directory as the backend last had it. This field is not debounced
-// like the others: typing an absolute path pauses for a keystroke, the debounce
-// fires, and each pause lands as a new store — the backend resolves the
-// half-typed text, creates that folder, reloads its manager on it and stops the
-// core. Committed when the field is left instead (see commitDataDir), which is
-// also the moment the reader has finished saying where it goes.
 const appliedDataDir = ref('');
-// The settings as the load handed them over: what this panel changed is the
-// difference between that and the state it is about to write (see persist).
 let baselineRef: Dict | null = null;
-// What the debounce still owes the file. Two things read it: closing the panel inside
-// the .65s (the timer dies with the panel, so requestClose writes it instead — see
-// flushOnClose), and an edit that lands while a write is in flight, which the write
-// takes on as soon as it has landed rather than dropping on the floor the way the old
-// busy guard did.
 let dirtySettings = false;
-// The routing profile's own debt, kept beside this one so the exit below can see both
-// (see the DNS card's debounced write, further down).
 let routePending = false;
-// What the file was told last, as text rather than as an object reference: the panel's
-// state is a new object on every keystroke, and the load hands back a new object too,
-// so identity says nothing about whether anything changed. Comparing what it says is
-// what keeps a re-read (the dev mode's double mount, the reload that follows a write)
-// from being taken for an edit and written back over the file.
-// The watch list: what this panel owns and edits. The data directory is not on
-// it — it has its own commit (commitDataDir) — because a debounce over a path
-// being typed is a store switch per keystroke-pause.
+
 const settingsSignature = () => JSON.stringify([obj.value, autoStart.value, corePath.value, extraCores.value]);
 let writtenSettings: string | null = null;
 const saveSettings = () => {
-    if (busyRef) return;
+    if (busyRef || !loaded.value) return;
     const writing = settingsSignature();
     if (writing === writtenSettings) {
         dirtySettings = false;
@@ -715,48 +646,47 @@ const saveSettings = () => {
     busyRef = true;
     dirtySettings = false;
     (async () => {
+        let landed = false;
         try {
             await persist();
             writtenSettings = writing;
+            landed = true;
         } catch (e) {
             emit('notify', errText(e), 'err');
         } finally {
             busyRef = false;
-            if (dirtySettings) saveSettings();
+            if (landed && (dirtySettings || (loaded.value && settingsSignature() !== writtenSettings))) saveSettings();
         }
     })();
 };
-// （saveSettingsRef / commitDataDirRef / writeRouteRef 这三个 React 转发 ref
-// 在 Vue 里不需要：setup 函数引用是稳定的，卸载钩子直接调用即可。）
+
 watch([obj, autoStart, corePath, extraCores, loaded], (_, __, onCleanup) => {
-    if (!loaded.value) return;
-    if (!loadedRef) {
-        loadedRef = true;
-        // The load is not an edit: remember what arrived — as the signature the
-        // watch list is compared against, and as the baseline persist diffs
-        // against — and let only a later difference count as something owed.
-        writtenSettings = settingsSignature();
-        baselineRef = JSON.parse(JSON.stringify(obj.value ?? {})) as Dict;
-        return;
-    }
+    if (!loaded.value || !loadedRef) return;
     if (settingsSignature() === writtenSettings) return;
     dirtySettings = true;
     const timer = window.setTimeout(saveSettings, 650);
     onCleanup(() => window.clearTimeout(timer));
 });
-// The last way an edit could be lost: the panel taken away without its own exit ever
-// running — the mark in the bar toggles it out of existence, and so does the rail. The
-// debt is written on the way out whichever door was used; the refs are what keep this
-// from writing a stale copy of the settings (both are refreshed every render), and the
-// flags are what keep it from writing twice when requestClose already settled up.
-onBeforeUnmount(() => {
-    if (dirtySettings) saveSettings();
-    if (routePending) {
+
+const flushPendingEdits = () => {
+    const active = document.activeElement as HTMLElement | null;
+    if (active && dockRef.value?.contains(active)) active.blur();
+    commitPort();
+    tunCardRef.value?.flushDraft();
+    if (loaded.value && (dirtySettings || settingsSignature() !== writtenSettings)) {
+        saveSettings();
+    }
+    if (routePending || (routeForm.value && activeRoute.value && writtenRoute?.profile === activeRoute.value && JSON.stringify(routeForm.value) !== writtenRoute.text)) {
         routePending = false;
         void writeRoute();
     }
-    // And the data directory, in case the field was never left: typed at the
-    // last moment, or the panel closed with the pointer still in it.
+};
+
+onBeforeUnmount(() => {
+    alive = false;
+    if (toneFrame) cancelAnimationFrame(toneFrame);
+    clearTimeout(toneSettle);
+    flushPendingEdits();
     void commitDataDir();
 });
 
@@ -790,49 +720,52 @@ const coreFolder = (p: string) => {
 // a file name (one beside the program, one in the sing-box/ folder), and de-duping on
 // the name alone made one of them unreachable: the folder joins the label when the name
 // by itself would not say which is which.
+const normPath = (p: string) => p.replace(/\\/g, '/').toLowerCase();
 const coreChoices = computed(() => {
-    const seen = new Set<string>();
+    const seen: string[] = [];
+    const sameCore = (a: string, b: string) => {
+        const na = normPath(a), nb = normPath(b);
+        if (na === nb) return true;
+        if (!na || !nb) return false;
+        return na.endsWith('/' + nb) || nb.endsWith('/' + na);
+    };
     const rows = [corePath.value, ...cores.value].filter(p => {
-        if (seen.has(p)) return false;
-        seen.add(p);
+        if (seen.some(s => sameCore(s, p))) return false;
+        seen.push(p);
         return true;
     }).map(value => ({value, label: coreName(value), dir: coreFolder(value)}));
-    // The empty value is the "auto" row and says so in its own words; it must not count
-    // towards a name clash with the core the auto choice happens to name.
     const count: Record<string, number> = {};
     for (const r of rows) if (r.value) count[r.label] = (count[r.label] ?? 0) + 1;
     return rows.map(r => (count[r.label] > 1 && r.dir ? {...r, label: `${r.label} — ${r.dir}`} : r));
 });
-// A bare file name names no folder: the listing reads the program's own folder and the
-// sing-box/ one beside it, and asking it for "sing-box.exe" read a file as a directory.
 const coreDirOf = (p: string) => /[\\/]/.test(p) ? p.replace(/[\\/][^\\/]*$/, '') : '';
+let coresLoadSeq = 0;
 const refreshCores = async () => {
+    const seq = ++coresLoadSeq;
     try {
-        cores.value = await API.ListCoreFiles(coreDirOf(corePath.value));
+        const list = await API.ListCoreFiles(coreDirOf(corePath.value));
+        if (alive && seq === coresLoadSeq) cores.value = list;
     } catch {
-        cores.value = [];
+        if (alive && seq === coresLoadSeq) cores.value = [];
     }
 };
-// The pick is drawn here rather than left to the platform's own list: that one sizes
-// itself to its longest entry and wears the system's colours and font, and a core's
-// name is long enough to be cut in half by it (see .rt-select).
 const coreOpen = ref(false);
 const coreWrap = ref<HTMLElement | null>(null);
 const pickCoreChoice = (v: string) => {
     coreOpen.value = false;
     corePath.value = v;
 };
-// What the core answers to `version`, for the TUN card's stack row: below 1.15 the core
-// has no stack of its own, from 1.15 on the three named ones are dead fields there. Asked
-// again whenever this panel writes a new core path — the card used to probe once at mount
-// and went on offering the previous core's choices for the rest of the session.
 const coreVer = ref('');
 let probedPath = '';
+let probeSeq = 0;
 const probeCore = (force = false) => {
     const p = corePath.value.trim();
     if (!force && p === probedPath) return;
     probedPath = p;
-    API.CoreVersion().then(v => { coreVer.value = v || ''; }).catch(() => { coreVer.value = ''; });
+    const seq = ++probeSeq;
+    API.CoreVersion()
+        .then(v => { if (alive && seq === probeSeq) coreVer.value = v || ''; })
+        .catch(() => { if (alive && seq === probeSeq) coreVer.value = ''; });
 };
 let corePoll = 0;
 onMounted(() => {
@@ -846,61 +779,22 @@ watch(corePath, () => { void refreshCores(); });
 const coreKeys = computed(() =>
     Array.from(new Set(['naive', 'hysteria2', 'tuic', ...Object.keys(extraCores.value)])));
 
-// --- routing ---
-// One profile, not a list of them. The four cards below are the four things this
-// card is for, and three of them are the egress mode rather than a routing profile
-// at all — so there is nothing here to create, rename, enable or delete. What is
-// left of the old list is the file behind it, whose name the Go side keeps in
-// ActiveRouting; the reader never picks that name, so it is never shown.
 const activeRoute = ref('');
 const routeForm = ref<any>(null);
-// Which card's settings are on screen. Deliberately not the egress mode: the block
-// card is a layer rather than a direction, so it has settings but switches nothing,
-// and keeping the two apart is what stops "open the block card" from meaning
-// "change how traffic flows".
-// Which routing card was last being read, remembered across opens the way the dock's
-// height is: a reader who closes the panel on 规则集 and reopens it to change one
-// resolver should not have to walk back through the cards to get there.
 const routeFocus = ref((() => {
     try { return localStorage.getItem('settings-route-card') || 'rule'; } catch { return 'rule'; }
 })());
 watch(routeFocus, () => {
     try { localStorage.setItem('settings-route-card', routeFocus.value); } catch { /* private mode keeps its silence */ }
 });
-// Which slide the carousel is showing. Every slide stays mounted and the track moves
-// under them, so a reader who steps away from a card and comes back finds it where
-// they left it — its scroll position included, which rebuilding the slides would
-// lose. Where the panel was left at all is remembered once the settings have arrived
-// (see settings-slide, below navTitles).
 const slide = ref(0);
 
-// The dock's own exit. A panel that vanishes when its close button lands is a
-// hole opening in the bar; the .closing class plays the slide back into the bar
-// (see .settings-dock in App.css) and onClose takes the element away at the end
-// of that run. The guard keeps a second click from restarting the animation.
 const closing = ref(false);
 let closeTimer: number | null = null;
-// The settle: fires the real unmount. Cleared on remount and on unmount.
 const requestClose = () => {
     if (closing.value) return;
-    // A field that commits on blur (the port box, the MTU box) settles before
-    // the save below: the panel's own write runs first, and the element is gone
-    // before the browser gets to blur it — so without this the value typed last
-    // was the one thing the exit did not keep.
-    const active = document.activeElement as HTMLElement | null;
-    if (active && dockRef.value?.contains(active)) active.blur();
     closing.value = true;
-    // Nothing the reader changed is left behind by the exit. Both cards write on a
-    // timer, and a timer is cleared when its panel goes away — so an edit made in the
-    // last half second before the close would otherwise have been the one thing on the
-    // panel that did not save itself. The animation's 240ms is the write's to spend.
-    if (dirtySettings) saveSettings();
-    if (routePending) {
-        routePending = false;
-        void writeRoute();
-    }
-    // In a ref so a fast remount (the panel reopened inside the 240ms) can
-    // cancel the exit set by the previous one instead of racing it.
+    flushPendingEdits();
     window.clearTimeout(closeTimer ?? undefined);
     closeTimer = window.setTimeout(() => {
         closeTimer = null;
@@ -922,6 +816,9 @@ onBeforeUnmount(() => {
 // same key to put it back.
 const onEscapeKey = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') return;
+    // Embedded, the window around this page is what closes (see Workspace.vue):
+    // a press here is the window's, not this page's.
+    if (props.embedded) return;
     // A press that came from inside a dialog opened over this panel belongs to
     // that dialog: the Modal handles its own Escape and stops the event, and
     // this is the belt to that pair of braces — without it, a dialog that
@@ -942,6 +839,9 @@ const onEscapeKey = (e: KeyboardEvent) => {
 // answered by that same button's click opening it again — the one control that
 // could not put the panel away.
 const onDocDown = (e: PointerEvent) => {
+    // Embedded, the window around this page owns the press: it closes the whole
+    // workspace, which is the one thing a press outside it should do.
+    if (props.embedded) return;
     const el = e.target as HTMLElement | null;
     if (el && el.closest('.settings-dock, .modal-mask, .rail-expand')) return;
     requestClose();
@@ -982,53 +882,45 @@ const onTabKey = (e: KeyboardEvent) => {
     }
 };
 
-const refreshRoutes = async () => {
+let routeLoadSeq = 0;
+const refreshRoutes = async (force = false) => {
+    const seq = ++routeLoadSeq;
     try {
         const name = (await API.GetActiveRouting()) ?? '';
-        activeRoute.value = name;
         const form = name ? await API.GetRouting(name) : null;
+        if (!alive || seq !== routeLoadSeq) return;
+        if (!force && routeForm.value && writtenRoute?.profile === activeRoute.value
+            && JSON.stringify(routeForm.value) !== writtenRoute.text) return;
+        activeRoute.value = name;
         routeForm.value = form;
-        // Whatever comes off disk is what is on disk, and the card that saves itself (see
-        // the debounced effect further down) has to know that before it can tell a change
-        // from a re-render — reading a profile is not an edit of it.
         writtenRoute = form ? {profile: name, text: JSON.stringify(form)} : null;
     } catch {
-        routeForm.value = null;
+        if (alive && seq === routeLoadSeq) routeForm.value = null;
     }
 };
 
 onMounted(() => {
-    opener = document.activeElement as HTMLElement | null;
-    dockRef.value?.querySelector<HTMLElement>(FOCUSABLE)?.focus({preventScroll: true});
-    window.addEventListener('keydown', onTabKey);
-    window.addEventListener('keydown', onEscapeKey);
-    document.addEventListener('pointerdown', onDocDown, true);
-    // Arrow keys step the carousel, but only when the reader is not inside a control: in
-    // a text field the arrows belong to the caret and in a list to the list. The sheet is
-    // a form first and a slide show second, so the form keeps the keys it was using.
+    if (!props.embedded) {
+        opener = document.activeElement as HTMLElement | null;
+        dockRef.value?.querySelector<HTMLElement>(FOCUSABLE)?.focus({preventScroll: true});
+        window.addEventListener('keydown', onTabKey);
+        window.addEventListener('keydown', onEscapeKey);
+        document.addEventListener('pointerdown', onDocDown, true);
+    }
     window.addEventListener('keydown', onArrowKey);
-    refreshRoutes();
+    void refreshRoutes(true);
 });
 onBeforeUnmount(() => {
     window.removeEventListener('keydown', onEscapeKey);
     window.removeEventListener('keydown', onTabKey);
     document.removeEventListener('pointerdown', onDocDown, true);
     window.removeEventListener('keydown', onArrowKey);
-    if (opener?.isConnected) opener.focus({preventScroll: true});
+    if (!props.embedded && opener?.isConnected) opener.focus({preventScroll: true});
 });
 
-// The profile on disk has been rewritten under this card — by the smart pick's timer
-// (see App). Read it again, or the card would go on showing the resolver that is no
-// longer chosen, and would write that back over the pick on the next keystroke.
-//
-// Unless this card is holding an edit of its own. That write is debounced by 600ms
-// (see below), so a round landing inside the window used to replace the field the
-// reader was typing in with the file's older text: half-typed a resolver, pressed a
-// hotkey in the same second — the pick's tick is what runs it — and the letters were
-// gone with nothing said. The tick is held rather than dropped: the effect runs again
-// when the form changes, and by then the reader's own text is the file's.
-let handledRouteTick = 0;
-watch([() => props.routeTick, routeForm], () => {
+let handledRouteTick = props.routeTick;
+const routeSavedTick = ref(0);
+watch([() => props.routeTick, routeForm, routeSavedTick], () => {
     if (props.routeTick === handledRouteTick) return;
     const onDisk = writtenRoute?.text ?? '';
     if (routeForm.value && JSON.stringify(routeForm.value) !== onDisk) return;
@@ -1036,98 +928,70 @@ watch([() => props.routeTick, routeForm], () => {
     void refreshRoutes();
 });
 
-// A caller that asked for the routing card is put on its slide. There is no
-// scrolling to do any more — the card has a slide of its own — and the carousel
-// opens on the first one, which would leave the card the rail's routing button
-// exists for ten slides away.
 watch(() => props.focus, focus => {
     if (focus === 'routing') slide.value = ROUTING_SLIDE;
 }, {immediate: true});
 
-// One field of the profile being edited. Every control in the four cards goes
-// through here, so a control only has to name the key it writes. The value is a string
-// or a number: a list is text, and the sniffing mode is one of three numbers (see the
-// constants in setting.go).
 const editRoute = (key: string, value: string | number) => {
     routeForm.value = routeForm.value ? new setting.Routing({...routeForm.value, [key]: value}) : routeForm.value;
 };
 
-// The same write for the two switches, which the routing model carries as
-// booleans rather than as the strings the lists and the DNS address are
-// made of — a checkbox has no text to hand over.
 const editRouteFlag = (key: string, value: boolean) => {
     routeForm.value = routeForm.value ? new setting.Routing({...routeForm.value, [key]: value}) : routeForm.value;
 };
 
-// One item appended to a list unless it is already there. A rule list is a set with a
-// notation, and the same line twice is the one thing a reader cannot see.
 const appendRoute = (key: string, value: string) => {
     const cur = routeForm.value;
     if (!cur) return;
-    const lines = String(cur[key] ?? '')
-        .split('\n')
-        .map(s => s.trim())
-        .filter(s => s !== '');
-    if (lines.includes(value)) return;
-    lines.push(value);
-    routeForm.value = new setting.Routing({...cur, [key]: lines.join('\n')});
+    const rawLines = String(cur[key] ?? '').split('\n');
+    const trimmed = rawLines.map(s => s.trim());
+    if (trimmed.some(s => s.toLowerCase() === value.toLowerCase())) return;
+    while (rawLines.length > 0 && rawLines[rawLines.length - 1].trim() === '') rawLines.pop();
+    rawLines.push(value);
+    routeForm.value = new setting.Routing({...cur, [key]: rawLines.join('\n')});
 };
 
-// What the profile on disk last said, and which profile said it. The form is a new
-// object on every keystroke, so comparing references says nothing; comparing the text is
-// what tells a change from a re-render, and the name beside it is what tells the profile
-// the text belongs to — another profile's form must never be written against this one.
 let writtenRoute: {profile: string; text: string} | null = null;
 
-// Writing the routing profile, always quietly: the reader never asks for this any
-// more — every edit in the card settles into it on its own (see the effect below) —
-// so there is no request left to report. A toast per keystroke would be the app
-// talking about itself rather than answering the reader.
-//
-// Putting what is on screen to work. The text comes from the same list the panel
-// draws, so what lands in the file is exactly what was being read — category, search
-// and order included — and ApplyRouting both writes it and, with a node running,
-// rebuilds the core against it at once (the backend tells the reader; the restart
-// under TUN keeps the adapter up, under the proxy it is a second's gap).
+let routeWriting = false;
+let routeQueued = false;
 const writeRoute = async () => {
     if (activeRoute.value == null || !routeForm.value) return;
-    // What is being written, taken before the await: a change made while the write is in
-    // flight must not be mistaken for one that has been saved.
-    const writing = JSON.stringify(routeForm.value);
+    if (routeWriting) {
+        routeQueued = true;
+        return;
+    }
+    routeWriting = true;
+    const prof = activeRoute.value;
+    const snap = routeForm.value;
+    const writing = JSON.stringify(snap);
+    let landed = false;
     try {
-        await applyRoute(activeRoute.value, routeForm.value);
-        writtenRoute = {profile: activeRoute.value, text: writing};
+        await applyRoute(prof, snap);
+        writtenRoute = {profile: prof, text: writing};
+        landed = true;
+        routeSavedTick.value++;
+        if (alive) void refreshRuleSets();
     } catch (e) {
         emit('notify', errText(e), 'err');
+    } finally {
+        routeWriting = false;
+        if (landed && (routeQueued || (routeForm.value && activeRoute.value === prof && JSON.stringify(routeForm.value) !== writtenRoute?.text))) {
+            routeQueued = false;
+            void writeRoute();
+        } else if (!landed) {
+            routeQueued = false;
+        }
     }
 };
-// Held in a ref for the reason requestClose is (see Modal): the effect below depends on
-// the form alone, which is what changes, and this is rebuilt on every render.
-// （Vue 侧：函数引用稳定，直接调用。）
 
-// The DNS card writes itself: a row picked or a switch flipped is a decision already
-// made, and a URL is made when the typing stops. It had a button, and that button was the
-// one thing in the card that could be forgotten — a resolver set but not saved is a
-// resolver the core never sees.
-//
-// Debounced, because a URL arrives one character at a time and each character would be a
-// write of the whole profile; the last one is the one that matters.
-//
-// routePending is the same debt as dirtySettings above: a profile edited and the panel
-// closed inside the .6s would otherwise lose the edit to the cleanup below, so
-// requestClose writes it before the panel leaves (see flushOnClose).
 watch([routeForm, activeRoute], (_, __, onCleanup) => {
     if (!routeForm.value || activeRoute.value == null) return;
     const now = JSON.stringify(routeForm.value);
-    // The file as it came off disk, or a profile switched to since: there is nothing to
-    // write back, and this is where the form it came from is remembered.
     if (writtenRoute?.profile !== activeRoute.value) {
         writtenRoute = {profile: activeRoute.value, text: now};
         return;
     }
-    // The text rather than the object: the form is a new object on every keystroke, so
-    // comparing references says nothing — and comparing what it says is also what keeps
-    // a second click on the row already chosen from writing the file again.
     if (now === writtenRoute.text) return;
     routePending = true;
     const timer = window.setTimeout(() => {
@@ -1137,20 +1001,9 @@ watch([routeForm, activeRoute], (_, __, onCleanup) => {
     onCleanup(() => window.clearTimeout(timer));
 });
 
-// One nav entry per slide: the hand-written cards by the titles listed above, then
-// the raw-settings groups in the order jsonGroups put them in. Both are i18n keys,
-// so the nav is the same list of names the cards' own titles carry.
 const navTitles = computed(
     () => [...SETTING_SECTIONS, ...jsonSlides.value.map(g => g.title)]);
 
-// The remembered place, held as the i18n key the nav and the card's own title both
-// carry rather than as a number: the raw-settings cards after the hand-written ones
-// are whatever the settings file happens to contain, so a number would point at a
-// different card the moment one of those arrived or left. It is applied once the
-// settings have arrived — before that the list of cards is only half its length, and
-// a key for a later card would find no place to go — and it steps aside for a card
-// asked for from outside (the rail's routing button), which is an intention rather
-// than a habit.
 let slideRestored = false;
 watch([obj, navTitles, () => props.focus], () => {
     if (slideRestored || !obj.value) return;
@@ -1160,17 +1013,15 @@ watch([obj, navTitles, () => props.focus], () => {
         const want = navTitles.value.indexOf(localStorage.getItem('settings-slide') ?? '');
         if (want > 0) slide.value = want;
     } catch { /* private mode keeps its silence: the panel opens on the first card */ }
+}, {immediate: true});
+watch(navTitles, titles => {
+    if (slide.value >= titles.length) slide.value = Math.max(0, titles.length - 1);
 });
 watch([slide, navTitles], () => {
     if (!slideRestored) return;
     try { localStorage.setItem('settings-slide', navTitles.value[slide.value] ?? ''); } catch { /* as above */ }
 });
 
-// The rule-set folds' open hands, remembered too: which of the categories' lists the
-// reader wants on screen is a habit, not a per-visit decision. Per category rather
-// than one hand for all: the card is organised by where the rules bite in, and a
-// reader after the Russian list should not have to see the Chinese one open because
-// they were reading it yesterday. A category the record does not name is closed.
 const rsCatsOpen = ref<Record<string, boolean>>((() => {
     try { return JSON.parse(localStorage.getItem('settings-rscats') ?? '{}') ?? {}; } catch { return {}; }
 })());
@@ -1184,14 +1035,14 @@ const stepSlide = (d: number) => {
     slide.value = Math.max(0, Math.min(navTitles.value.length - 1, slide.value + d));
 };
 
-// Arrow keys step the carousel, but only when the reader is not inside a control: in
-// a text field the arrows belong to the caret and in a list to the list. The sheet is
-// a form first and a slide show second, so the form keeps the keys it was using.
 const onArrowKey = (e: KeyboardEvent) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if (coreOpen.value || testURLOpen.value || document.querySelector('.modal-mask')) return;
     const el = e.target as HTMLElement | null;
     const tag = el?.tagName;
-    if (el?.isContentEditable || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    const role = el?.getAttribute?.('role');
+    if (el?.isContentEditable || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+        || role === 'slider' || role === 'radio' || role === 'listbox' || role === 'option') return;
     stepSlide(e.key === 'ArrowRight' ? 1 : -1);
 };
 
@@ -1444,17 +1295,23 @@ const onPortInput = (e: Event) => {
     <!-- The docked panel: pushed up from the status bar's left end, split into
         a left column of subjects and a right column of their cards. The nav
         names what is on the right and the cards slide between them — the same
-        carousel the sheet used to carry, now standing up. -->
-    <section :class="`settings-dock${closing ? ' closing' : ''}`"
+        carousel the sheet used to carry, now standing up.
+
+        Embedded, it is not a panel of its own but a page inside the workspace
+        (see Workspace.vue), which the subscriptions share: the window around
+        it then carries the chrome — the head, the ways out — and this one
+        brings only its two columns. -->
+    <section :class="embedded ? 'settings-page' : `settings-dock${closing ? ' closing' : ''}`"
              ref="dockRef"
              role="dialog"
-             aria-modal="true"
+             :aria-modal="embedded ? undefined : 'true'"
              :aria-label="t('dlg.settings.title')">
         <!-- The header is a nameplate, not an action bar: the dock's ways out are the
             pointer (any press outside the panel) and Escape, and its changes save
             themselves — buttons here would promise a manual step that no longer
-            exists. -->
-        <header class="set-dock-head">
+            exists. The embedded page has no head of its own: the workspace's head
+            names it. -->
+        <header v-if="!embedded" class="set-dock-head">
             <span class="set-dock-title">{{ t('dlg.settings.title') }}</span>
             <!-- The card on screen, named in the strip: the nav says where the reader
                 is, but it says it in a column they have to look away from the card to
@@ -1501,57 +1358,60 @@ const onPortInput = (e: Event) => {
                             equal pieces, so the number of lit cells is the size — see
                             scaleIndex / scaleFromIndex. Press and drag along it, use the arrow
                             keys inside it, or double-click to go back to 1. -->
-                        <div class="jf-field" :title="t('settings.uiFontHint')">
-                            <div class="ui-scale">
-                                <!-- The row's own name, at its left: the frame's legend names the
-                                    frame, and a control keeps its own name all the same. -->
-                                <span class="ui-scale-label">{{ t('settings.uiFont') }}</span>
-                                <div class="ui-scale-track"
-                                     role="slider"
-                                     tabindex="0"
-                                     :aria-label="t('settings.uiFont')"
-                                     :aria-valuemin="UI_SCALE_MIN"
-                                     :aria-valuemax="UI_SCALE_MAX"
-                                     :aria-valuenow="uiScale"
-                                     :aria-valuetext="`${Math.round(uiScale * 100)}%`"
-                                     :title="t('settings.uiFontHint')"
-                                     @pointerdown="onScaleDown"
-                                     @pointermove="onScaleMove"
-                                     @keydown="onScaleKey"
-                                     @dblclick="uiScale = systemScale">
-                                    <span v-for="i in UI_SCALE_CELLS" :key="i"
-                                          :class="`ui-scale-cell${i - 1 <= scaleIndex(uiScale) ? ' on' : ''}`"/>
-                                </div>
-                                <span class="ui-scale-read">{{ Math.round(uiScale * 100) }}%</span>
-                            </div>
-                        </div>
-                        <!-- The palette, in the same card as the type scale because it is the
-                            same kind of choice: how the window looks, judged by looking at it.
-                            Two fields and nothing else — the theme colour, which is the whole
-                            palette (see buildCustomPalette), and the hover surface the pointer
-                            paints on the things it crosses. The built-in palettes are gone
-                            from the interface: a colour is a colour, and a row of presets
-                            beside it said only "maybe one of these instead". -->
+                        <!-- Three dials side by side: the type scale, the palette's colour and
+                            the hover surface. A needle shows where the value sits between its
+                            ends — which is what these three ask in common — and the ring fills
+                            behind it as it turns. Double-stops: the scale goes back to the
+                            machine's own size, the colours do not reset (a colour has no
+                            default that is not the theme's). -->
                         <div class="jf-field">
-                            <div class="theme-groups">
-                                <div class="theme-line tone-line">
-                                    <span class="theme-tag">{{ t('settings.customHue') }}</span>
-                                    <!-- input *and* change: the platform picker streams `input`
-                                        while the colour is dragged (which is what makes the
-                                        window change under the pointer), and answers `change`
-                                        once it is dismissed — a picker that only speaks at the
-                                        end still applies its answer. -->
-                                    <input class="tone-color" type="color" :value="toneColor"
-                                           :aria-label="t('settings.customHue')"
-                                           :title="t('settings.customHint')"
-                                           @input="pickTone" @change="pickTone"/>
-                                </div>
-                                <div class="theme-line tone-line">
-                                    <span class="theme-tag">{{ t('settings.hoverBg') }}</span>
-                                    <input class="tone-color" type="color" :value="hoverColor"
-                                           :aria-label="t('settings.hoverBg')"
-                                           :title="t('settings.hoverHint')"
-                                           @input="pickHover" @change="pickHover"/>
+                            <div class="look-knobs">
+                            <div class="knob-row">
+                                <Knob v-model="scaleNorm"
+                                      :label="t('settings.uiFont')"
+                                      :hint="t('settings.uiFontHint')"
+                                      :readout="`${Math.round(uiScale * 100)}%`"
+                                      :step="1 / (UI_SCALE_CELLS - 1)"
+                                      :reset-value="sysScaleNorm"
+                                      :aria-min="UI_SCALE_MIN * 100" :aria-max="UI_SCALE_MAX * 100"
+                                      :aria-text="`${Math.round(uiScale * 100)}%`"
+                                      tone="var(--accent)"/>
+                                <Knob :model-value="toneHue"
+                                      :label="t('settings.customHue')"
+                                      :hint="t('settings.customHint')"
+                                      :readout="toneColor"
+                                      :step="1 / 36"
+                                      :tone="toneColor"
+                                      :aria-min="0" :aria-max="360"
+                                      :aria-text="`${Math.round(toneHue * 360)}°`"
+                                      @update:model-value="setToneHue"/>
+                                <Knob :model-value="hoverHue"
+                                      :label="t('settings.hoverBg')"
+                                      :hint="t('settings.hoverHint')"
+                                      :readout="hoverColor"
+                                      :step="1 / 36"
+                                      :tone="hoverColor"
+                                      :aria-min="0" :aria-max="360"
+                                      :aria-text="`${Math.round(hoverHue * 360)}°`"
+                                      @update:model-value="setHoverHue"/>
+                            </div>
+                                <!-- 右侧的样张：三只方格，从左到右各答一枚旋钮——
+                                     字号方格里是当前字号的一个字，主题方格里是主题的
+                                     地与强调色，悬停方格里是主题的地上铺一层悬停色。
+                                     转过旋钮之后，三样东西各看各的格，不用回主界面。 -->
+                                <div class="look-preview" aria-hidden="true">
+                                    <div class="lp-cell lp-font">
+                                        <b :style="{fontSize: `calc(0.95rem * ${uiScale})`}">Aa</b>
+                                        <span>{{ Math.round(uiScale * 100) }}%</span>
+                                    </div>
+                                    <div class="lp-cell lp-theme">
+                                        <i class="lp-swatch"/>
+                                        <span>主题</span>
+                                    </div>
+                                    <div class="lp-cell lp-hover">
+                                        <i class="lp-swatch"/>
+                                        <span>悬停</span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -1677,7 +1537,7 @@ const onPortInput = (e: Event) => {
                     card's shape now, and they were the reason this card was left full width
                     (see the note below about its label column). -->
                 <div v-bind="slideOf('settings.group.tun', ' set-tun')">
-                    <TunCard v-if="obj" :obj="obj" :tun-on="tunOn" :core-version="coreVer" @patch="onJsonChange"
+                    <TunCard v-if="obj" ref="tunCardRef" :obj="obj" :tun-on="tunOn" :core-version="coreVer" :data-dir-tick="dataDirTick" @patch="onJsonChange"
                              @notify="(m, k) => emit('notify', m, k)"/>
                     <div v-else class="hint">加载中…</div>
                 </div>

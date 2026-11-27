@@ -81,7 +81,7 @@ const emit = defineEmits<{
                 The country the files are filed under is the name this
                 read off the bar, prefilled rather than asked. -->
             <button type="button" class="btn tiny"
-                    @click="emit('add', cat.code)">
+                    @click="emit('add', cat.code || (cat.key ? cat.label : ''))">
                 {{ t('ruleset.add') }}
             </button>
         </div>
@@ -106,6 +106,7 @@ const emit = defineEmits<{
                             {{ t('ruleset.update') }}
                         </button>
                         <button class="btn tiny ghost"
+                                :disabled="rsBusy"
                                 @click="emit('remove', rs.tag)">
                             {{ t('ruleset.remove') }}
                         </button>

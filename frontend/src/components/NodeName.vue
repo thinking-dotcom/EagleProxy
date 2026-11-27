@@ -6,7 +6,7 @@
 // The pair is read as an ISO code, stripped from the name, and drawn as a real
 // little flag (CSS for the common countries, a code badge for the rest).
 
-export const FLAG_LEADING_RE = /^([\u{1F1E6}-\u{1F1FF}])([\u{1F1E6}-\u{1F1FF}])/u;
+export const FLAG_LEADING_RE = /^\s*([\u{1F1E6}-\u{1F1FF}])([\u{1F1E6}-\u{1F1FF}])/u;
 
 // flagISOOf returns the two-letter code a leading flag emoji stands for, or
 // null when the name does not open with one.
@@ -38,6 +38,6 @@ const rest = computed(() => iso.value ? nameWithoutFlag(props.name) : '');
 <template>
     <!-- NodeName renders a name that may open with a flag emoji: the flag becomes a
          small drawn flag, the rest of the name follows as plain text. -->
-    <template v-if="!iso || !rest">{{ name }}</template>
+    <template v-if="!iso">{{ name }}</template>
     <template v-else><Flag :iso="iso"/>{{ rest }}</template>
 </template>

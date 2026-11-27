@@ -251,9 +251,20 @@ func (a *App) reconcileSystemDNS(force bool) {
 	}
 	a.sysDNSMu.Unlock()
 	if due {
-		// No prompt while the task is installed, which is the ordinary case; and without
-		// this, system-proxy mode would have no elevated side at all and the takeover would
-		// be a state file nobody reads.
+		// In system-proxy mode (!st.Adapter), never trigger a UAC prompt to
+		// install the scheduled task from the background loop: only start the
+		// server when it is already alive or its scheduled task is already
+		// installed. Installing the task (which prompts UAC) belongs to an
+		// explicit TUN start.
+		if !st.Adapter && !tunserv.ServerAlive(a.curDataDir()) {
+			exe, err := os.Executable()
+			if err != nil {
+				return
+			}
+			if sits, terr := tunserv.TaskInstalled(exe); terr != nil || !sits {
+				return
+			}
+		}
 		a.ensureTunServer()
 	}
 }

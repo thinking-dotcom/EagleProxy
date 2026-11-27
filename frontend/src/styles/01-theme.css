@@ -572,6 +572,81 @@
     --lat-5: #d84a3f;
 }
 
+/* Rosé Pine: plum ink, iris accent. */
+[data-theme="rose-pine"] {
+    --bg: #191724;
+    --bg-2: #1f1d2e;
+    --bg-3: #26233a;
+    --line: #403d52;
+    --line-strong: #524f67;
+    --text: #e0def4;
+    --text-dim: #908caa;
+    --accent: #c4a7e7;
+    --accent-soft: rgba(196, 167, 231, 0.20);
+    --accent-edge: rgba(196, 167, 231, 0.55);
+    --on-fill: var(--bg);
+    --green: #9ccfd8;
+    --red: #eb6f92;
+    --amber: #f6c177;
+    --green-bg: rgba(156, 207, 216, 0.16);
+    --green-bg-hover: rgba(156, 207, 216, 0.24);
+    --lat-1: #9ccfd8;
+    --lat-2: #a8d8dd;
+    --lat-3: #f6c177;
+    --lat-4: #eb8f6f;
+    --lat-5: #eb6f92;
+}
+
+/* Kanagawa: the ink of a woodblock print — stone ground, crystal blue. */
+[data-theme="kanagawa"] {
+    --bg: #1f1f28;
+    --bg-2: #2a2a37;
+    --bg-3: #363646;
+    --line: #54546d;
+    --line-strong: #727169;
+    --text: #dcd7ba;
+    --text-dim: #a6a69c;
+    --accent: #7e9cd8;
+    --accent-soft: rgba(126, 156, 216, 0.20);
+    --accent-edge: rgba(126, 156, 216, 0.55);
+    --on-fill: var(--bg);
+    --green: #98bb6c;
+    --red: #e46876;
+    --amber: #e6c384;
+    --green-bg: rgba(152, 187, 108, 0.16);
+    --green-bg-hover: rgba(152, 187, 108, 0.24);
+    --lat-1: #98bb6c;
+    --lat-2: #a9c882;
+    --lat-3: #e6c384;
+    --lat-4: #e59f6a;
+    --lat-5: #e46876;
+}
+
+/* Monokai: the warm classic — charcoal over olive, cyan accent. */
+[data-theme="monokai"] {
+    --bg: #1e1f1c;
+    --bg-2: #272822;
+    --bg-3: #34352d;
+    --line: #49483e;
+    --line-strong: #5f5e51;
+    --text: #f8f8f2;
+    --text-dim: #a6a69a;
+    --accent: #66d9ef;
+    --accent-soft: rgba(102, 217, 239, 0.20);
+    --accent-edge: rgba(102, 217, 239, 0.55);
+    --on-fill: var(--bg);
+    --green: #a6e22e;
+    --red: #f92672;
+    --amber: #e6db74;
+    --green-bg: rgba(166, 226, 46, 0.14);
+    --green-bg-hover: rgba(166, 226, 46, 0.22);
+    --lat-1: #a6e22e;
+    --lat-2: #b8e85c;
+    --lat-3: #e6db74;
+    --lat-4: #fd971f;
+    --lat-5: #f92672;
+}
+
 * {
     box-sizing: border-box;
 }
@@ -715,7 +790,7 @@
        The value matches the rail's own title padding, so the first thing in the rail
        and the first caption in each table all sit on the same line. */
     --chrome-inset: 8px;
-    padding-left: var(--rail-w, 40px);
+    padding-right: var(--rail-w, 40px);
     /* The content gives up the panel's width at the same moment the panel starts to
        unfold — one movement, two parts. The panel turns on this very edge, so once the
        table has arrived the two borders are one border; during the move the table is

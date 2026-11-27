@@ -28,20 +28,3 @@ export const clampConsoleHeight = (h: number, winH: number) =>
 export const DOCK_MIN_H = 260;
 export const clampDockHeight = (h: number, winH: number) =>
     Math.max(DOCK_MIN_H, Math.min(Math.round(h), Math.round(winH) - 54));
-
-// How wide the subscriptions drawer is, and how wide it may be dragged.
-//
-// There is no default width any more: with nothing stored it takes a share of the
-// window (PANEL_W_SHARE), so a wide screen gets a wider list rather than a column of
-// empty space beside a 430px panel. The floor is roughly the narrowest useful shape —
-// the name still has room and the figures still fit on one line — and it is what a
-// narrow window lands on, because the share is clamped rather than trusted. The ceiling
-// is past the point where the node list beside it stops being readable; the window
-// itself is the other limit, and .app's min() in App.css applies it, so a width restored
-// on a smaller screen is capped rather than trusted either.
-export const PANEL_W_SHARE = 0.3;
-export const PANEL_W_MIN = 300;
-export const PANEL_W_MAX = 720;
-
-export const clampPanelW = (w: number) =>
-    Math.max(PANEL_W_MIN, Math.min(PANEL_W_MAX, Math.round(w)));

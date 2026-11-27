@@ -3,6 +3,7 @@ build/bin
 build/log
 frontend/dist
 node_modules
+frontend/*.log
 
 # runtime data — per-user: profiles/groups carry server addresses, credentials
 # and subscription URLs; they must never be published
@@ -23,3 +24,4 @@ build/*.log
 /.workbuddy
 /docs
 /internal
+/preview

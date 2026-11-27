@@ -325,7 +325,8 @@ export const dnsTypeUsesPath = (type: string) => type === 'https' || type === 'h
 export function dnsServerToRow(server: unknown): DnsServerRow {
     const raw = (server && typeof server === 'object' && !Array.isArray(server))
         ? {...server as Record<string, unknown>} : {};
-    const host = typeof raw.server === 'string' ? raw.server : '';
+    const rawHost = typeof raw.server === 'string' ? raw.server.trim() : '';
+    const host = rawHost.startsWith('[') && rawHost.endsWith(']') ? rawHost.slice(1, -1) : rawHost;
     const port = Number(raw.server_port) || 0;
     const addr = port > 0 ? (host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`) : host;
     return {
@@ -354,17 +355,28 @@ export function dnsRowToServer(row: DnsServerRow): Record<string, unknown> {
     }
     let host = row.addr.trim();
     let port = 0;
+    const validPort = (s: string) => {
+        const p = Number(s);
+        return s.trim() !== '' && Number.isInteger(p) && p >= 1 && p <= 65535 ? p : 0;
+    };
     if (host.startsWith('[')) {
         const end = host.indexOf(']');
         if (end > 0) {
             const rest = host.slice(end + 1);
-            host = host.slice(1, end);
-            if (rest.startsWith(':')) port = Number(rest.slice(1)) || 0;
+            if (rest === '') {
+                host = host.slice(1, end);
+            } else if (rest.startsWith(':')) {
+                const p = validPort(rest.slice(1));
+                if (p > 0) {
+                    port = p;
+                    host = host.slice(1, end);
+                }
+            }
         }
     } else if ((host.match(/:/g) ?? []).length === 1) {
         const at = host.indexOf(':');
-        const p = Number(host.slice(at + 1));
-        if (host.slice(at + 1).trim() !== '' && Number.isFinite(p) && p > 0) {
+        const p = validPort(host.slice(at + 1));
+        if (p > 0) {
             port = p;
             host = host.slice(0, at);
         }
@@ -441,6 +453,7 @@ export type Round = {
     remote: PickWin | null;
     direct: PickWin | null;
     latency: Record<string, number>;
+    sideLatency?: Record<Side, Record<string, number>>;
     note: string;
 };
 
@@ -468,7 +481,7 @@ export function roundChoice(side: Side, route: any, round: Round): PickWin | nul
     if (route.dns_smart_select) return win;
     if (!route.dns_smart_switch) return null;
     const current = side === 'remote' ? route.remote_dns : route.direct_dns;
-    const nowMs = round.latency[current];
+    const nowMs = round.sideLatency?.[side]?.[current] ?? round.latency[current];
     // Three readings, three meanings, and they used to be two:
     //   -1  measured, and it did not answer — the resolver is broken, which is
     //       the one thing 智能切换 exists to notice; any working winner beats it.
@@ -526,20 +539,29 @@ export async function pickFastestDNS(current: {remote?: string; direct?: string}
     // node table already uses (see latencyText) — and a resolver that was never asked has no
     // entry at all, which is the dash.
     const latency: Record<string, number> = {};
-    const fastest = (r: PromiseSettledResult<{server: string; ms: number; err?: string}[]>,
+    const sideLatency: Record<Side, Record<string, number>> = {remote: {}, direct: {}};
+    const fastest = (side: Side, r: PromiseSettledResult<{server: string; ms: number; err?: string}[]>,
                      presets: DnsPreset[]): PickWin | null => {
         if (r.status !== 'fulfilled') return null;
-        for (const x of r.value) latency[x.server] = x.err || x.ms <= 0 ? -1 : x.ms;
+        for (const x of r.value) {
+            const ms = x.err || x.ms <= 0 ? -1 : x.ms;
+            sideLatency[side][x.server] = ms;
+            latency[x.server] = ms;
+        }
         const won = r.value
             .filter(x => !x.err && x.ms > 0 && pickable(presets.find(p => p.value === x.server)))
             .sort((a, b) => a.ms - b.ms)[0];
         return won ? {value: won.server, name: presetName(presets, won.server), ms: won.ms} : null;
     };
+    const notes: string[] = [];
+    if (remote.status === 'rejected') notes.push(errText(remote.reason));
+    if (direct.status === 'rejected') notes.push(errText(direct.reason));
     return {
-        remote: fastest(remote, REMOTE_DNS_PRESETS),
-        direct: fastest(direct, DIRECT_DNS_PRESETS),
+        remote: fastest('remote', remote, REMOTE_DNS_PRESETS),
+        direct: fastest('direct', direct, DIRECT_DNS_PRESETS),
         latency,
-        note: remote.status === 'rejected' ? errText(remote.reason) : '',
+        sideLatency,
+        note: notes.join(' · '),
     };
 }
 

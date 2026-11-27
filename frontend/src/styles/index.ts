@@ -22,3 +22,5 @@ import './09-settings.css';
 import './10-panels.css';
 import './11-compact.css';
 import './12-icons.css';
+import './13-redesign.css';
+import './14-prototype.css';

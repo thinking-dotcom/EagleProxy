@@ -58,9 +58,8 @@ func (a *App) ExitIP() map[string]string {
 	a.exitProbeBusy = true
 	gen := a.exitGen
 	a.exitProbeMu.Unlock()
-	// The gate covers the address question alone. The reading below can spend a dozen
-	// seconds on the detail service, and the corner's poll — the same question asked
-	// again — must not be held out for it.
+	// The gate covers the probe flight so concurrent ExitAddress polls do not
+	// race or clobber the full detail read while it is in progress.
 	busy := true
 	release := func() {
 		if !busy {
@@ -73,7 +72,6 @@ func (a *App) ExitIP() map[string]string {
 	}
 	defer release()
 	ip := util.AskIP(client)
-	release()
 	if ip == "" {
 		a.noteExitFailure()
 		a.noteExitFailLog()
@@ -207,6 +205,18 @@ func (a *App) exitProbeStore(gen uint64, r map[string]string) bool {
 	a.exitProbeMu.Lock()
 	wrote := gen == a.exitGen
 	if wrote {
+		if a.exitProbeLast != nil && a.exitProbeLast["ip"] == r["ip"] {
+			merged := make(map[string]string, len(a.exitProbeLast)+len(r))
+			for k, v := range a.exitProbeLast {
+				merged[k] = v
+			}
+			for k, v := range r {
+				if v != "" || merged[k] == "" {
+					merged[k] = v
+				}
+			}
+			r = merged
+		}
 		a.exitProbeLast, a.exitProbeAt = r, time.Now()
 	}
 	a.exitProbeMu.Unlock()
@@ -381,8 +391,11 @@ func (a *App) warmExitProbe() {
 		return
 	}
 	host := s.InboundAddress
-	if host == "" || host == "0.0.0.0" || host == "::" {
+	if host == "" || host == "0.0.0.0" || host == "::" || host == "[::]" {
 		// A wildcard is where the inbound listens, not an address to dial.
+		// The bracketed IPv6 wildcard is the same address spelled for a URL,
+		// and JoinHostPort would bracket it a second time (see app_dns.go,
+		// which normalises the same four spellings).
 		host = "127.0.0.1"
 	}
 	if s.InboundSocksPort <= 0 {
