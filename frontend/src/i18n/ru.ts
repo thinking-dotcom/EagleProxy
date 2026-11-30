@@ -236,6 +236,8 @@ export const ru: Record<string, string | string[]> = {
     'settings.appBg': 'Фоновое изображение',
     'settings.appBgHint': 'Выберите изображение для фона приложения; оно сохраняется между запусками',
     'settings.appBgClear': 'Убрать фон',
+    'settings.panelVeil': 'Плотность панелей',
+    'settings.panelVeilHint': 'Насколько плотно панели закрывают фон: ниже — фон виднее, выше — текст чётче (двойной щелчок — по умолчанию)',
     'settings.accentColor': 'Цвет выделения',
     'settings.accentColorHint': 'Цвет выделенных строк, кнопок и рамок.',
     'settings.customSave': 'Сохранить и применить',

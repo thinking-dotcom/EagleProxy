@@ -10,12 +10,12 @@ import (
 
 // The background image lives in a "bg_img" folder beside the executable instead of
 // the browser's localStorage: it survives a cleared cache and travels with a copied
-// program folder. The frontend still keeps a compressed copy in localStorage so the
-// window's first frame already has the picture (see frontend/src/lib/appbg.ts).
+// program folder. The frontend keeps only a 1920 thumbnail in localStorage, for the
+// window's first frame (see frontend/src/lib/appbg.ts).
 
-// appBgMaxBytes guards the base64 decode; the frontend already shrinks the image to
-// 1920px, so anything this large is not one of ours.
-const appBgMaxBytes = 24 << 20
+// appBgMaxBytes guards the base64 decode. The frontend keeps the original file, so
+// the ceiling is generous: a 64 MB image is a big photo, not a bug.
+const appBgMaxBytes = 64 << 20
 
 var appBgNames = []string{"bg.jpg", "bg.jpeg", "bg.png", "bg.webp", "bg.gif"}
 

@@ -13,7 +13,7 @@ import { initAppBg } from './lib/appbg';
 // the settings that name it, which is later and does not hold the paint.
 await loadTips('zh')
 
-// 上次选中的背景图先铺上，窗口第一帧就是它。
+// 背景图先铺 localStorage 里的 1920 缓存，磁盘原图返回后再替换。
 initAppBg()
 
 // CrashBoundary keeps a render error from blanking the whole window: the app

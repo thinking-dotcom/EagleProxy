@@ -417,6 +417,40 @@ export function wearAccent(hex: string): void {
     st.setProperty('--on-fill', lum > 0.6 ? '#0d1117' : '#ffffff');
 }
 
+// ---- 面板磨砂 ----
+// 背景图上那层半透明面板底的浓度（--panel-veil，见 14-prototype.css）。
+// 和悬停色一样是窗口自己的偏好：单独存、单独穿，换主题不丢，也不进
+// CUSTOM_VARS。数值是遮罩的不透明度，越低背景图越清楚。
+export const VEIL_KEY = 'panel-veil';
+export const VEIL_VAR = '--panel-veil';
+// 分层浓度：卡片与浮层各比主表面实一档（见 wearVeil）。
+export const VEIL_CARD_VAR = '--panel-veil-card';
+export const VEIL_POP_VAR = '--panel-veil-pop';
+export const VEIL_MIN = 20;
+export const VEIL_MAX = 100;
+export const VEIL_DEFAULT = 82;
+
+export function readVeil(): number {
+    try {
+        const v = Number(window.localStorage.getItem(VEIL_KEY));
+        return Number.isFinite(v) && v >= VEIL_MIN && v <= VEIL_MAX ? v : VEIL_DEFAULT;
+    } catch {
+        return VEIL_DEFAULT;
+    }
+}
+
+export function wearVeil(pct: number): void {
+    const v = Math.min(VEIL_MAX, Math.max(VEIL_MIN, Math.round(pct)));
+    try {
+        window.localStorage.setItem(VEIL_KEY, String(v));
+    } catch { /* private mode keeps its silence */ }
+    const st = document.documentElement.style;
+    // 三层浓度：卡片与浮层各实一档，层次才拉得开。
+    st.setProperty(VEIL_VAR, `${v}%`);
+    st.setProperty(VEIL_CARD_VAR, `${Math.min(100, v + 8)}%`);
+    st.setProperty(VEIL_POP_VAR, `${Math.min(100, v + 16)}%`);
+}
+
 export const THEME_REMAP: Record<number, number> = {
     9: 8, 10: 6, 11: 9, 12: 9, 13: 9,
     14: 10, 15: 11, 16: 12, 17: 13, 18: 14,

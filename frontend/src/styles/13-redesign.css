@@ -20,7 +20,9 @@
     --rd-head-h: 24px;
     --rd-fs: 11.5px;
     --rd-hero-h: 78px;
-    --rd-gap: 8px;
+    /* 紧凑模式把表格与卡片视图四周的那一圈收得更紧：视图边界离窗口
+       与两侧栏更近，同样的窗宽多读两列。 */
+    --rd-gap: 5px;
 }
 
 [data-theme="dark"] {
@@ -970,6 +972,11 @@
     grid-template-columns: repeat(auto-fill, minmax(212px, 1fr));
     align-content: start;
     gap: 8px;
+}
+
+/* 紧凑模式下卡片之间也收紧一档，与四周的 5px 同一口气。 */
+[data-density="compact"] .node-grid {
+    gap: 5px;
 }
 
 /* 卡片视图的空态：占满一整行，和表格的占位行说同一件事。 */

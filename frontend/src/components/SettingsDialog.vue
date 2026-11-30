@@ -44,7 +44,7 @@ import JsonForm from "../JsonForm.vue";
 import Modal from "./Modal.vue";
 import {applyRoute, errText} from "../lib/shared";
 import {rsCategoryOf, type Dict} from "../lib/metrics";
-import {buildCustomPalette, computedHex, cssHex, CUSTOM_GROUND, CUSTOM_HUE, CUSTOM_VARS, hexOf, HOVER_VAR, hueHex, hueOf, pickedColor, readAccent, readCustomPalette, scaleFromIndex, scaleIndex, THEMES, toneOf, UI_SCALE_CELLS, UI_SCALE_MAX, UI_SCALE_MIN, wearAccent, wearHover} from "../lib/theme";
+import {buildCustomPalette, computedHex, cssHex, CUSTOM_GROUND, CUSTOM_HUE, CUSTOM_VARS, hexOf, HOVER_VAR, hueHex, hueOf, pickedColor, readAccent, readCustomPalette, readVeil, scaleFromIndex, scaleIndex, THEMES, toneOf, UI_SCALE_CELLS, UI_SCALE_MAX, UI_SCALE_MIN, VEIL_DEFAULT, VEIL_MAX, VEIL_MIN, wearAccent, wearHover, wearVeil} from "../lib/theme";
 import Knob from './Knob.vue';
 import {FRAME_KEYS, GROUP_FULL_ROW, GROUP_IN_STARTUP, LANGUAGES, rememberLanguage, ROUTING_SLIDE, SETTING_GROUPS, SETTING_HIDDEN, SETTING_SECTIONS} from "../lib/settings-meta";
 import {canonicalHotkey} from "../lib/jsonform";
@@ -292,6 +292,18 @@ const setAccentHue = (v: number) => {
     wearAccent(accentColor.value);
 };
 
+// 面板磨砂：背景图上那层半透明面板底的浓度。像悬停色一样随选随生效，
+// 住在 localStorage，不进设置文件；只有铺了背景图时看得见。
+const veilPct = ref(readVeil());
+const veilNorm = computed({
+    get: () => (veilPct.value - VEIL_MIN) / (VEIL_MAX - VEIL_MIN),
+    set: (v: number) => {
+        veilPct.value = Math.round(VEIL_MIN + v * (VEIL_MAX - VEIL_MIN));
+        wearVeil(veilPct.value);
+    },
+});
+const veilReset = (VEIL_DEFAULT - VEIL_MIN) / (VEIL_MAX - VEIL_MIN);
+
 // 程序背景图：图片存进 exe 同级的 bg_img，重启后恢复；设置页那一格因此一直
 // 显示当前选中的图。选择/清除的落盘与铺底都在 lib/appbg 里。
 const bgUrl = ref(appBg());
@@ -303,7 +315,8 @@ const onBgFile = (e: Event) => {
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
-    fileToBgUrl(file).then(applyBg);
+    // 读取失败时保留原来的背景，不要把已经选好的图清掉。
+    fileToBgUrl(file).then(url => { if (url) applyBg(url); });
     // 同一个文件再选一次也要触发 change。
     input.value = '';
 };
@@ -1435,11 +1448,12 @@ const onPortInput = (e: Event) => {
                             scaleIndex / scaleFromIndex. Press and drag along it, use the arrow
                             keys inside it, or double-click to go back to 1. -->
                         <!-- Three dials side by side: the type scale, the palette's colour and
-                            the hover surface. A needle shows where the value sits between its
-                            ends — which is what these three ask in common — and the ring fills
+                            the hover surface, plus the frost dial for the panel veil over the
+                            background image. A needle shows where the value sits between its
+                            ends — which is what these ask in common — and the ring fills
                             behind it as it turns. Double-stops: the scale goes back to the
-                            machine's own size, the colours do not reset (a colour has no
-                            default that is not the theme's). -->
+                            machine's own size, the frost back to its default, the colours do
+                            not reset (a colour has no default that is not the theme's). -->
                         <div class="jf-field">
                             <div class="look-knobs">
                             <div class="knob-row">
@@ -1470,6 +1484,15 @@ const onPortInput = (e: Event) => {
                                       :aria-min="0" :aria-max="360"
                                       :aria-text="`${Math.round(accentHue * 360)}°`"
                                       @update:model-value="setAccentHue"/>
+                                <Knob v-model="veilNorm"
+                                      :label="t('settings.panelVeil')"
+                                      :hint="t('settings.panelVeilHint')"
+                                      :readout="`${veilPct}%`"
+                                      :step="1 / (VEIL_MAX - VEIL_MIN)"
+                                      :reset-value="veilReset"
+                                      :aria-min="VEIL_MIN" :aria-max="VEIL_MAX"
+                                      :aria-text="`${veilPct}%`"
+                                      tone="var(--text-dim)"/>
                             </div>
                                 <!-- 右侧的样张：两只方格，从左到右各答一枚旋钮——
                                      字号方格里是当前字号的一个字，悬停方格里是卡面上

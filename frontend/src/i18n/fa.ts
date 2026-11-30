@@ -235,6 +235,8 @@ export const fa: Record<string, string | string[]> = {
     'settings.appBg': 'تصویر پس‌زمینه',
     'settings.appBgHint': 'یک تصویر برای پس‌زمینهٔ برنامه انتخاب کنید؛ بین اجراها نیز می‌ماند',
     'settings.appBgClear': 'حذف پس‌زمینه',
+    'settings.panelVeil': 'غلظت پنل‌ها',
+    'settings.panelVeilHint': 'میزان پوشش پنل‌ها روی تصویر پس‌زمینه: کمتر یعنی تصویر واضح‌تر، بیشتر یعنی متن خواناتر (دوبار کلیک برای پیش‌فرض)',
     'settings.accentColor': 'رنگ انتخاب',
     'settings.accentColorHint': 'رنگ سطرها، دکمه‌ها و کادرهای انتخاب‌شده.',
     'settings.customSave': 'ذخیره و اعمال',

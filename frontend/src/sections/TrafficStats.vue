@@ -6,7 +6,7 @@
 // app_traffic_stats.go). What is drawn here is the last 24 of them, with the
 // empty hours filled in: an hour with no traffic is a bar of zero, not a
 // missing one.
-import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
+import {computed, onBeforeUnmount, onMounted, ref} from 'vue';
 import * as API from '../../wailsjs/go/main/App';
 import {t} from '../i18n';
 import {fmtBytes} from '../lib/format';
@@ -17,7 +17,9 @@ const hours = ref<Hour[]>([]);
 let timer = 0;
 let alive = true;
 
-const open = ref(false);
+// 柱图常驻，不再折叠：标题行（“流量统计 / 今日”）省下来给柱子，这一段
+// 只占三行——柱、直连、代理。数据挂载时取一次，之后每 20 秒刷新。
+let lastLoad = 0;
 
 async function load() {
     try {
@@ -70,13 +72,14 @@ const barPcts = (direct: number, proxy: number): {direct: number; proxy: number}
     return {direct: d, proxy: p};
 };
 
-watch(open, isOpen => {
-    if (isOpen) void load();
-});
-
 onMounted(() => {
+    lastLoad = Date.now();
+    void load();
     timer = window.setInterval(() => {
-        if (open.value && !document.hidden) void load();
+        if (!document.hidden) {
+            lastLoad = Date.now();
+            void load();
+        }
     }, 20000);
 });
 onBeforeUnmount(() => {
@@ -87,33 +90,23 @@ onBeforeUnmount(() => {
 
 <template>
     <section class="ts-panel">
-        <header class="ts-head">
-            <button class="ts-toggle" type="button" :aria-expanded="open"
-                    @click="open = !open">
-                <span class="ts-title">{{ t('ts.title') }}</span>
-                <span class="ts-today">{{ t('ts.today') }}</span>
-                <i class="ts-caret"/>
-            </button>
-        </header>
-        <template v-if="open">
-            <div class="ts-chart">
-                <div v-for="s in series" :key="s.key" class="ts-bar"
-                     :title="`${pad(s.hour)}:00 · ${t('ts.direct')} ${fmtBytes(s.direct)} · ${t('ts.proxy')} ${fmtBytes(s.proxy)}`">
-                    <div class="ts-seg ts-proxy" :style="{height: barPcts(s.direct, s.proxy).proxy + '%'}"/>
-                    <div class="ts-seg ts-direct" :style="{height: barPcts(s.direct, s.proxy).direct + '%'}"/>
-                </div>
+        <div class="ts-chart">
+            <div v-for="s in series" :key="s.key" class="ts-bar"
+                 :title="`${pad(s.hour)}:00 · ${t('ts.direct')} ${fmtBytes(s.direct)} · ${t('ts.proxy')} ${fmtBytes(s.proxy)}`">
+                <div class="ts-seg ts-proxy" :style="{height: barPcts(s.direct, s.proxy).proxy + '%'}"/>
+                <div class="ts-seg ts-direct" :style="{height: barPcts(s.direct, s.proxy).direct + '%'}"/>
             </div>
-            <!-- 刻度去掉了：06 / 12 / 18 / 00 在这一栏里既读不清，也不影响读这张图
-                 —— 柱子说的是"这一天怎么走的"，具体哪一小时由柱子的 title 回答。 -->
-            <!-- 两个方向各一行，像一张两行的表：记号、名字在左，读数在右对齐。 -->
-            <footer class="ts-foot">
-                <span class="ts-foot-item">
-                    <i class="ts-dot ts-direct"/><em>{{ t('ts.direct') }}</em><b>{{ fmtBytes(today.direct) }}</b>
-                </span>
-                <span class="ts-foot-item">
-                    <i class="ts-dot ts-proxy"/><em>{{ t('ts.proxy') }}</em><b>{{ fmtBytes(today.proxy) }}</b>
-                </span>
-            </footer>
-        </template>
+        </div>
+        <!-- 刻度去掉了：06 / 12 / 18 / 00 在这一栏里既读不清，也不影响读这张图
+             —— 柱子说的是"这一天怎么走的"，具体哪一小时由柱子的 title 回答。 -->
+        <!-- 两个方向各一行，像一张两行的表：记号、名字在左，读数在右对齐。 -->
+        <footer class="ts-foot">
+            <span class="ts-foot-item">
+                <i class="ts-dot ts-direct"/><em>{{ t('ts.direct') }}</em><b>{{ fmtBytes(today.direct) }}</b>
+            </span>
+            <span class="ts-foot-item">
+                <i class="ts-dot ts-proxy"/><em>{{ t('ts.proxy') }}</em><b>{{ fmtBytes(today.proxy) }}</b>
+            </span>
+        </footer>
     </section>
 </template>

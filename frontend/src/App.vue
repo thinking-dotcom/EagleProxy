@@ -14,7 +14,7 @@ import {loadTips, tip} from "./tips";
 import {errText} from "./lib/shared";
 import {FILTER_ICONS, loadLogTemplates, nowStamp} from "./lib/logfilter";
 import {hueFor, metricGroup, MODE_HAS_LATENCY, MODE_HAS_PURITY, MODE_HAS_SPEED, SPEED_MODES, PROTOCOLS, setRegionLocale} from "./lib/metrics";
-import {clampScale, cssHex, CUSTOM_VARS, LIGHT_THEMES, readAccent, readHover, THEMES, THEME_REMAP, UI_SCALE_MAX, UI_SCALE_MIN, wearAccent, wearCustom, wearHover} from "./lib/theme";
+import {clampScale, cssHex, CUSTOM_VARS, LIGHT_THEMES, readAccent, readHover, readVeil, THEMES, THEME_REMAP, UI_SCALE_MAX, UI_SCALE_MIN, wearAccent, wearCustom, wearHover, wearVeil} from "./lib/theme";
 import {startLanguage} from "./lib/settings-meta";
 import {SMART_PICK_MINUTES, SMART_TICK_MS, pickFastestDNS, roundChoice} from "./lib/dns";
 import {warmSettingsCache} from "./components/SettingsDialog.vue";
@@ -912,6 +912,8 @@ watch(theme, t2 => {
     // which is why it is re-worn here rather than being taken off with CUSTOM_VARS.
     // 选中颜色同理。
     wearHover(readHover());
+    // 磨砂浓度也是读者的选择，换主题留着。
+    wearVeil(readVeil());
     if (t2 === 'custom' && wearCustom()) {
         wearAccent(readAccent());
         return syncWindowBackground();

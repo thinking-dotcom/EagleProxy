@@ -32,7 +32,7 @@
     --pt-fs: 11.5px;
     --pt-head-h: 24px;
     --pt-hero-pad: 10px;
-    --pt-gap: 8px;
+    --pt-gap: 5px;
 }
 
 /* =====================================================================
@@ -649,10 +649,20 @@
 }
 
 .app .rd-runtime .ts-panel {
-    padding: 0 10px 10px;
+    /* 底部不留气口：读数行贴住卡片的底边。 */
+    padding: 0 10px 0;
     border: 0;
     border-radius: 0;
     background: none;
+    /* 吃掉卡片里剩下的高度，柱子才能随窗口伸缩。 */
+    flex: 1 1 auto;
+}
+
+/* 柱图没有高度上限：窗口拉高，柱子跟着长；窗口矮，它先让。 */
+.app .rd-runtime .ts-chart {
+    flex: 1 1 auto;
+    min-height: 40px;
+    max-height: none;
 }
 
 /* 读数是一张两行的表：方向在左（一行"下行"、一行"上行"），数字与单位靠右，
@@ -806,7 +816,8 @@
 }
 
 .app .rd-runtime .rd-stats:has(.ts-chart) {
-    min-height: 96px;
+    /* 柱图常驻后这一段的高度就是柱、直连、代理三行，不再留标题行那份余量。 */
+    min-height: 82px;
 }
 
 .app .rd-runtime .rd-stats::before {
@@ -844,9 +855,10 @@
     background: none;
 }
 
-/* 三枚旋钮：字体大小、主题颜色、悬停颜色。表盘是一个圆，指针指到哪儿就
-   是哪个值，转动时指针背后那段弧跟着填满——值在区间里的位置一眼可见，
-   这正是一个指针比一排格子更擅长说的事。 */
+/* 三枚旋钮：字体大小、主题颜色、悬停颜色，加上背景图上那层磨砂的
+   浓度。表盘是一个圆，指针指到哪儿就是哪个值，转动时指针背后那段弧
+   跟着填满——值在区间里的位置一眼可见，这正是一个指针比一排格子更
+   擅长说的事。 */
 /* 旋钮与样张并排：左边三枚针，右边是它们合起来的样子。 */
 .app .look-knobs {
     display: flex;
@@ -2331,6 +2343,7 @@
 /* 外观页选中的图片铺在 .app 的最底层；设置页那一格只把 data-app-bg 挂在
    documentElement 上，图片本身从 --app-bg-image 读。 */
 .app {
+    /* 铺满窗口：窗口比例与图片不一致时，把超出的一边裁掉。 */
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
@@ -2341,22 +2354,166 @@
     background-attachment: fixed;
 }
 
-/* 图片上的每一层表面退成半透明，图从 blur 过的底色里透出来；内容区也
-   留一层同样的底，表格文字才不会直接压在照片上。 */
+/* 图片上的每一层表面退成半透明，图从 blur 过的底色里透出来。三层浓度：
+   窗口的大板用旋钮值，卡片与表头略实一档，菜单与弹窗再实一档——浮层要
+   压住下面的一切，卡片要能从板子上站起来。内容区自己不留底：表格与
+   卡片各自磨砂，再给容器加一层就是两层遮罩叠在同一块地方，比别处暗。 */
 :root[data-app-bg] .titlebar,
 :root[data-app-bg] .appnav,
 :root[data-app-bg] .statusbar,
-:root[data-app-bg] .content,
 :root[data-app-bg] .console,
 :root[data-app-bg] .conn-panel,
 :root[data-app-bg] .settings-dock,
 :root[data-app-bg] .subs-cards,
+:root[data-app-bg] .subdrop {
+    background-color: color-mix(in srgb, var(--bg-2) var(--panel-veil, 82%), transparent);
+    backdrop-filter: blur(12px) saturate(1.05);
+}
+
+/* 卡片与表头：与所在的板同一浓度，靠边框、模糊与阴影分层。
+   卡片本身不再叠一层 backdrop 模糊——它下面已经是模糊过的板子，再糊一
+   次没有收益，只有每个卡片一层合成的开销。 */
+:root[data-app-bg] .node-card,
+:root[data-app-bg] .sub-card2,
+:root[data-app-bg] .set-group,
+:root[data-app-bg] .set-nav,
+:root[data-app-bg] .set-dock-head,
+:root[data-app-bg] .hero-card,
+:root[data-app-bg] .console-head,
+:root[data-app-bg] .rd-sub-head,
+:root[data-app-bg] .about-info,
+:root[data-app-bg] .about-head,
+:root[data-app-bg] .look-box,
+:root[data-app-bg] .kind-box,
+:root[data-app-bg] .conn-row,
+:root[data-app-bg] .rs-list,
+:root[data-app-bg] .ts-panel,
+:root[data-app-bg] .subdrop-table th,
+:root[data-app-bg] .log-head {
+    background-color: color-mix(in srgb, var(--bg-2) var(--panel-veil, 82%), transparent);
+}
+
+/* 右栏里的内层卡（开关、出站模式、运行状态）不再各铺一层实底：它们站在
+   已经磨砂的栏上，再叠一层遮罩只会把空白处压得更黑。全部透明，只留边框
+   与圆角把彼此分开，栏的那层磨砂从每张卡里透出来。 */
+:root[data-app-bg] .rd-sw-card,
+:root[data-app-bg] .rd-egress,
+:root[data-app-bg] .rd-runtime,
+:root[data-app-bg] .rd-runtime .hero-card,
+:root[data-app-bg] .rd-runtime .ts-panel {
+    background-color: transparent;
+}
+
+/* 活跃连接窗口：窗口本体那层磨砂就是唯一的一层。页签栏、底栏、列表
+   条目、主题与通知卡片、出口信息与局域网两页都不再各自叠底，只留边框
+   把彼此分开。 */
+:root[data-app-bg] .conn-panel-head,
+:root[data-app-bg] .conn-panel .conn-foot,
+:root[data-app-bg] .conn-panel .conn-row,
+:root[data-app-bg] .conn-panel .theme-card,
+:root[data-app-bg] .conn-panel .notif-card,
+:root[data-app-bg] .conn-panel .lan-sheet,
+:root[data-app-bg] .conn-panel .exit-fold,
+:root[data-app-bg] .conn-panel .conn-exit-body,
+:root[data-app-bg] .conn-panel .conn-exit,
+:root[data-app-bg] .conn-panel .conn-exit-page,
+:root[data-app-bg] .conn-panel .lan-panel,
+:root[data-app-bg] .conn-panel .lan-stub,
+:root[data-app-bg] .conn-panel .lan-note,
+:root[data-app-bg] .conn-panel .lan-dock {
+    background-color: transparent;
+}
+
+/* 局域网页里的小胶囊（设备、路径、填代理那条横带）也只留描边：底子让给
+   窗口那块玻璃，选中项仍用一层悬停色的淡底说话。 */
+:root[data-app-bg] .conn-panel .lan-dock button,
+:root[data-app-bg] .conn-panel .lan-hop,
+:root[data-app-bg] .conn-panel .lan-cap {
+    background-color: transparent;
+}
+
+/* 出口信息卡（浮在状态栏上时）自己是一块磨砂玻璃；板内的纯净度块与
+   底部复制键透明，整张卡只留一层底。 */
+:root[data-app-bg] .exit-panel {
+    background-color: color-mix(in srgb, var(--bg) var(--panel-veil, 82%), transparent);
+    backdrop-filter: blur(12px) saturate(1.05);
+}
+
+:root[data-app-bg] .exit-panel .exit-purity,
+:root[data-app-bg] .exit-panel .exit-copy-all,
+:root[data-app-bg] .conn-panel .exit-purity,
+:root[data-app-bg] .conn-panel .exit-copy-all {
+    background-color: transparent;
+}
+
+/* 活跃连接窗口浮在内容之上，背后是被压暗的那一层：同样的浓度在这里
+   读起来几乎是实心。窗口自己用全局值的一档低配，玻璃感才出来。 */
+:root[data-app-bg] .conn-panel {
+    background-color: color-mix(in srgb, var(--bg-2) calc(var(--panel-veil) * 0.62), transparent);
+}
+
+/* 标题栏上的密度与视图两组按钮：底子让给标题栏那块玻璃，只留描边；
+   选中项用一层悬停色的淡底标出来，不再压一块实心板。 */
+:root[data-app-bg] .app .rd-toggle {
+    background-color: transparent;
+}
+
+:root[data-app-bg] .app .rd-toggle button.on {
+    background-color: var(--hover-bg);
+}
+
+/* 设置页的内容区把底色让给停靠面板与卡片自己：再铺一层就是两层面板
+   叠在同一块地方，页面的磨砂会整片变实。 */
+:root[data-app-bg] .set-cards {
+    background-color: transparent;
+}
+
+/* 搜索框：有背景图时不再叠第二层遮罩——它与标题栏是同一块玻璃，只靠
+   边框（聚焦再靠强调色与光晕）标出这只框的位置。 */
+:root[data-app-bg] .titlebar-search .search-field,
+:root[data-app-bg] .titlebar-search .search-field:focus-within {
+    background-color: transparent;
+}
+
+/* 编辑弹窗里的表格：磨砂留在弹窗那一层，表格与单元格透明，行线仍由原有
+   的内阴影画——每个格子各带一层底，表格就成了一块实心板。 */
+:root[data-app-bg] .editor-body .jsonform,
+:root[data-app-bg] .editor-body .jsonform>.jf-field {
+    background-color: transparent;
+}
+
+/* 浮层：菜单、下拉与弹窗与面板同一浓度。它们直接压在未模糊的内容上，
+   所以自己带一层模糊，下面的字才不会从这里透出来。 */
 :root[data-app-bg] .modal,
 :root[data-app-bg] .ctxmenu,
-:root[data-app-bg] .sub-card2,
-:root[data-app-bg] .node-card {
-    background-color: color-mix(in srgb, var(--bg-2) 78%, transparent);
+:root[data-app-bg] .egress-menu,
+:root[data-app-bg] .config-bar-menu,
+:root[data-app-bg] .rt-select-menu,
+:root[data-app-bg] .log-level-menu,
+:root[data-app-bg] .log-picker {
+    background-color: color-mix(in srgb, var(--bg-2) var(--panel-veil, 82%), transparent);
+    backdrop-filter: blur(14px) saturate(1.05);
+}
+
+/* 表格视图也同样透：容器与表头各自带一层半透明底，否则不透明的行区会把
+   内容区的磨砂整块盖住。表头的模糊把它压住的滚动行糊掉，字才不叠影。 */
+:root[data-app-bg] .table-wrap {
+    background-color: color-mix(in srgb, var(--bg-3) var(--panel-veil, 82%), transparent);
     backdrop-filter: blur(12px) saturate(1.05);
+}
+
+:root[data-app-bg] table.profiles th {
+    background-color: color-mix(in srgb, var(--bg-2) var(--panel-veil, 82%), transparent);
+    backdrop-filter: blur(12px) saturate(1.05);
+}
+
+/* 表单控件也不再各留实色底：输入框、文本域与下拉跟着磨砂走，边框负责
+   把它们从底上分出来。搜索框自己的输入域不算在内——它已经被上面那条
+   规则整只透明了。 */
+:root[data-app-bg] .app input:not([type="checkbox"]):not([type="radio"]):not(.node-search),
+:root[data-app-bg] .app textarea,
+:root[data-app-bg] .app select {
+    background-color: color-mix(in srgb, var(--bg) var(--panel-veil, 82%), transparent);
 }
 
 /* 模糊层让标题栏和内容区各自成了层叠上下文：内容区在 DOM 里靠后，就会
@@ -2430,4 +2587,76 @@
 .app .bg-pick-clear:hover {
     border-color: var(--red);
     color: var(--red);
+}
+
+/* 矮窗口（600 高是开窗的默认）：右栏的全部元素要在一屏里站住，不靠滚动。
+   每一段的留白、行高各收一档——导航从 32 落到 24，卡片的气口从 10 收到
+   8，段间距从 10 收到 8。窗口再矮时栏仍可自己滚（见 .rd-side）。 */
+@media (max-height: 660px) {
+    .app .appnav {
+        padding: 8px 10px;
+    }
+
+    .app .rd-side {
+        --rd-vgap: 8px;
+        --rd-vgap-sm: 3px;
+    }
+
+    .app .rd-nav {
+        padding-top: 6px;
+    }
+
+    .app .rd-nav-link {
+        height: 22px;
+    }
+
+    .app .rd-egress button {
+        height: 24px;
+    }
+
+    .app .rd-runtime .hero-card {
+        padding: 6px 8px;
+    }
+
+    .app .rd-runtime .ts-panel {
+        padding: 0 8px 0;
+    }
+
+    .app .rd-runtime .hero-metrics {
+        gap: 4px;
+    }
+
+    .app .rd-runtime .hero-metrics .hero-spark {
+        height: 14px;
+    }
+
+    /* 柱图常驻之后，这一段的三行也要挤进一屏：柱子吃掉卡里剩下的高度，
+       读数两行贴住卡片底部。 */
+    .app .rd-runtime .rd-stats:has(.ts-chart) {
+        min-height: 70px;
+    }
+
+    .app .rd-runtime .ts-foot {
+        font-size: 10px;
+    }
+}
+
+/* 右键菜单与子菜单：和连接窗口同一档低配的玻璃——浮在表格上，全值浓度
+   在暗背景里读起来就是实心。 */
+:root[data-app-bg] .ctxmenu {
+    background-color: color-mix(in srgb, var(--bg-2) calc(var(--panel-veil) * 0.62), transparent);
+}
+
+/* 紧凑模式下菜单也跟着列表的密度收紧：行距、字号、分隔线一起收一档。 */
+[data-density="compact"] .ctxmenu {
+    padding: 4px;
+}
+
+[data-density="compact"] .ctx-item {
+    padding: 4px 8px;
+    font-size: 11.5px;
+}
+
+[data-density="compact"] .ctx-sep {
+    margin: 4px 0;
 }
