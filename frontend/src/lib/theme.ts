@@ -62,13 +62,13 @@ export function hueHex(h: number): string {
 // — the label the settings row groups it under — not its brightness: the pale
 // entries sit beside the deep ones of their own family, and which of them pools the
 // light-theme special cases is LIGHT_THEMES's business, below.
-export const THEMES: {id: string; label: string; tone: 'cool' | 'warm' | 'custom'}[] = [
-    {id: 'dark', label: 'settings.theme.dark', tone: 'cool'},
-    {id: 'light', label: 'settings.theme.light', tone: 'cool'},
-    {id: 'nord', label: 'Nord', tone: 'cool'},
-    {id: 'dracula', label: 'Dracula', tone: 'cool'},
-    {id: 'one-dark', label: 'One Dark', tone: 'cool'},
-    {id: 'gruvbox', label: 'Gruvbox', tone: 'warm'},
+export const THEMES: { id: string; label: string; tone: 'cool' | 'warm' | 'custom' }[] = [
+    { id: 'dark', label: 'settings.theme.dark', tone: 'cool' },
+    { id: 'light', label: 'settings.theme.light', tone: 'cool' },
+    { id: 'nord', label: 'Nord', tone: 'cool' },
+    { id: 'dracula', label: 'Dracula', tone: 'cool' },
+    { id: 'one-dark', label: 'One Dark', tone: 'cool' },
+    { id: 'gruvbox', label: 'Gruvbox', tone: 'warm' },
     // Appended, never spliced in: the settings file indexes this array by position,
     // and moving an entry today would turn every theme a reader already picked into
     // a different palette tomorrow.
@@ -78,30 +78,30 @@ export const THEMES: {id: string; label: string; tone: 'cool' | 'warm' | 'custom
     // kept palette nearest in kind. The rows are no longer level — the card is drawn
     // in the picker's own order (see THEME_CARDS), and `tone` names a palette's
     // family rather than a place in a row.
-    {id: 'tokyo-night', label: 'Tokyo Night', tone: 'cool'},
-    {id: 'catppuccin', label: 'Catppuccin', tone: 'cool'},
-    {id: 'oceanic', label: 'Oceanic', tone: 'cool'},
-    {id: 'aurora', label: 'Aurora', tone: 'cool'},
-    {id: 'everforest', label: 'Everforest', tone: 'warm'},
-    {id: 'coffee', label: 'Coffee', tone: 'warm'},
-    {id: 'sunset', label: 'Sunset', tone: 'warm'},
-    {id: 'clay', label: 'Clay', tone: 'warm'},
-    {id: 'ember', label: 'Ember', tone: 'warm'},
-    {id: 'bordeaux', label: 'Bordeaux', tone: 'warm'},
-    {id: 'amber', label: 'Amber', tone: 'warm'},
-    {id: 'cinnamon', label: 'Cinnamon', tone: 'warm'},
+    { id: 'tokyo-night', label: 'Tokyo Night', tone: 'cool' },
+    { id: 'catppuccin', label: 'Catppuccin', tone: 'cool' },
+    { id: 'oceanic', label: 'Oceanic', tone: 'cool' },
+    { id: 'aurora', label: 'Aurora', tone: 'cool' },
+    { id: 'everforest', label: 'Everforest', tone: 'warm' },
+    { id: 'coffee', label: 'Coffee', tone: 'warm' },
+    { id: 'sunset', label: 'Sunset', tone: 'warm' },
+    { id: 'clay', label: 'Clay', tone: 'warm' },
+    { id: 'ember', label: 'Ember', tone: 'warm' },
+    { id: 'bordeaux', label: 'Bordeaux', tone: 'warm' },
+    { id: 'amber', label: 'Amber', tone: 'warm' },
+    { id: 'cinnamon', label: 'Cinnamon', tone: 'warm' },
     // The reader's own slot: a hue and a ground, turned into a full palette by
     // buildCustomPalette (see the effect that wears it). The id is its own place in
     // this array, indexed by the settings file like the rest — and its number is why
     // the three below are appended AFTER it rather than spliced in above: moving it
     // would open every file that chose it on a different palette. The picker draws it
     // last instead (see THEME_CARDS), which is the only place its position shows.
-    {id: 'custom', label: 'settings.theme.custom', tone: 'custom'},
+    { id: 'custom', label: 'settings.theme.custom', tone: 'custom' },
     // Three more, so the two-column card ends on a full row with the reader's own
     // palette alone in its bottom-right corner.
-    {id: 'rose-pine', label: 'Rosé Pine', tone: 'cool'},
-    {id: 'kanagawa', label: 'Kanagawa', tone: 'cool'},
-    {id: 'monokai', label: 'Monokai', tone: 'warm'},
+    { id: 'rose-pine', label: 'Rosé Pine', tone: 'cool' },
+    { id: 'kanagawa', label: 'Kanagawa', tone: 'cool' },
+    { id: 'monokai', label: 'Monokai', tone: 'warm' },
 ];
 
 // The pale palettes. App.css has one set of rules — hovers, edges, the log panel's
@@ -174,14 +174,14 @@ export const CUSTOM_VERSION_NOW = '6';
 // The three numbers the derivation works in. All of them are used: the hue tints the
 // surfaces, and the picked colour's own saturation and lightness drive the accent — so
 // a muted slate and a vivid blue are two different palettes, not one hue family.
-export function toneOf(hex: string): {h: number; s: number; l: number} {
+export function toneOf(hex: string): { h: number; s: number; l: number } {
     const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
-    if (!m) return {h: 210, s: 62, l: 62};
+    if (!m) return { h: 210, s: 62, l: 62 };
     const n = parseInt(m[1], 16);
     const r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
     const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
     const l = (max + min) / 2;
-    if (d === 0) return {h: 210, s: 0, l: Math.round(l * 100)};
+    if (d === 0) return { h: 210, s: 0, l: Math.round(l * 100) };
     const sat = d / (1 - Math.abs(2 * l - 1));
     const raw = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
     return {
@@ -226,8 +226,8 @@ export function pickedColor(p: CustomPalette): string {
 // one. The signal colours and the latency scale keep the neutral legs the built-in
 // palettes use — a clock red has to stay believable in every palette, so that is not
 // the place for cleverness.
-export function buildCustomPalette(tone: string | {h: number; s: number; l: number}): CustomPalette {
-    const {h, s, l} = typeof tone === 'string' ? toneOf(tone) : tone;
+export function buildCustomPalette(tone: string | { h: number; s: number; l: number }): CustomPalette {
+    const { h, s, l } = typeof tone === 'string' ? toneOf(tone) : tone;
     const pale = l >= 55;
     const pc = (v: number) => Math.min(100, Math.max(0, Math.round(v)));
     // A surface `step` away from the ground: down when the ground is pale, up when it
@@ -237,7 +237,7 @@ export function buildCustomPalette(tone: string | {h: number; s: number; l: numb
     // alone left a very dark ground (7% and under) with an accent at 37% and less —
     // a dim navy that fell under 2:1 against it, and every text that wore the accent
     // (chips, buttons, the port number) stopped being readable on it.
-    const acc = {h, s: pc(Math.max(45, s)), l: pc(pale ? Math.max(18, l - 32) : Math.min(88, Math.max(60, l + 30)))};
+    const acc = { h, s: pc(Math.max(45, s)), l: pc(pale ? Math.max(18, l - 32) : Math.min(88, Math.max(60, l + 30))) };
     const accent = `hsl(${acc.h}, ${acc.s}%, ${acc.l}%)`;
     const core: CustomPalette = {
         '--bg': `hsl(${h}, ${pc(s)}%, ${pc(l)}%)`,
@@ -383,6 +383,38 @@ export function wearHover(hex: string): void {
     } catch { /* private mode keeps its silence: this lasts for the run */ }
     if (hex) document.documentElement.style.setProperty(HOVER_VAR, hex);
     else document.documentElement.style.removeProperty(HOVER_VAR);
+}
+
+// ---- the selection colour ----
+// 界面里被选中的行、按钮与边框用的就是 --accent。读者调过之后换主题也要
+// 重新穿上，所以和悬停色一样单独存、单独穿，不放进 CUSTOM_VARS。
+export const ACCENT_KEY = 'accent-color';
+
+export function readAccent(): string {
+    try {
+        return window.localStorage.getItem(ACCENT_KEY) || '';
+    } catch {
+        return '';
+    }
+}
+
+export function wearAccent(hex: string): void {
+    try {
+        if (hex) window.localStorage.setItem(ACCENT_KEY, hex);
+        else window.localStorage.removeItem(ACCENT_KEY);
+    } catch { /* private mode keeps its silence */ }
+    const st = document.documentElement.style;
+    if (!hex) {
+        for (const k of ['--accent', '--accent-soft', '--accent-edge', '--on-fill']) st.removeProperty(k);
+        return;
+    }
+    const rgb = hexToRgb(hex) ?? [79, 156, 249];
+    st.setProperty('--accent', hex);
+    st.setProperty('--accent-soft', `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.16)`);
+    st.setProperty('--accent-edge', `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.45)`);
+    // 填色按钮上的字：亮色配深字，深色配白字。
+    const lum = (rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114) / 255;
+    st.setProperty('--on-fill', lum > 0.6 ? '#0d1117' : '#ffffff');
 }
 
 export const THEME_REMAP: Record<number, number> = {

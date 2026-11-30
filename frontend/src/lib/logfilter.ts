@@ -196,9 +196,11 @@ export const logMatchesFilter = (line: string, filter: string) => {
     if (filter === 'all') return true;
     // The words are matched against what the panel shows — the translated
     // wording for a marked line — so the filter keeps meaning the same thing
-    // after a language switch.
+    // after a language switch. `-` and `_` are word characters for this
+    // purpose: a boundary that let them through made "proxy-provider" match
+    // the proxy filter.
     const [, msg] = splitStamp(line);
-    return new RegExp(`(^|[^a-z])${filter}([^a-z]|$)`, 'i').test(renderLogMsg(msg));
+    return new RegExp(`(^|[^a-z0-9_-])${filter}([^a-z0-9_-]|$)`, 'i').test(renderLogMsg(msg));
 };
 
 // The level a line is shown as — one answer, for the colour it wears and for the level
@@ -230,7 +232,7 @@ export const LINE_LEVEL: Record<string, string> = {
 // the words the panel has always coloured by — they are what make one of this app's own
 // summaries ("启动失败: profile N not found") look like the failure it is — and the filter
 // reads the same two lists now, rather than a second and stricter rule of its own.
-const ERROR_WORDS = /\b(error|failed|fatal)\b|失败|错误/i;
+const ERROR_WORDS = /\b(error|failed|fatal|panic|critical|crit)\b|失败|错误/i;
 const WARN_WORDS = /\bwarn(?:ing)?\b|警告/i;
 
 // How loud each step is, for the comparison below.

@@ -16,6 +16,8 @@ export function CheckInboundPort(arg1:string,arg2:number):Promise<main.InboundPo
 
 export function CheckUpdate():Promise<update.Release>;
 
+export function ClearAppBg():Promise<void>;
+
 export function ClearCategoryLogs(arg1:string):Promise<void>;
 
 export function ClearLogs():Promise<void>;
@@ -104,6 +106,8 @@ export function ListGroups():Promise<Array<main.GroupInfo>>;
 
 export function ListProfiles(arg1:number):Promise<Array<main.ProfileInfo>>;
 
+export function LoadAppBg():Promise<string>;
+
 export function LogTemplates():Promise<Array<main.LogTemplate>>;
 
 export function MoveProfile(arg1:number,arg2:number):Promise<void>;
@@ -141,6 +145,8 @@ export function RuleSets():Promise<Array<main.RuleSetInfo>>;
 export function RunningProfile():Promise<number>;
 
 export function RunningProfileName():Promise<string>;
+
+export function SaveAppBg(arg1:string):Promise<void>;
 
 export function SaveProfileJSON(arg1:number,arg2:string):Promise<void>;
 

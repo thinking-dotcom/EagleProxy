@@ -18,6 +18,10 @@ export function CheckUpdate() {
   return window['go']['main']['App']['CheckUpdate']();
 }
 
+export function ClearAppBg() {
+  return window['go']['main']['App']['ClearAppBg']();
+}
+
 export function ClearCategoryLogs(arg1) {
   return window['go']['main']['App']['ClearCategoryLogs'](arg1);
 }
@@ -194,6 +198,10 @@ export function ListProfiles(arg1) {
   return window['go']['main']['App']['ListProfiles'](arg1);
 }
 
+export function LoadAppBg() {
+  return window['go']['main']['App']['LoadAppBg']();
+}
+
 export function LogTemplates() {
   return window['go']['main']['App']['LogTemplates']();
 }
@@ -268,6 +276,10 @@ export function RunningProfile() {
 
 export function RunningProfileName() {
   return window['go']['main']['App']['RunningProfileName']();
+}
+
+export function SaveAppBg(arg1) {
+  return window['go']['main']['App']['SaveAppBg'](arg1);
 }
 
 export function SaveProfileJSON(arg1, arg2) {

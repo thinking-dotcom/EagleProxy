@@ -10,12 +10,12 @@
 // dictionary is a page of words, and seven of them in one file is a page nobody can read.
 export type Lang = 'zh' | 'en' | 'ru' | 'fa';
 
-import {shallowRef} from 'vue';
-import {ru} from './i18n/ru';
-import {fa} from './i18n/fa';
+import { shallowRef } from 'vue';
+import { ru } from './i18n/ru';
+import { fa } from './i18n/fa';
 
 const zh: Record<string, string | string[]> = {
-'sp.systemProxy': '系统代理',
+    'sp.systemProxy': '系统代理',
     'sp.tun': 'TUN 模式',
     'sp.needNode': '请先选择并启动一个节点，再开启 TUN 或系统代理',
     'btn.start': '启用',
@@ -43,6 +43,10 @@ const zh: Record<string, string | string[]> = {
     'speed.full': '完整',
     'speed.download': '速度',
     'speed.purity': '净测',
+    'speed.latencyHint': '只测延迟',
+    'speed.fullHint': '延迟 + 速度 + 净度',
+    'speed.downloadHint': '只测速度',
+    'speed.purityHint': '只测净度',
     'btn.testCurrent': '测当前',
     'btn.testGroup': '测分组',
     'btn.reset': '重置',
@@ -240,7 +244,7 @@ const zh: Record<string, string | string[]> = {
     'settings.group.dns': 'DNS 解析',
     // where the DNS card's save button used to be: the card writes itself, and the place the
     // button stood is where that is said
-    
+
     // The smart pick: a switch that measures the resolvers and keeps the fastest of each
     // list, and the button for measuring again.
     'dns.smart': '智能优选',
@@ -331,10 +335,15 @@ const zh: Record<string, string | string[]> = {
     'settings.theme.light': '浅色',
     'settings.tone.cool': '冷色',
     'settings.tone.warm': '暖色',
-    'settings.theme.custom': '自定义',
+    'settings.theme.custom': '无',
     'settings.tone.custom': '自定义',
     'settings.customTone': '自定义色调',
     'settings.customHue': '主题颜色',
+    'settings.appBg': '背景图片',
+    'settings.appBgHint': '选择一张图片作为程序背景，重启后仍然保留',
+    'settings.appBgClear': '清除背景',
+    'settings.accentColor': '选中颜色',
+    'settings.accentColorHint': '被选中的行、按钮与边框使用的颜色。',
     'settings.hoverBg': '悬停颜色',
     'settings.customSave': '保存并应用',
     'settings.customHint': '选择颜色，整套配色由此推导。',
@@ -393,7 +402,7 @@ const zh: Record<string, string | string[]> = {
     'port.ours': '由本程序核心占用（节点运行中，正常）',
     'port.used': '被其他程序占用：',
     'port.picked': '已选空闲端口，保存后生效：',
-        'ruleset.empty': '当前配置未引用规则集',
+    'ruleset.empty': '当前配置未引用规则集',
     'ruleset.local': '本地',
     'ruleset.remote': '未下载',
     'ruleset.orphan': '未被使用',
@@ -403,9 +412,9 @@ const zh: Record<string, string | string[]> = {
     'ruleset.remove': '删除',
     'ruleset.downloadAll': '下载全部缺失',
     'ruleset.openDir': '打开规则集目录',
-    'ruleset.add': '添加规则',
+    'ruleset.add': '补充文件',
     'ruleset.addCat': '添加规则集类目',
-    'ruleset.general': '其他规则 · 规则集',
+    'ruleset.general': '其他规则',
     'dlg.rsAdd.title': '添加规则',
     'dlg.rsAdd.country': '适用于哪个国家/地区',
     'dlg.rsAdd.countryPh': '如 日本 或 JP；留空则按文件名识别',
@@ -456,7 +465,6 @@ const zh: Record<string, string | string[]> = {
     'hk.clashRow': '该组合已被其他条目占用：',
     'hk.clashTaken': '该组合已被系统或其他程序占用：',
     'hk.clashHint': '请更换组合键。',
-    'cfg.fakedns': 'FakeDNS',
     'cfg.active_routing': '当前路由',
     'cfg.mw_size': '窗口尺寸',
     'cfg.conn_stat': '连接统计',
@@ -475,7 +483,7 @@ const zh: Record<string, string | string[]> = {
     'cfg.vpn_bypass_white': '绕过名单模式',
     // the TUN card's note: its dimmed rows are the ones the builder writes only for a
     // tun front-end, so until TUN is on they are settings for something not running
-        'cfg.check_include_pre': '检查前置规则',
+    'cfg.check_include_pre': '检查前置规则',
     'cfg.sp_format': '代理格式',
     'cfg.sub_clear': '更新前清空',
     'cfg.sub_insecure': '订阅跳过证书',
@@ -628,9 +636,8 @@ const zh: Record<string, string | string[]> = {
     // ellipsises whatever does not fit, so a rule stated there was a rule half-shown;
     // these read under the field instead, where there is a line to spare.
     'hint.core_box_cache_file': '将域名与 FakeIP 映射写入数据目录的 cache.db；关闭后核心每次重启都会重建映射，已缓存的 FakeIP 将失效，相关连接按地址分流或失败，直至缓存过期。',
-    'hint.fakednsUnsupported': '当前双进程 TUN 架构下 FakeDNS 不会生效：核心配置里没有可用的 tun 入站来应答。开关仅为兼容旧配置保留。',
-    'hint.ipv6_auto': '开启（默认）：按网络能力自动选择协议，无 IPv6 时仅用 IPv4（TUN 地址、AAAA 返回、出口解析策略一并跟随）；关闭：不探测、不替换配置，完全由下方开关与路由卡策略决定。',
-    'hint.vpn_ipv6': '自动探测开启时，仅在网络支持 IPv6 时为网卡分配地址；关闭时由本开关决定。MTU 下限 1280 始终遵循本开关。',
+    'hint.ipv6_auto': '开启时自动探测网络是否支持 IPv6，并据此调整 TUN 地址与解析策略；关闭时不探测，由下方开关与路由策略决定。',
+    'hint.vpn_ipv6': '是否给 TUN 网卡分配 IPv6 地址；自动探测开启时，网络不支持则不分。',
     'btn.enable': '启用',
     'btn.prev': '上一项',
     'btn.next': '下一项',
@@ -665,6 +672,7 @@ const zh: Record<string, string | string[]> = {
     // The first two were being used without ever being defined, so the status bar said
     // "sub.updated" — a key is what tip() falls back to.
     'sub.updated': '订阅已更新',
+    'sub.pull': '拉取订阅',
     'sub.urlCopied': '订阅链接已复制',
     'sub.busy': '有节点操作正在进行，请稍后再更新订阅',
     'sub.updatedAll': '全部订阅已更新',
@@ -867,6 +875,12 @@ const zh: Record<string, string | string[]> = {
     'rd.theme': '主题',
     'rd.notif': '通知中心',
     'notif.empty': '暂无通知',
+    'common.loading': '加载中…',
+    // TUN 协议栈的四个答案：设置页下拉框上的显示名。
+    'tun.stack.gvisor': 'gvisor（用户态栈）',
+    'tun.stack.system': 'system（系统栈）',
+    'tun.stack.mixed': 'mixed（混合栈）',
+    'tun.stack.sing': 'Sing 15（内置栈）',
     // 侧栏里的流量统计：每小时走了多少，分别走了哪条路。
     'ts.title': '流量统计',
     'ts.direct': '直连',
@@ -904,6 +918,10 @@ const en: Record<string, string | string[]> = {
     'speed.full': 'Full Test',
     'speed.download': 'Speed Test',
     'speed.purity': 'Purity Test',
+    'speed.latencyHint': 'Latency only',
+    'speed.fullHint': 'Latency + speed + purity',
+    'speed.downloadHint': 'Speed only',
+    'speed.purityHint': 'Purity only',
     'btn.testCurrent': 'Test Selected',
     'btn.testGroup': 'Test Group',
     'btn.reset': 'Reset',
@@ -1064,7 +1082,7 @@ const en: Record<string, string | string[]> = {
     'settings.group.ui': 'Interface',
     'settings.group.hotkeys': 'Global hotkeys',
     'settings.group.dns': 'DNS resolution',
-    
+
     'hotkeys.note': 'Click, then press the keys; a modifier is required (F1–F24 may stand alone); Backspace clears.',
     'settings.group.misc': 'Other',
     'settings.dataDir': 'Data directory (nekoray layout; relative paths resolve from the app folder)',
@@ -1097,14 +1115,19 @@ const en: Record<string, string | string[]> = {
     'settings.theme.light': 'Light',
     'settings.tone.cool': 'Cool',
     'settings.tone.warm': 'Warm',
-    'settings.theme.custom': 'Custom',
+    'settings.theme.custom': 'None',
     'settings.tone.custom': 'Custom',
     'settings.customTone': 'Custom palette',
     'settings.customHue': 'Theme colour',
+    'settings.appBg': 'Background image',
+    'settings.appBgHint': 'Pick an image for the app background; it is kept across restarts',
+    'settings.appBgClear': 'Clear background',
+    'settings.accentColor': 'Selection colour',
+    'settings.accentColorHint': 'Colour of selected rows, buttons and outlines.',
     'settings.hoverBg': 'Hover colour',
     'settings.customSave': 'Save & apply',
     'settings.customHint': 'Pick a colour; the whole palette is derived from it.',
-    'settings.uiFontHint': 'Click or drag the cells to size the text; double-click follows the system. Text still scales with window width.',
+    'settings.uiFontHint': 'Click or drag the knob to size the text; double-click follows the system. Text still scales with window width.',
     'settings.extraCores': 'External core paths',
     'settings.uwp': 'UWP loopback',
     'settings.uwpHint': 'Allow UWP apps to reach the local proxy port (one admin prompt).',
@@ -1186,7 +1209,7 @@ const en: Record<string, string | string[]> = {
     'port.ours': 'Held by this app’s core (node running; normal)',
     'port.used': 'Held by something else: ',
     'port.picked': 'Free port picked; applies on save:',
-        'ruleset.empty': 'No rule sets referenced',
+    'ruleset.empty': 'No rule sets referenced',
     'ruleset.local': 'on disk',
     'ruleset.remote': 'not downloaded',
     'ruleset.orphan': 'unused',
@@ -1196,9 +1219,9 @@ const en: Record<string, string | string[]> = {
     'ruleset.remove': 'Remove',
     'ruleset.downloadAll': 'Download all missing',
     'ruleset.openDir': 'Open the rule-set directory',
-    'ruleset.add': 'Add rules',
+    'ruleset.add': 'Add files',
     'ruleset.addCat': 'Add a new rule-set category',
-    'ruleset.general': 'Other rules · Rule sets',
+    'ruleset.general': 'Other rules',
     'dlg.rsAdd.title': 'Add rules',
     'dlg.rsAdd.country': 'Which country or region',
     'dlg.rsAdd.countryPh': 'e.g. Japan or JP; empty reads the tag',
@@ -1241,7 +1264,6 @@ const en: Record<string, string | string[]> = {
     'hk.clashRow': 'This combination is already used by another entry: ',
     'hk.clashTaken': 'This combination is already taken by the system or another app: ',
     'hk.clashHint': 'Press a different combination.',
-    'cfg.fakedns': 'FakeDNS',
     'cfg.active_routing': 'Active routing',
     'cfg.mw_size': 'Window size',
     'cfg.conn_stat': 'Connection statistics',
@@ -1258,7 +1280,7 @@ const en: Record<string, string | string[]> = {
     'cfg.vpn_bypass_process': 'Bypass processes',
     'cfg.vpn_bypass_cidr': 'Bypass CIDR',
     'cfg.vpn_bypass_white': 'Bypass allow-list mode',
-        'cfg.check_include_pre': 'Check prefix rules',
+    'cfg.check_include_pre': 'Check prefix rules',
     'cfg.sp_format': 'Proxy format',
     'cfg.sub_clear': 'Clear before update',
     'cfg.sub_insecure': 'Skip cert (subscriptions)',
@@ -1385,9 +1407,8 @@ const en: Record<string, string | string[]> = {
     'warn.both': 'is in both the proxy and direct lists; the proxy list wins',
     'hint.custom_route': 'Global custom rules (sing-box rules JSON), matched after the profile’s own rules and before the six lists; rule mode only.',
     'hint.core_box_cache_file': 'Persists the domain-to-FakeIP mapping in cache.db under the data directory. When disabled, the core rebuilds the mapping on every restart; cached FakeIPs go stale, so affected connections fall back to address routing or fail until the cache expires.',
-    'hint.fakednsUnsupported': 'FakeDNS has no effect under the current two-process TUN setup: the core config has no tun inbound to answer from. The switch is kept for older settings files.',
-    'hint.ipv6_auto': 'On (default): protocol follows network capability; without IPv6, IPv4 only (TUN address, AAAA answers and outbound strategy follow). Off: no probing or config substitution; the switches below and the routing card decide.',
-    'hint.vpn_ipv6': 'With auto-detection on, the adapter gets an IPv6 address only when the network supports IPv6; with it off, this switch decides. The 1280 MTU floor always follows this switch.',
+    'hint.ipv6_auto': 'On: the network is probed for IPv6, and TUN addresses and DNS strategy follow the result. Off: no probing; the switches below and the routing policy decide.',
+    'hint.vpn_ipv6': 'Whether the TUN adapter is given an IPv6 address; with auto-detection on, only when the network supports it.',
     'btn.enable': 'Enable',
     'btn.prev': 'Previous',
     'btn.next': 'Next',
@@ -1420,6 +1441,7 @@ const en: Record<string, string | string[]> = {
     'sub.expire': 'Expires',
     'sub.nodes': 'nodes',
     'sub.updated': 'Subscription updated',
+    'sub.pull': 'Pull subscription',
     'sub.urlCopied': 'Subscription link copied',
     'sub.busy': 'A node action is in progress — try updating the subscription again shortly',
     'sub.updatedAll': 'All subscriptions updated',
@@ -1617,6 +1639,12 @@ const en: Record<string, string | string[]> = {
     'rd.theme': 'Theme',
     'rd.notif': 'Notifications',
     'notif.empty': 'No notifications',
+    'common.loading': 'Loading…',
+    // The four answers for the TUN stack, as the settings select shows them.
+    'tun.stack.gvisor': 'gvisor (userspace stack)',
+    'tun.stack.system': 'system (system stack)',
+    'tun.stack.mixed': 'mixed (mixed stack)',
+    'tun.stack.sing': 'Sing 15 (built-in stack)',
     // The traffic chart in the rail: the bytes of each hour, and the route
     // each of them took.
     'ts.title': 'Traffic',
@@ -1625,7 +1653,7 @@ const en: Record<string, string | string[]> = {
     'ts.today': 'Today',
 };
 
-const dicts: Record<Lang, Record<string, string | string[]>> = {zh, en, ru, fa};
+const dicts: Record<Lang, Record<string, string | string[]>> = { zh, en, ru, fa };
 
 // A ref rather than a plain variable, so every t() called inside a render effect or
 // a computed depends on the language and one switch repaints every word — including
@@ -1725,7 +1753,7 @@ const ALL: Lang[] = ['zh', 'en', 'ru', 'fa'];
 // own zero value already means (see langFromCode), so "no match" and "Chinese" are
 // the same answer rather than two different ones.
 export function systemLang(): Lang {
-    const nav: (Navigator & {userLanguage?: string}) | undefined =
+    const nav: (Navigator & { userLanguage?: string }) | undefined =
         typeof navigator === 'undefined' ? undefined : navigator;
     const raw = nav?.languages?.[0] || nav?.language || nav?.userLanguage || '';
     const code = raw.toLowerCase().split(/[-_]/)[0];

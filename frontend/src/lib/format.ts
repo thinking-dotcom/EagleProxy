@@ -7,6 +7,13 @@ export function fmtBytes(n: number): string {
         v /= 1024;
         i++;
     }
+    // 四舍五入后再看一次：1023.96 B 会写成 “1024 B”、0.9999 MB 会写成
+    // “1024.0 KB”——数值已经跨到下一个单位，单位却停在原地。
+    const shown = i === 0 ? Math.round(v) : Math.round(v * 10) / 10;
+    if (shown >= 1024 && i < units.length - 1) {
+        v /= 1024;
+        i++;
+    }
     return `${v.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
 }
 

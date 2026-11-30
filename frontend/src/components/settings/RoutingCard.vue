@@ -132,7 +132,7 @@ const onAppend = (k: string, v: string) => emit('append', k, v);
         <p class="rt-rail-note">{{ t(`routing.modeHint.${egress}`) }}</p>
     </section>
 
-    <div v-if="!form" class="hint">加载中…</div>
+    <div v-if="!form" class="hint">{{ t('common.loading') }}</div>
     <div v-else class="rt-body">
         <!-- The profile-wide answers in one frame of label→control rows:
             sniffing turns a connection into a domain, the two strategies

@@ -3,7 +3,7 @@ import {main} from '../../wailsjs/go/models';
 import {t} from '../i18n';
 import {fmtBytes} from '../lib/format';
 import {hueForProtocol, isGoodPurity, isGoodSpeed, latencyClass, latencyText, purityClass, purityText, speedCell, speedClass, trafficCell} from '../lib/metrics';
-import {ThumbUpFilled} from '../lib/icons';
+import {ThumbUpFilled, BadgeCheckFilled} from '../lib/icons';
 import NodeName from '../components/NodeName.vue';
 
 defineProps<{
@@ -13,6 +13,9 @@ defineProps<{
     // Whether the upload direction is measured (settings: 上传测速). Off, the card
     // does not print a ↑ reading that would always be a dash.
     uploadTest: boolean;
+    // What to say when the list is empty: a group with no nodes and a search that
+    // matched nothing are different news (see App.vue).
+    emptyText?: string;
 }>();
 const emit = defineEmits<{
     select: [id: number];
@@ -20,16 +23,17 @@ const emit = defineEmits<{
     ctx: [e: MouseEvent, id: number];
 }>();
 
-// The same mark the table puts in its left gutter, for the same reason and under the
-// same rule: a download among the best of its column, or an address the risk services
-// have nothing against. It lived only in ProfileRow, so a good node wore the mark as a
-// row and lost it as a card — the two views were reading the same list and saying
-// different things about it.
-const good = (p: main.ProfileInfo) => isGoodSpeed(p.downSpeed) || isGoodPurity(p.purity);
+// The card has room for both marks: a fast download wears the thumb, a clean
+// address wears the shield. The table's gutter has one seat and takes the thumb
+// first (see ProfileRow).
+const fast = (p: main.ProfileInfo) => isGoodSpeed(p.downSpeed);
+const clean = (p: main.ProfileInfo) => isGoodPurity(p.purity);
 </script>
 
 <template>
     <div class="node-grid">
+        <!-- 空态：表格视图有占位行，卡片视图也得说一句，否则整片空白。 -->
+        <div v-if="!profiles.length && emptyText" class="node-grid-empty">{{ emptyText }}</div>
         <!-- The card wears the table's own colours (see the .node-card rules): the
              name in the ink the name column uses, the protocol in its own hue —
              the same hueForProtocol the badge in the table's first column takes. -->
@@ -39,7 +43,8 @@ const good = (p: main.ProfileInfo) => isGoodSpeed(p.downSpeed) || isGoodPurity(p
              @click="emit('select', p.id)" @dblclick="emit('start', p.id)"
              @contextmenu="emit('ctx', $event, p.id)">
             <div class="node-card-head">
-                <ThumbUpFilled v-if="good(p)" class="card-ok"/>
+                <ThumbUpFilled v-if="fast(p)" class="card-ok"/>
+                <BadgeCheckFilled v-if="clean(p)" class="card-ok"/>
                 <b><NodeName :name="p.name"/></b>
                 <em>{{ p.type }}</em>
             </div>

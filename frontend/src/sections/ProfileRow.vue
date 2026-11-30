@@ -9,7 +9,7 @@ import {t} from '../i18n';
 import {hueFor, hueForProtocol, latencyClass, latencyText, isGoodPurity, isGoodSpeed, purityClass, purityText, speedCell, speedClass, trafficCell} from '../lib/metrics';
 import {fmtBytes} from '../lib/format';
 import NodeName from '../components/NodeName.vue';
-import {ThumbUpFilled} from '../lib/icons';
+import {ThumbUpFilled, BadgeCheckFilled} from '../lib/icons';
 
 const props = defineProps<{
     p: main.ProfileInfo;
@@ -33,15 +33,11 @@ const emit = defineEmits<{
 // closing over the row, so they stay reference-stable across renders.
 const rowClass = () => [props.selected ? 'selected' : '', props.running ? 'running' : ''].join(' ');
 
-// Whether this node earns the mark: a fast download or a clean address — either one.
-// Latency is not part of it any more, and neither is upload: a node can answer in 20ms
-// and still move nothing, and a low round trip is the cheapest thing a node can claim.
-// What the mark is worth is a line that carries traffic quickly through an address the
-// risk services have nothing against. It is drawn once, in the gutter down the table's
-// left edge, because it answers "is this node good" — a fact about the row, not about
-// a column.
-const good = computed(() =>
-    isGoodSpeed(props.p.downSpeed) || isGoodPurity(props.p.purity));
+// 优秀的速度与优秀的净度各自回到自己的列里，一个格子戴一枚：两者互不占位，
+// 同一节点可以同时戴上点赞（速度）和徽章（净度）。
+const fast = computed(() => isGoodSpeed(props.p.downSpeed));
+const fastUp = computed(() => isGoodSpeed(props.p.upSpeed, true));
+const clean = computed(() => isGoodPurity(props.p.purity));
 
 // The speed cell is a figure and its unit: "5.34 MB/s". The prototype reads a
 // column of numbers as numbers with the unit receding, so the two are separate
@@ -65,10 +61,6 @@ const speedParts = (v: number) => {
             colour. --tab-hue stays beside it as the fallback, the subscription's
             own hue, for anything the protocol table does not name. -->
         <td class="type" :style="{'--tab-hue': hueFor(p.gid), '--proto-hue': hueForProtocol(p.type)}">
-            <!-- The mark sits in the gutter the first column keeps on its left,
-                 as tall as the row: one bigger sign for the whole node, not a
-                 small one in each of the three cells it used to decorate. -->
-            <span v-if="good" class="ok-mark"><ThumbUpFilled class="ic"/></span>
             <span class="type-tag" :data-proto="p.type.toLowerCase()">{{ p.type }}</span>
         </td>
         <td class="name" :title="p.name"><NodeName :name="p.name"/></td>
@@ -80,10 +72,10 @@ const speedParts = (v: number) => {
             <span class="lat-badge">{{ latencyText(p.latency) }}</span>
         </td>
         <td class="speed" :class="speedClass(p.downSpeed)" :title="p.report || ''">
-            <span>{{ speedParts(p.downSpeed).v }}</span><span class="unit" v-if="speedParts(p.downSpeed).u"> {{ speedParts(p.downSpeed).u }}</span>
+            <span>{{ speedParts(p.downSpeed).v }}</span><span class="unit" v-if="speedParts(p.downSpeed).u"> {{ speedParts(p.downSpeed).u }}</span><ThumbUpFilled v-if="fast" class="cell-ok"/>
         </td>
         <td class="speed" :class="speedClass(p.upSpeed, true)" :title="p.report || ''">
-            <span>{{ speedParts(p.upSpeed).v }}</span><span class="unit" v-if="speedParts(p.upSpeed).u"> {{ speedParts(p.upSpeed).u }}</span>
+            <span>{{ speedParts(p.upSpeed).v }}</span><span class="unit" v-if="speedParts(p.upSpeed).u"> {{ speedParts(p.upSpeed).u }}</span><ThumbUpFilled v-if="fastUp" class="cell-ok"/>
         </td>
         <td class="ptraffic"
             :title="p.up || p.down ? t('traffic.upDown', fmtBytes(p.up), fmtBytes(p.down)) : ''">
@@ -93,7 +85,7 @@ const speedParts = (v: number) => {
              purity sweep. The number is the whole cell, so it wears the same bands
              the exit panel uses for its purity. -->
         <td class="purity" :class="purityClass(p.purity)" :title="p.report || ''">
-            {{ purityText(p.purity) }}
+            {{ purityText(p.purity) }}<BadgeCheckFilled v-if="clean" class="cell-ok"/>
         </td>
         <td class="pgroup">{{ p.group || '-' }}</td>
     </tr>

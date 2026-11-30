@@ -42,10 +42,8 @@ const tunIdle = computed(() => props.tunOn ? '' : ' tun-idle');
 // come to disagree about it.
 const vpnMtu = computed(() => Math.max(Number(props.obj.vpn_mtu ?? 1500) || 1500, props.obj.vpn_ipv6 ? 1280 : 1000));
 
-// The cache file is written for store_fakeip, so with FakeDNS off there is nothing in
-// it to keep. Two conditions share one class: .tun-idle says "written only where
-// conditions hold that do not at the moment", and both of them come to the same thing.
-const cacheIdle = computed(() => props.tunOn && !!props.obj.fakedns ? '' : ' tun-idle');
+// 缓存文件只在 TUN 运行时有用：不跑网卡时这一行变暗。
+const cacheIdle = computed(() => props.tunOn ? '' : ' tun-idle');
 
 // The box keeps what is being typed and the clamp is applied when the field settles
 // (blur, or Enter). Clamping on every keystroke made the box unusable: the first
@@ -103,10 +101,10 @@ const flag = (key: string) => (e: Event) =>
 // field out — it only exists on a core new enough to have it, which is why the
 // version is asked once here and the option stands down when it does not.
 const TUN_STACKS = [
-    {value: 0, label: 'gvisor（用户态栈）'},
-    {value: 1, label: 'system（系统栈）'},
-    {value: 2, label: 'mixed（混合栈）'},
-    {value: 3, label: 'Sing 15（内置栈）'},
+    {value: 0, key: 'tun.stack.gvisor'},
+    {value: 1, key: 'tun.stack.system'},
+    {value: 2, key: 'tun.stack.mixed'},
+    {value: 3, key: 'tun.stack.sing'},
 ];
 // A version at or above 1.15 is where sing-tun ships its own TCP/IP stack; anything
 // unanswerable reads as older, the side the option stands down on. Handed down rather
@@ -208,9 +206,9 @@ defineExpose({flushDraft});
                 <option v-for="st in TUN_STACKS" :key="st.value" :value="st.value"
                         :disabled="st.value === 3 ? !nativeStack : nativeStack"
                         :title="st.value === 3
-                            ? (nativeStack ? st.label : t('hint.vpn_impl_old'))
-                            : (nativeStack ? t('hint.vpn_impl_gone') : st.label)">
-                    {{ st.label }}
+                            ? (nativeStack ? t(st.key) : t('hint.vpn_impl_old'))
+                            : (nativeStack ? t('hint.vpn_impl_gone') : t(st.key))">
+                    {{ t(st.key) }}
                 </option>
             </select>
         </div>
@@ -274,23 +272,8 @@ defineExpose({flushDraft});
                 <input type="checkbox" :checked="obj.keep_tun_front !== false" @change="flag('keep_tun_front')($event)"/>
             </label>
         </div>
-        <!-- The two-process TUN keeps its adapter in a separate front-end whose DNS is
-            a fixed hop to the main core; the main core carries no tun inbound, so a
-            fakeip server has nowhere to answer. The switch is kept (and disabled)
-            rather than dropped: a settings file from an older build still carries the
-            key, and saying why it does nothing is better than it silently lying. -->
-        <div :class="`jf-field${tunIdle}`">
-            <label :title="t('hint.fakednsUnsupported')">{{ t('cfg.fakedns') }}</label>
-            <label class="jf-check">
-                <input type="checkbox" :checked="!!obj.fakedns" disabled
-                       :title="t('hint.fakednsUnsupported')"/>
-            </label>
-        </div>
-        <!-- Beside the switch it is about rather than with the other
-            core_box_* keys in the core card: what it holds is the
-            FakeIP mapping, and a reader who turns FakeDNS on is the one
-            who wants it. The dependency is the reason it dims on two
-            conditions rather than one. -->
+        <!-- 放在它依赖的开关旁边，而不是核心卡里的 core_box_* 行：
+             缓存文件只在 TUN 运行时有用。 -->
         <div :class="`jf-field${cacheIdle}`">
             <label :title="t('hint.core_box_cache_file')">{{ t('cfg.core_box_cache_file') }}</label>
             <label class="jf-check">

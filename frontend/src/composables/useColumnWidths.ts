@@ -1,8 +1,8 @@
 // The node table's column widths, frozen once per data set — extracted from
 // App.tsx (the writeColumnWidths / measureColumns block and its three effects).
-import {onBeforeUnmount, onMounted, watch, type Ref} from 'vue';
-import type {main} from '../../wailsjs/go/models';
-import {RESIZE_SETTLE_MS, speedCell, TEXT_COLS, trafficCell} from '../lib/metrics';
+import { onBeforeUnmount, onMounted, watch, type Ref } from 'vue';
+import type { main } from '../../wailsjs/go/models';
+import { RESIZE_SETTLE_MS, latencyText, purityText, speedCell, trafficCell } from '../lib/metrics';
 
 // A text column is drawn at the width of its longest value, and that is the whole
 // rule: the reader came to this table to read what the subscription handed over, and a
@@ -11,6 +11,26 @@ import {RESIZE_SETTLE_MS, speedCell, TEXT_COLS, trafficCell} from '../lib/metric
 // than a monitor — not a width the normal list ever meets: the hostnames a subscription
 // carries run to about three hundred pixels.
 const MAX_TEXT_W = 640;
+
+// 名称与地址是这张表仅有的两条伸缩列：窗口的余量先给地址，再给名称；窗口变窄
+// 时先压地址、再压名称。其余列（包括订阅名）都按自己内容的宽度画，不参与伸缩。
+const FLEX_ADDR = 2;
+const FLEX_NAME = 1;
+// 压到这两个宽度就停：再窄的话地址和名字只剩省略号，还不如让表格横向滚动。
+const MIN_ADDR = 120;
+const MIN_NAME = 80;
+
+// 动态数值列的默认宽度（按列号）：延迟、下行、上行、流量、净度。这些格子里的
+// 数要测过才有，空表和刚测得第一个值之间若只按内容量，列宽会在读数到达时突然
+// 跳一下；按各列典型的最长读数预留，空表就是读数到来后的宽度。真正更长的读数
+// 仍由测量擑开。数字与项目里其它宽度的像素同一基准。
+const METRIC_FLOORS: Record<number, number> = {
+    6: 74,  // 延迟：「999 ms」带徽章
+    7: 84,  // 下行速度：「999.9 MB/s」
+    8: 84,  // 上行速度
+    9: 152, // 流量：「↑ 999.9 MB / ↓ 999.9 MB」
+    10: 58, // 净度：「100%」加优秀标记
+};
 
 export function useColumnWidths(deps: {
     tableRef: Ref<HTMLTableElement | null>;
@@ -43,25 +63,26 @@ export function useColumnWidths(deps: {
     // so a plain window resize runs this with a ratio of 1: the write is a pure
     // redistribution over the new width, which is why the table tracks the window edge
     // frame for frame.)
-    const natural: {current: {widths: number[]; caps: number[]; fs: number} | null} = {current: null};
+    const natural: { current: { widths: number[]; caps: number[]; fs: number } | null } = { current: null };
     // The widest metric text seen since the last calibration, as the signature
     // the widening watcher below compares against: bytes in one unit are the
     // same length wide, so a counter counting up inside "MB" is noiseless,
     // while data arriving, a unit step and a reset are all strokes.
-    const metricSig: {current: number} = {current: 0};
+    const metricSig: { current: number } = { current: 0 };
 
     // The width the table has to live in: the scroller's own width. The table is
-    // never drawn wider than it (see writeColumnWidths — a narrow window shrinks
-    // the columns rather than cutting one off), so the two are the same number and
-    // the scroller's is the one that answers.
+    // drawn at this width while the name/address pair can still absorb the
+    // difference, and wider (with the scroller taking over) only once both have
+    // reached their floors.
     const containerWidth = (t: HTMLTableElement) => {
         const scroller = t.closest('.table-wrap') as HTMLElement | null;
         return Math.max(1, (scroller ? scroller.clientWidth : t.clientWidth));
     };
 
-    // The half of the column logic that writes rather than measures: ten numbers divided
-    // into ten shares and written onto ten cells. Nothing here reads the layout, so a
-    // caller that already has the widths can run it every frame of a window resize.
+    // The half of the column logic that writes rather than measures: the widths
+    // measured above, distributed over the room the table has. Nothing here reads the
+    // layout, so a caller that already has the widths can run it every frame of a
+    // window resize.
     const writeColumnWidths = (widths: number[], drawn: number) => {
         const t = deps.tableRef.value;
         if (!t) return;
@@ -70,59 +91,40 @@ export function useColumnWidths(deps: {
         // belong to are not the columns on screen, and writing them would put one
         // group's shares onto another's headings.
         if (ths.length !== widths.length) return;
-        const total = widths.reduce((x, y) => x + y, 0) || 1;
-        const surplus = drawn - total;
-        if (surplus <= 0) {
-            // The window is narrower than the table's own content. It used to halve the
-            // text columns first and then, still short, draw everything at those floors
-            // — which is how a subscription of long hostnames came out as a table of
-            // four characters per name: every column narrower than its own value, with
-            // the reader told nothing about it. A column is drawn at the width of its
-            // longest value (the two that have no natural length stop at MAX_TEXT_W),
-            // and when that does not fit the window the table is drawn at that width and
-            // scrolls sideways, where the whole value is one turn of the wheel away —
-            // not a field cut to a hint in a table that pretends to fit.
-            const out = widths.map((w, i) => (TEXT_COLS.has(i) ? Math.min(w, MAX_TEXT_W) : w));
-            // A hair for the protocol column: its badge is one unbreakable word measured
-            // to the pixel, and the percentage written back is rounded to two decimals —
-            // a tenth of a pixel short is enough to cut "AnyTLS" down to "AnyT…".
-            out[0] += 1;
-            ths.forEach((th, i) => {
-                th.style.width = out[i].toFixed(0) + 'px';
-            });
-            t.style.width = out.reduce((x, y) => x + y, 0).toFixed(0) + 'px';
-            return;
+
+        // 固定列各守自己内容的宽度，剩下的空间只给名称与地址两列。
+        const fixed = widths.reduce((sum, w, i) => (i === FLEX_ADDR || i === FLEX_NAME ? sum : sum + w), 0);
+        let addr = widths[FLEX_ADDR] ?? 0;
+        let name = widths[FLEX_NAME] ?? 0;
+        const avail = drawn - fixed;
+        const want = addr + name;
+        if (avail < want) {
+            // 变窄：地址先缩，到下限后轮到名称。下限不能比自然宽度还大，否则短名字
+            // 反而会被“压”宽。
+            const addrMin = Math.min(MIN_ADDR, addr);
+            const nameMin = Math.min(MIN_NAME, name);
+            let over = want - avail;
+            const cutAddr = Math.min(over, Math.max(0, addr - addrMin));
+            addr -= cutAddr;
+            over -= cutAddr;
+            if (over > 0) name = Math.max(nameMin, name - over);
+        } else {
+            // 变宽：地址先长（到 MAX_TEXT_W 为止），剩下的给名称。
+            let spare = avail - want;
+            const growAddr = Math.min(spare, Math.max(0, MAX_TEXT_W - addr));
+            addr += growAddr;
+            name += spare - growAddr;
         }
-        // There is room to give out, and it all goes to the text columns: a field is
-        // drawn at the width of the longest value it has, and no wider. That is what a
-        // column of figures asks for — 443, tcp, TLS and 28 ms say everything they have
-        // to say at their own width — while the name, the address and the subscription
-        // are the three whose values have no length at all (a hostname can be anything),
-        // and the three that ellipsise when the window is narrow.
-        //
-        // The live columns used to take up to half again their content first (see
-        // LIVE_SLACK): headroom for a rate that grows while it counts, so a cell that
-        // went from "0 B/s" to "18.42 MB/s" would not be cropped under a frozen share.
-        // The measurement folds the widest cell of the column in, so the crop it was
-        // guarding against is already answered at measure time — and in exchange every
-        // numeric column was drawn wider than any number it ever held, which is the
-        // empty quarter of each cell the reader sees between the figures.
-        // The table is back to filling the window: the sideways scroll it may have been
-        // given a moment ago is dropped with it.
-        t.style.width = '';
-        const textNeed = ths.reduce((a, _, i) => a + (TEXT_COLS.has(i) ? widths[i] : 0), 0);
+        // 名字与地址都到下限仍放不下时，表格按内容宽度画并横向滚动；
+        // 否则正好铺满容器。向下取整，免得四舍五入多出一像素的滚动条。
+        const total = fixed + addr + name;
         ths.forEach((th, i) => {
-            // The protocol column takes one pixel more than its own content for the same
-            // reason the squeeze gives it one: its badge is one unbreakable word, and the
-            // percentage below is rounded to a tenth of a pixel.
-            const base = widths[i] + (i === 0 ? 1 : 0);
-            const px = TEXT_COLS.has(i) && textNeed > 0
-                ? base + surplus * (widths[i] / textNeed)
-                : base;
-            th.style.width = (px / drawn * 100).toFixed(2) + '%';
+            // 协议列多给一像素：它的徽章是一个不可断的词，百分比/小数取舍差一像素
+            // 就会把 “AnyTLS” 截成 “AnyT…”。
+            const w = i === FLEX_ADDR ? addr : i === FLEX_NAME ? name : widths[i] + (i === 0 ? 1 : 0);
+            th.style.width = w.toFixed(2) + 'px';
         });
-        // No min-width is written, and none is wanted: a floor here would put the
-        // overflow back, and the table would stop shrinking with the window.
+        t.style.width = Math.floor(total) + 'px';
     };
 
     // The measurement itself, taken at the two moments that need it: the list arriving
@@ -190,6 +192,11 @@ export function useColumnWidths(deps: {
         }
         const prevLayout = t.style.tableLayout;
         const prevWidth = t.style.width;
+        // 上一次分配写进 th 的像素宽度也要先摘掉：auto 布局仍把 width 当建议值，
+        // 不清掉的话，被伸缩过的地址列会把自己的旧宽度当成“自然宽度”，下次测量
+        // 只会把它记得更牢（宽窗口下粘在 640，窄窗口下又压得太狠）。
+        const prevThWidths = ths.map(th => th.style.width);
+        ths.forEach(th => { th.style.width = ''; });
         // max-content is what asks for the natural width: without it the auto layout
         // would hand back the widths the current container allows, and a container
         // that is mid-gutter would be measured instead of the content.
@@ -208,14 +215,21 @@ export function useColumnWidths(deps: {
         // squeezed below the width of the word that names it, or the heading is the
         // first thing the squeeze eats. Measured off the word itself — a header cell's
         // box is the whole column, so its own rect says nothing about its caption.
+        // A sorted column's caption also carries its mark (see .sort-mark), which the
+        // canvas cannot see: its margin is not in the text. The box is measured under
+        // the max-content layout above, where it is the caption's own width, so the
+        // wider of the two wins — the same trick the cells use below.
         const capCtx = document.createElement('canvas').getContext('2d');
         const caps = ths.map(th => {
             const cs = getComputedStyle(th);
-            if (!capCtx) return Math.ceil(th.getBoundingClientRect().width);
+            const box = Math.ceil(th.getBoundingClientRect().width);
+            if (!capCtx) return box;
             capCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
             const text = (th.textContent ?? '').trim();
             const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
-            return Math.ceil(capCtx.measureText(text).width + pad);
+            const ls = parseFloat(cs.letterSpacing) || 0;
+            const word = capCtx.measureText(text).width + Math.max(0, ls * text.length) + pad;
+            return Math.max(box, Math.ceil(word));
         });
         // The cells are measured twice: once as boxes, once as words. The boxes are what
         // this table says about itself, and a table that was once written too narrow says
@@ -231,22 +245,38 @@ export function useColumnWidths(deps: {
                 const td = tdOf(row, i);
                 if (!td) continue;
                 w = Math.max(w, Math.ceil(td.getBoundingClientRect().width));
+                const cs = getComputedStyle(td);
+                const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+                // 延迟的数字穿在徽章里，徽章自带内边距与边框，canvas 量的只是字；
+                // 而表格曾经写窄时连 td 的盒子也量得窄，只有徽章（inline-block、
+                // 受 max-width:100% 保护）仍按内容画——它才是这一列真正要的宽度。
+                const badge = td.querySelector<HTMLElement>('.lat-badge, .type-tag');
+                if (badge) w = Math.max(w, Math.ceil(badge.offsetWidth + pad));
                 const text = (td.textContent ?? '').trim();
                 if (!capCtx || !text) continue;
-                const cs = getComputedStyle(td);
                 capCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-                const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
                 w = Math.max(w, Math.ceil(capCtx.measureText(text).width + pad));
             }
             return w;
         });
         t.style.tableLayout = prevLayout;
         t.style.width = prevWidth;
+        // 关掉上传测速时第 9 列是 display:none：不该让它占着伸缩计算的空间。
+        // 同时给可见的动态数值列一个宽度下限（见 METRIC_FLOORS）。
+        widths.forEach((_, i) => {
+            if (!ths[i].getClientRects().length) {
+                widths[i] = 0;
+                return;
+            }
+            const floor = METRIC_FLOORS[i];
+            if (floor) widths[i] = Math.max(widths[i], floor);
+        });
         // The same story one step later: a layout that was not there yet answers a set of
         // widths that add up to a few dozen pixels for eleven columns. Writing those is
         // worse than writing nothing — the frozen shares would then belong to a table that
         // never existed. Measure again on the next frame.
         if (widths.reduce((a, b) => a + b, 0) < 300) {
+            ths.forEach((th, i) => { th.style.width = prevThWidths[i]; });
             scheduleMeasure();
             return;
         }
@@ -283,7 +313,7 @@ export function useColumnWidths(deps: {
     let measuredForGid: number | null = null;
     watch([deps.listKey, () => deps.profiles.value.length, deps.gid], () => {
         measureColumns();
-    }, {flush: 'post'});
+    }, { flush: 'post' });
 
     // The metric columns live on their cells, not on the headings: a traffic
     // counter starting to count ("-" becomes "↑ 12 B / ↓ 3 B") widens the cell
@@ -306,6 +336,7 @@ export function useColumnWidths(deps: {
             // is the placeholder, and every value then came out ellipsised.
             const len = trafficCell(p.up, p.down).length
                 + speedCell(p.downSpeed).length + speedCell(p.upSpeed).length
+                + latencyText(p.latency).length + purityText(p.purity).length
                 + (p.name?.length ?? 0) + (p.address?.length ?? 0);
             if (len > sig) sig = len;
         }
@@ -318,7 +349,7 @@ export function useColumnWidths(deps: {
         if (sig === metricSig.current) return;
         metricSig.current = sig;
         measureColumns();
-    }, {flush: 'post', immediate: true});
+    }, { flush: 'post', immediate: true });
 
     // The addresses are set in the system font (see --font-ui), so there is no face to
     // arrive after the first paint: the metrics measured here are the ones the list is
@@ -404,7 +435,7 @@ export function useColumnWidths(deps: {
         lastWidth = -1;
         tableRo?.observe((el.closest('.table-wrap') as HTMLElement | null) ?? el);
         measureColumns();
-    }, {flush: 'post'});
+    }, { flush: 'post' });
     onBeforeUnmount(() => {
         window.removeEventListener('resize', onWindowResize);
         tableRo?.disconnect();
@@ -413,5 +444,5 @@ export function useColumnWidths(deps: {
         clearTimeout(settle);
     });
 
-    return {writeColumnWidths, measureColumns};
+    return { writeColumnWidths, measureColumns };
 }

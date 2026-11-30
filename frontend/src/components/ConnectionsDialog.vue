@@ -36,6 +36,11 @@ const props = defineProps<{
     // "ip:port" while LAN sharing is on — the same reading the status bar shows.
     // Empty while sharing is off; the page then has nothing to hand out.
     lanEndpoint: string;
+    // What an empty page should say: "not yet" while the thing it reads is on,
+    // "not at all" once it is off. Without these the exit page called a node
+    // that was merely slow to answer "no node selected".
+    nodeOn: boolean;
+    lanOn: boolean;
     langTick: number;
 }>();
 
@@ -267,7 +272,7 @@ const pickTheme = (id: string) => {
                             whose source is another machine on the network, not this
                             one. The device's own address is in the tooltip, where
                             the reader can check it against the phone's settings. -->
-                        <span v-if="isLan(c)" class="conn-lan"
+                        <span v-if="isLan(c)" class="conn-lan-tag"
                               :title="t('conn.lanSrc', c.metadata?.sourceIP)">
                             <CellphoneFilled class="ic"/>
                         </span>
@@ -290,13 +295,13 @@ const pickTheme = (id: string) => {
                         <span v-if="chainOf(c)" class="dim" :title="chainOf(c)">{{ chainOf(c) }}</span>
                     </div>
                 </div>
-                <div v-if="conns.length === 0" class="conn-empty">{{ t('conn.empty') }}</div>
-                <div v-else-if="hiddenConns > 0" class="conn-empty dim">{{ t('conn.more', hiddenConns) }}</div>
+                <div v-if="!err && conns.length === 0" class="conn-empty">{{ t('conn.empty') }}</div>
+                <div v-else-if="!err && hiddenConns > 0" class="conn-empty dim">{{ t('conn.more', hiddenConns) }}</div>
             </div>
             <!-- The totals and the refresh, at the panel's foot: what is left is
                  read at a glance, and the run of it is the one thing worth
                  repeating on demand. -->
-            <div class="conn-foot">
+            <div v-if="!err" class="conn-foot">
                 <div class="conn-total dim">
                     <template v-if="showStat">{{ t('traffic.upDown', fmtBytes(data?.uploadTotal ?? 0), fmtBytes(data?.downloadTotal ?? 0)) }} · </template>{{ t('conn.total', conns.length) }}
                 </div>
@@ -308,13 +313,13 @@ const pickTheme = (id: string) => {
             <ExitInfo v-if="exitIp" expanded :exit-ip="exitIp" :lang-tick="langTick"
                       @copied="ok => emit('notify', tip(ok ? 'copied' : 'log.copyFailed'), ok ? 'ok' : 'err')"
                       @need-detail="emit('needDetail')"/>
-            <div v-else class="conn-empty">{{ t('rd.noNode') }}</div>
+            <div v-else class="conn-empty">{{ nodeOn ? t('rd.noIp') : t('rd.noNode') }}</div>
         </template>
 
         <template v-else-if="view === 'lan'">
             <LanShare v-if="lanEndpoint" :endpoint="lanEndpoint" :lang-tick="langTick"
                       @copied="ok => emit('notify', tip(ok ? 'copied' : 'log.copyFailed'), ok ? 'ok' : 'err')"/>
-            <div v-else class="conn-empty">{{ t('lan.msg.off') }}</div>
+            <div v-else class="conn-empty">{{ lanOn ? t('lan.msg.noAddr') : t('lan.msg.off') }}</div>
         </template>
 
         <!-- 主题：每张卡一套配色，指针划过即换上。 -->

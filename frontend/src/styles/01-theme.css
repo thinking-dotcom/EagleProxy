@@ -9,7 +9,7 @@
    system-ui is the one entry that asks the platform rather than a family name. */
 :root {
     --font-ui: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei UI",
-    "Microsoft YaHei", "PingFang SC", sans-serif;
+        "Microsoft YaHei", "PingFang SC", sans-serif;
     --bg: #000000;
     --bg-2: #000000;
     --bg-3: #000000;
@@ -27,9 +27,15 @@
            --line's strength they read as a change of shade rather than as an edge. One
            value for both, because a rail that ends in a different line from the one the
            floor starts with is the seam this pair exists to avoid. */
-        --line-strong: #45454d;
+    --line-strong: #45454d;
     --text: #d7dee8;
     --text-dim: #8b97a8;
+    /* 比 --text-dim 再淡一档，给表头、状态栏和卡片副文字用。用主题自己的
+       dim 与本景混出来，21 套主题各自得到自己的淡色，而不是写死一种灰。 */
+    --text-faint: color-mix(in srgb, var(--text-dim) 72%, var(--bg));
+    /* 浮层（右键菜单、下拉、悬停卡）的底面。原来只在 dark 主题里定义，其余
+       主题拿到的是无效值，菜单背景因此变透明；同样按主题现混一档。 */
+    --bg-4: color-mix(in srgb, var(--text) 9%, var(--bg-2));
     --accent: #4f9cf9;
     /* The accent as a surface and as an edge: the wash behind the current row, the
        icon in the lit rail button, the ring on a chosen swatch. They were written
@@ -678,9 +684,8 @@
        variable rather than a number written here: it used to be a literal, which is a
        second copy of a value App.vue owns, and a copy is what goes stale the next time the
        rail is resized. */
-    --panel-w: min(
-        var(--panel-w-user, clamp(300px, 30vw, 720px)),
-        calc(100vw - var(--rail-w, 40px) - 320px));
+    --panel-w: min(var(--panel-w-user, clamp(300px, 30vw, 720px)),
+            calc(100vw - var(--rail-w, 40px) - 320px));
     --panel-open: 0;
     /* How far the drawer stands off the surfaces it merely neighbours: the navigation
        rail on its left, the status bar under it. The two are separate objects that
@@ -712,8 +717,7 @@
     /* The rail, then the gap and the panel together: the gap sits inside the term
        multiplied by --panel-open, so the content hands the space back exactly when the
        drawer closes. */
-    --gutter: calc(var(--rail-w, 40px)
-        + (var(--panel-w) + var(--panel-gap, 8px)) * var(--panel-open));
+    --gutter: calc(var(--rail-w, 40px) + (var(--panel-w) + var(--panel-gap, 8px)) * var(--panel-open));
     /* One caption row height for every table in the app. The node table's header and
        the subscriptions drawer's are the same kind of thing — a sticky caption above
        a list — and they have to be the same height, because the two are seen side by
@@ -830,4 +834,3 @@ select option:checked {
     background: var(--hover-bg);
     color: var(--text);
 }
-

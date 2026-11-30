@@ -481,7 +481,6 @@ export namespace setting {
 	    hk_connections?: string;
 	    hk_logs?: string;
 	    hk_datadir?: string;
-	    fakedns: boolean;
 	    active_routing?: string;
 	    egress_mode?: string;
 	    mw_size?: string;
@@ -512,7 +511,6 @@ export namespace setting {
 	    core_box_clash_api_secret?: string;
 	    core_box_underlying_dns?: string;
 	    core_box_cache_file: boolean;
-	    vpn_internal_tun: boolean;
 	    pending_tun: boolean;
 	    pending_tun_profile: number;
 	    keep_tun_front: boolean;
@@ -563,7 +561,6 @@ export namespace setting {
 	        this.hk_connections = source["hk_connections"];
 	        this.hk_logs = source["hk_logs"];
 	        this.hk_datadir = source["hk_datadir"];
-	        this.fakedns = source["fakedns"];
 	        this.active_routing = source["active_routing"];
 	        this.egress_mode = source["egress_mode"];
 	        this.mw_size = source["mw_size"];
@@ -594,7 +591,6 @@ export namespace setting {
 	        this.core_box_clash_api_secret = source["core_box_clash_api_secret"];
 	        this.core_box_underlying_dns = source["core_box_underlying_dns"];
 	        this.core_box_cache_file = source["core_box_cache_file"];
-	        this.vpn_internal_tun = source["vpn_internal_tun"];
 	        this.pending_tun = source["pending_tun"];
 	        this.pending_tun_profile = source["pending_tun_profile"];
 	        this.keep_tun_front = source["keep_tun_front"];

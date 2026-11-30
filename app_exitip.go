@@ -459,8 +459,7 @@ func (a *App) warmExitProbe() {
 // Asked through the node rather than around it, and since the split there is exactly
 // one door for that: the core's own mixed inbound. The main core runs the plain config
 // in whichever mode is up (the TUN front-end is a separate process that holds nothing
-// but the adapter, see BuildVPNConfig's note — the single-core shape with no inbound is
-// dead code), the inbound listens under both, and loopback is not something the
+// but the adapter), the inbound listens under both, and loopback is not something the
 // adapter's routes capture. So a request handed to the port answers with the node's
 // exit under TUN as surely as under the system proxy, and how to ask stops depending
 // on the machine's routing at all.

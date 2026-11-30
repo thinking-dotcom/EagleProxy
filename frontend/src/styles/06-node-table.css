@@ -90,11 +90,11 @@ table.profiles tbody tr:last-child td {
    entries come and go with the app's state: a divider that was a child would have to
    be added and removed alongside each of them, and the two lists would eventually
    disagree. */
-.status-right > * + * {
+.status-right>*+* {
     position: relative;
 }
 
-.status-right > * + *::before {
+.status-right>*+*::before {
     content: '';
     position: absolute;
     left: calc(var(--status-gap, 10px) * -0.5);
@@ -206,29 +206,77 @@ table.profiles {
    actually sets the column; the `td` selectors are kept so a rule elsewhere cannot
    quietly re-introduce a per-cell width that the header no longer agrees with. */
 table.profiles th:nth-child(1),
-table.profiles td:nth-child(1) { width: 6.6%; }   /* type */
+table.profiles td:nth-child(1) {
+    width: 6.6%;
+}
+
+/* type */
 table.profiles th:nth-child(2),
-table.profiles td:nth-child(2) { width: 11.3%; }   /* name */
+table.profiles td:nth-child(2) {
+    width: 11.3%;
+}
+
+/* name */
 table.profiles th:nth-child(3),
-table.profiles td:nth-child(3) { width: 13%; } /* address */
+table.profiles td:nth-child(3) {
+    width: 13%;
+}
+
+/* address */
 table.profiles th:nth-child(4),
-table.profiles td:nth-child(4) { width: 7.3%; }  /* port */
+table.profiles td:nth-child(4) {
+    width: 7.3%;
+}
+
+/* port */
 table.profiles th:nth-child(5),
-table.profiles td:nth-child(5) { width: 8.5%; }  /* network */
+table.profiles td:nth-child(5) {
+    width: 8.5%;
+}
+
+/* network */
 table.profiles th:nth-child(6),
-table.profiles td:nth-child(6) { width: 6.8%; }  /* tls */
+table.profiles td:nth-child(6) {
+    width: 6.8%;
+}
+
+/* tls */
 table.profiles th:nth-child(7),
-table.profiles td:nth-child(7) { width: 9.9%; }  /* latency */
+table.profiles td:nth-child(7) {
+    width: 9.9%;
+}
+
+/* latency */
 table.profiles th:nth-child(8),
-table.profiles td:nth-child(8) { width: 10.8%; }  /* speed */
+table.profiles td:nth-child(8) {
+    width: 10.8%;
+}
+
+/* speed */
 table.profiles th:nth-child(9),
-table.profiles td:nth-child(9) { width: 15.6%; } /* up speed */
+table.profiles td:nth-child(9) {
+    width: 15.6%;
+}
+
+/* up speed */
 table.profiles th:nth-child(10),
-table.profiles td:nth-child(10) { width: 12.6%; } /* traffic */
+table.profiles td:nth-child(10) {
+    width: 12.6%;
+}
+
+/* traffic */
 table.profiles th:nth-child(11),
-table.profiles td:nth-child(11) { width: 6.4%; }  /* purity */
+table.profiles td:nth-child(11) {
+    width: 6.4%;
+}
+
+/* purity */
 table.profiles th:nth-child(12),
-table.profiles td:nth-child(12) { width: 7.5%; }  /* group */
+table.profiles td:nth-child(12) {
+    width: 7.5%;
+}
+
+/* group */
 
 table.profiles th {
     text-align: center;
@@ -322,8 +370,8 @@ table.profiles td:nth-child(3) {
 /* column separators: every cell except the first of its row. A whisper of a
    rule — the columns read on alignment alone, and the full-weight lines were
    what made the table a grid of boxes instead of a list */
-table.profiles th + th,
-table.profiles td + td {
+table.profiles th+th,
+table.profiles td+td {
     border-left: 1px solid color-mix(in srgb, var(--line) 38%, transparent);
 }
 
@@ -395,6 +443,7 @@ table.profiles tbody tr.flipping {
         opacity: 0;
         transform: translateY(56px);
     }
+
     to {
         opacity: 1;
         transform: none;
@@ -446,55 +495,30 @@ table.profiles tbody {
     color: hsl(var(--tab-hue, 212) 58% 36%);
 }
 
-/* Thumbs-up marker for a good node — a low latency, a fast download or a fast
-   upload. It stands in the gutter the table keeps down its left edge (see
-   --ok-gutter), as tall as the row it belongs to, so one node is one mark
-   rather than three small ones inside three cells. The cell is the positioning
-   context; the mark is as wide as the gutter and its height is the row's. */
-table.profiles td.type {
-    position: relative;
-}
-
-.ok-mark {
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: var(--ok-gutter, 20px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    /* 14px in px, not rem: this is the one mark in the table that has to read at a
-       glance beside 30px-tall rows, and the rem scale here is 14px against a
-       .5625rem (≈8px) icon it was before. */
-    font-size: 14px;
-    line-height: 1;
-    color: var(--green);
-    opacity: .9;
-    pointer-events: none;
-    /* a steady breath keeps the eye on the good nodes without turning into a
-       blink that draws more attention than the number itself */
-    animation: okMarkPulse 1.4s ease-in-out infinite;
-    /* every visible row breathes at once — a column of them is a column of
-       perpetual animators, so each is handed to the compositor: opacity and
-       transform are the two it can run without repainting a glyph, and the
-       main thread stops paying for a decoration every frame */
-    will-change: opacity, transform;
-}
-
 @keyframes okMarkPulse {
-    0%, 100% {
+
+    0%,
+    100% {
         opacity: .9;
         transform: scale(1);
     }
+
     50% {
         opacity: .3;
         transform: scale(.78);
     }
 }
 
+/* 速度/净度格子里的“优秀”标记：与数字同一行，不额外占一列。 */
+.cell-ok {
+    font-size: 10px;
+    margin-left: 4px;
+    color: var(--green);
+    vertical-align: -0.1em;
+}
+
 @media (prefers-reduced-motion: reduce) {
-    .ok-mark {
+    .card-ok {
         animation: none;
     }
 }
@@ -519,11 +543,29 @@ table.profiles td.type {
 /* Latency is graded by magnitude so a column can be ranked at a glance.
    Only real measurements get a colour; 0 (untested) and negative (failed)
    keep the dim default set above. */
-.latency.lat-1 { color: var(--lat-1); font-weight: 600; }
-.latency.lat-2 { color: var(--lat-2); font-weight: 600; }
-.latency.lat-3 { color: var(--lat-3); }
-.latency.lat-4 { color: var(--lat-4); font-weight: 600; }
-.latency.lat-5 { color: var(--lat-5); font-weight: 600; }
+.latency.lat-1 {
+    color: var(--lat-1);
+    font-weight: 600;
+}
+
+.latency.lat-2 {
+    color: var(--lat-2);
+    font-weight: 600;
+}
+
+.latency.lat-3 {
+    color: var(--lat-3);
+}
+
+.latency.lat-4 {
+    color: var(--lat-4);
+    font-weight: 600;
+}
+
+.latency.lat-5 {
+    color: var(--lat-5);
+    font-weight: 600;
+}
 
 /* dedicated speed column, same treatment as the latency column */
 .speed {
@@ -557,4 +599,3 @@ td.empty {
     color: var(--text-dim);
     padding: 28px 0;
 }
-

@@ -1,27 +1,31 @@
 // The log panel, extracted from App.tsx: the stream state, the merge and the two
 // filters, the follow-the-end scrolling, the batching of the live stream, and the
 // panel's own actions (clear / copy / save-as-route / export / open).
-import {computed, onScopeDispose, ref, watch} from 'vue';
+import { computed, onScopeDispose, ref, watch } from 'vue';
 import * as API from '../../wailsjs/go/main/App';
-import {setting} from '../../wailsjs/go/models';
-import {t} from '../i18n';
-import {tip} from '../tips';
-import {applyRoute, errText} from '../lib/shared';
-import {addressInLine, IP_IN_LINE} from '../lib/text';
-import {FILE_CATS, lineLevelOf, logMatchesFilter, renderLogLine, tsOf, type LogLine, type ShownLine} from '../lib/logfilter';
-import {LOG_FOLLOW_SLACK_PX} from '../lib/logpanel';
+import { setting } from '../../wailsjs/go/models';
+import { t } from '../i18n';
+import { tip } from '../tips';
+import { applyRoute, errText } from '../lib/shared';
+import { addressInLine, IP_IN_LINE } from '../lib/text';
+import { FILE_CATS, lineLevelOf, logMatchesFilter, renderLogLine, renderLogMsg, splitStamp, tsOf, type LogLine, type ShownLine } from '../lib/logfilter';
+import { LOG_FOLLOW_SLACK_PX } from '../lib/logpanel';
 
 type Notify = (text: string, kind?: 'ok' | 'err') => void;
 
 export function useLogs(notify: Notify, onRouteChanged?: () => void) {
     const logs = ref<LogLine[]>([]);
-    // The window's own notices: lines this side raised (a copy that landed, an
-    // update answer, a mode switched on the bar's press). They live apart from
-    // `logs` because that half is replaced on every panel open — loadAllLogs
-    // re-reads the backend's buffer, which knows nothing of them. Here they
-    // stand for the session's life, and the clear button takes them with the
-    // rest of what is on screen.
-    const appLogs = ref<LogLine[]>([]);
+    // 程序自身日志的类型标签（对应 backend logformat.go 的 logType*）：核心日志
+    // 只带 [核心]，其余都是程序自己说的话，进通知中心而不是控制台。
+    const APP_LOG_TYPES = new Set([
+        '应用', 'TUN', '系统代理', 'DNS', '订阅', '路由', '测速',
+        '更新', '热键', '设置', '网络', '启动', '退出', '节点', 'app',
+    ]);
+    const isAppLogLine = (line: string) => {
+        const [, msg] = splitStamp(line);
+        const m = /^\[([^\]]+)\]/.exec(msg.replace(/^>>>\s*/, '').trim());
+        return !!m && APP_LOG_TYPES.has(m[1]);
+    };
     const showLogs = ref<boolean>(false);
     // The log panel's filter. "all" is the panel as it was: every category, every
     // line. The choices are a column beside the log rather than a menu over it, so
@@ -53,8 +57,8 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
     // to the top, and the sort is stable, so the order the backend wrote two lines in
     // survives even when their stamps match to the millisecond.
     const mergedLogs = computed<ShownLine[]>(() => {
-        const all: LogLine[] = [...logs.value, ...appLogs.value,
-            ...FILE_CATS.flatMap(c => catLogs.value[c] ?? [])];
+        const all: LogLine[] = [...logs.value,
+        ...FILE_CATS.flatMap(c => catLogs.value[c] ?? [])];
         let hasLate = false, hasEarly = false;
         for (const l of all) {
             const ts = tsOf(l.line);
@@ -90,7 +94,7 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
             const base = `${l.cat}\u0000${l.line}`;
             const n = seen.get(base) ?? 0;
             seen.set(base, n + 1);
-            return {...l, key: n === 0 ? base : `${base}\u0000${n}`};
+            return { ...l, key: n === 0 ? base : `${base}\u0000${n}` };
         });
     });
 
@@ -160,7 +164,7 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
         for (const l of lines) cats.add(l.cat);
         if (cats.size === 0) return;
         let changed = false;
-        const next = {...catLive.value};
+        const next = { ...catLive.value };
         for (const c of cats) {
             if (!next[c]) {
                 next[c] = true;
@@ -172,7 +176,7 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
             clearTimeout(catLiveTimers[c]);
             catLiveTimers[c] = window.setTimeout(() => {
                 delete catLiveTimers[c];
-                if (catLive.value[c]) catLive.value = {...catLive.value, [c]: false};
+                if (catLive.value[c]) catLive.value = { ...catLive.value, [c]: false };
             }, 1500);
         }
     }
@@ -201,7 +205,6 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
             ...FILE_CATS.map(c => API.ClearCategoryLogs(c)),
         ]).catch(e => notify(errText(e), 'err'));
         logs.value = [];
-        appLogs.value = [];
         catLogs.value = {};
     };
 
@@ -262,7 +265,7 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
             }
             while (rawLines.length > 0 && rawLines[rawLines.length - 1].trim() === '') rawLines.pop();
             rawLines.push(value);
-            await applyRoute(name, new setting.Routing({...r, [key]: rawLines.join('\n')}));
+            await applyRoute(name, new setting.Routing({ ...r, [key]: rawLines.join('\n') }));
             onRouteChanged?.();
             notify(tip('route.added', t(`log.route.${list}`), value));
         } catch (e) {
@@ -297,10 +300,10 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
     let logWrote = Number.NaN;
 
     // --- the column ---
-//
-// Plain text on a plain scroll box: rows are laid out where the stream puts
-// them, the box's scrollTop is all the ride a line gets, and the panel follows
-// the end of the log directly.
+    //
+    // Plain text on a plain scroll box: rows are laid out where the stream puts
+    // them, the box's scrollTop is all the ride a line gets, and the panel follows
+    // the end of the log directly.
 
 
     // Where the end of the log is, in the box's own coordinates — which is not what
@@ -332,7 +335,7 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
         });
         ro.observe(box);
         onCleanup(() => ro.disconnect());
-    }, {flush: 'post', immediate: true});
+    }, { flush: 'post', immediate: true });
 
     // The newest line is the bottom of the box, and the box is taken there whenever one
     // arrives: this stream reads downwards, and a panel that keeps its own place while
@@ -382,7 +385,7 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
             return;
         }
         rollToEnd();
-    }, {flush: 'post'});
+    }, { flush: 'post' });
 
     // Core logs arrive one line at a time, and a busy node writes dozens a second. Each
     // one used to replace the whole list — a new array into a sort over up to a thousand
@@ -402,7 +405,7 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
     const onWindowResize = () => {
         resizeUntil = Date.now() + 200;
     };
-    window.addEventListener('resize', onWindowResize, {passive: true});
+    window.addEventListener('resize', onWindowResize, { passive: true });
     onScopeDispose(() => window.removeEventListener('resize', onWindowResize));
 
     // One update for the lines that arrived since the last beat (see pendingLogs).
@@ -420,38 +423,31 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
             if (FILE_CATS.includes(l.cat)) {
                 if (!byCat[l.cat]) byCat[l.cat] = [];
                 byCat[l.cat].push(l);
-            } else {
-                main.push(l);
+                continue;
             }
+            // 程序日志不进控制台：控制台留给核心输出，程序自己说的话去通知中心。
+            if (isAppLogLine(l.line)) {
+                const [, msg] = splitStamp(l.line);
+                notify(renderLogMsg(msg), lineLevelOf(l.line) === 'error' ? 'err' : 'ok');
+                continue;
+            }
+            main.push(l);
         }
         if (main.length) logs.value = [...logs.value.slice(-999), ...main];
         const cats = Object.keys(byCat);
         if (cats.length) {
-            const next = {...catLogs.value};
+            const next = { ...catLogs.value };
             for (const c of cats) next[c] = [...(next[c] ?? []).slice(-999), ...byCat[c]];
             catLogs.value = next;
         }
-        lightCats(batch);
-        if (!showLogs.value && batch.some(l => l.line.includes('[dns]') || l.line.includes('"t":"dns"'))) {
-            showLogs.value = true;
-            void loadAllLogs();
-        }
+        // 只有进了控制台的行才点亮图例。
+        lightCats([...main, ...Object.values(byCat).flat()]);
     };
 
     const queueLogLine = (line: string, cat: string) => {
-        pendingLogs.push({line, cat: cat || 'core'});
+        pendingLogs.push({ line, cat: cat || 'core' });
         if (logTimer) return;
         logTimer = window.setTimeout(() => drainLogs(false), 120);
-    };
-
-    const queueAppLine = (line: string, open = false) => {
-        const entry = {line, cat: 'core'};
-        appLogs.value = [...appLogs.value.slice(-299), entry];
-        lightCats([entry]);
-        if (open && !showLogs.value) {
-            showLogs.value = true;
-            void loadAllLogs();
-        }
     };
 
     const flushPendingLogs = () => {
@@ -477,7 +473,7 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
         const seq = ++catLoadSeq;
         try {
             const all = await Promise.all(FILE_CATS.map(async c =>
-                ((await API.GetCategoryLogs(c)) ?? []).map(l => ({line: l, cat: c}))
+                ((await API.GetCategoryLogs(c)) ?? []).map(l => ({ line: l, cat: c }))
             ));
             if (seq !== catLoadSeq) return; // a newer load owns the output now
             const next: Record<string, LogLine[]> = {};
@@ -504,7 +500,7 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
         const beforeLen = logs.value.length;
         const tail = logs.value[beforeLen - 1];
         try {
-            const fresh = ((await API.GetLogs()) ?? []).map(l => ({line: l, cat: 'core'}));
+            const fresh = ((await API.GetLogs()) ?? []).map(l => ({ line: l, cat: 'core' }));
             if (seq !== coreLoadSeq) return; // a newer load owns the output now
             if (logs.value[logs.value.length - 1] === tail) {
                 logs.value = fresh;
@@ -588,7 +584,7 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
         mergedLogs, shownLogs, catLive,
         logRef, onLogScroll, rollToEnd,
         clearLogs, copyLogs, addLogLineToRoute, exportLogs,
-        queueLogLine, queueAppLine, drainLogs, flushPendingLogs,
+        queueLogLine, drainLogs, flushPendingLogs,
         loadFileCats, loadAllLogs, toggleLogs, openLogsOnce,
         // logCtx is shared with App.vue's context-menu plumbing (see below).
         logCtx,

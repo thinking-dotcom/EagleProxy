@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import {t} from '../../i18n';
+import {tip} from '../../tips';
 import {rsCategoryOf} from '../../lib/metrics';
+import {fmtBytes} from '../../lib/format';
 import {AddFilled} from '../../lib/icons';
 
 // The rule sets card's body: one bar per category, each with its own list and
@@ -29,21 +31,32 @@ const props = defineProps<{
     // Bumped on a language change (see langTick in SettingsDialog): receiving a
     // new value re-renders the card, so its t() words are re-spoken.
     langTick?: number;
+    // The files the native picker handed back, and the country they are being
+    // asked about — the add form is drawn in the card's own foot, not in a modal.
+    rsAdd?: string[] | null;
+    rsCountry?: string;
 }>();
 
 // One category's files, and how many of them: the bar's count and the list under it
 // read the same answer, so the two can never disagree about what the bar holds.
 const ruleSetsIn = (key: string) => props.ruleSets.filter(rs => rsCategoryOf(rs).key === key);
 const rsCount = (key: string) => ruleSetsIn(key).length;
+// A category with everything on disk (and no newer copy upstream) has nothing
+// for its 下载 to do — the button is not drawn at all.
+const rsNeeds = (key: string) => ruleSetsIn(key).some(rs => !rs.local || props.rsUpdates[rs.tag]);
 
 const emit = defineEmits<{
     toggle: [key: string];
     add: [code: string];
     download: [tag?: string];
+    downloadCat: [key: string];
     remove: [tag: string];
     downloadAll: [];
     openDir: [];
     addCat: [];
+    'update:rsCountry': [value: string];
+    cancelAdd: [];
+    confirmAdd: [];
 }>();
 </script>
 
@@ -55,6 +68,10 @@ const emit = defineEmits<{
         after one country's rules does not read another's. The card-level
         actions (the downloads for the active profile and the directory) ride
         under the list, where they always were. -->
+    <!-- 每个分类是一张矩形卡片：名字是卡头，数量与“添加规则”在
+       它下面一行；卡片自己的文件在卡内展开。开着的卡占满一行，
+       列表才有原来那条统排的宽度。 -->
+    <div class="rs-grid">
     <div v-for="cat in rsCats" :key="cat.key" class="rs-group">
         <div class="rs-nav">
             <!-- The fold itself, drawn as the bar's left item rather
@@ -70,27 +87,33 @@ const emit = defineEmits<{
                     a country — the card's own name twice would read
                     as two cards. -->
                 <template v-if="cat.key === ''">{{ ruleSets.length === 0 ? t('settings.group.rulesets') : t('ruleset.general') }}</template>
-                <template v-else>{{ `${cat.label} · ${t('settings.group.rulesets')}` }}</template>
+                <template v-else>{{ cat.label }}</template>
                 <span :class="`rs-caret${rsCatsOpen[cat.key] ? ' open' : ''}`" aria-hidden="true"/>
             </button>
-            <!-- The count, right of the caret and ahead of the add: how many files
-                this bar holds, so a folded bar still says something about what is
-                behind it. -->
-            <span class="rs-count">{{ rsCount(cat.key) }}</span>
-            <!-- The right end of the bar: the category's own add.
-                The country the files are filed under is the name this
-                read off the bar, prefilled rather than asked. -->
-            <button type="button" class="btn tiny"
-                    @click="emit('add', cat.code || (cat.key ? cat.label : ''))">
-                {{ t('ruleset.add') }}
-            </button>
+            <div class="rs-nav-meta">
+                <!-- How many files this card holds, so a folded card still says
+                    something about what is behind it. -->
+                <span class="rs-count">{{ rsCount(cat.key) }}</span>
+                <!-- 一键下载：这张卡里未下载的、以及上游有新版本的规则集，
+                   各拉一次。国家/地区就是分类本身，不用再选。 -->
+                <button v-if="rsNeeds(cat.key)" type="button" class="btn tiny" :disabled="rsBusy"
+                        @click="emit('downloadCat', cat.key)">
+                    {{ t('ruleset.download') }}
+                </button>
+                <!-- The category's own add. The country the files are filed under
+                    is the name this read off the card, prefilled rather than asked. -->
+                <button type="button" class="btn tiny"
+                        @click="emit('add', cat.code || (cat.key ? cat.label : ''))">
+                    {{ t('ruleset.add') }}
+                </button>
+            </div>
         </div>
         <div v-if="rsCatsOpen[cat.key]" class="rs-list">
             <div v-for="rs in ruleSetsIn(cat.key)" :key="rs.tag" class="rs-row">
                 <span class="rs-tag" :title="rs.tag">{{ rs.tag }}</span>
                 <span :class="`rs-state ${rs.local ? (rs.needed ? 'local' : 'orphan') : 'missing'}`">
                     {{ rs.local
-                        ? `${rs.needed ? t('ruleset.local') : t('ruleset.orphan')} · ${(rs.size / 1024).toFixed(1)} KB`
+                        ? `${rs.needed ? t('ruleset.local') : t('ruleset.orphan')} · ${fmtBytes(rs.size || 0)}`
                         : t('ruleset.remote') }}
                 </span>
                 <!-- The actions as one cell: a row can carry one button or two, and
@@ -119,7 +142,30 @@ const emit = defineEmits<{
             </div>
         </div>
     </div>
+    </div>
     <div v-if="ruleSets.length === 0 && rsCatsOpen['']" class="rs-empty">{{ t('ruleset.empty') }}</div>
+    <!-- 添加文件的内嵌面板：选完文件后在卡片底部问一次“适用于哪个国家”，
+         确定后收起，新类目直接出现在上面的卡片网格里。 -->
+    <div v-if="rsAdd" class="rs-addbox">
+        <div class="gform">
+            <p class="hint">{{ tip('dlg.rsAdd.files', rsAdd.length) }}</p>
+            <ul class="rs-picked">
+                <li v-for="p in rsAdd" :key="p" :title="p">{{ p.split(/[\\/]/).pop() ?? p }}</li>
+            </ul>
+            <label class="gf-row">
+                <span>{{ t('dlg.rsAdd.country') }}</span>
+                <input :value="rsCountry ?? ''" autofocus
+                       :placeholder="t('dlg.rsAdd.countryPh')"
+                       @input="emit('update:rsCountry', ($event.target as HTMLInputElement).value)"
+                       @keydown="e => { if (e.key === 'Enter') emit('confirmAdd'); }"/>
+            </label>
+        </div>
+        <div class="rs-addbox-foot">
+            <button class="btn ghost" @click="emit('cancelAdd')">{{ t('btn.cancel') }}</button>
+            <button class="btn primary" :disabled="rsBusy"
+                    @click="emit('confirmAdd')">{{ t('ruleset.add') }}</button>
+        </div>
+    </div>
     <div class="input-row">
         <button class="btn" :disabled="rsBusy" @click="emit('downloadAll')">
             {{ t('ruleset.downloadAll') }}
@@ -131,11 +177,10 @@ const emit = defineEmits<{
             of the bars' — its country is not known until the reader names it
             in the dialog the picked files end at, so the field opens empty
             and the answer is typed rather than carried in from a bar. -->
-        <button type="button" class="btn tiny ghost icon-only rs-addcat"
+        <button type="button" class="btn tiny ghost rs-addcat"
                 :title="t('ruleset.addCat')"
-                :aria-label="t('ruleset.addCat')"
                 @click="emit('addCat')">
-            <AddFilled class="ic"/>
+            <AddFilled class="ic"/>{{ t('ruleset.addCat') }}
         </button>
     </div>
 </template>

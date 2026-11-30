@@ -168,7 +168,8 @@
    button standing on the bar, so the field keeps reading as one control. Dim like the
    magnifier; the pointer's arrival, not a stronger resting tone, is what says it is
    clickable. */
-.search-file {
+.search-file,
+.search-pull {
     position: absolute;
     right: 6px;
     top: 50%;
@@ -186,12 +187,25 @@
 }
 
 .search-file:hover,
-.search-file:focus-visible {
+.search-file:focus-visible,
+.search-pull:hover,
+.search-pull:focus-visible {
     color: var(--text);
     outline: none;
 }
 
-.search-file .ic {
+.search-pull:hover:not(:disabled),
+.search-pull:focus-visible {
+    color: var(--accent);
+}
+
+.search-pull:disabled {
+    opacity: .5;
+    cursor: progress;
+}
+
+.search-file .ic,
+.search-pull .ic {
     font-size: 0.8125rem;
 }
 
@@ -396,7 +410,7 @@ button.node-ip[aria-expanded="true"] {
     border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
 }
 
-.exit-table > .exit-row:last-child {
+.exit-table>.exit-row:last-child {
     border-bottom: 0;
 }
 
@@ -1041,7 +1055,7 @@ button.node-ip[aria-expanded="true"] {
     overflow: visible;
 }
 
-.input-row > .rt-select {
+.input-row>.rt-select {
     flex: 1;
     min-width: 0;
 }
@@ -1049,8 +1063,8 @@ button.node-ip[aria-expanded="true"] {
 /* The field's control column has to be able to shrink: a value with no break in it — a
    core's file name is one — otherwise counts as the column's smallest possible width,
    and the row stands out past the card it belongs to. */
-.settings-dock .set-group .jf-field > .input-row,
-.settings-dock .set-group .jf-field > .rt-select {
+.settings-dock .set-group .jf-field>.input-row,
+.settings-dock .set-group .jf-field>.rt-select {
     min-width: 0;
 }
 
@@ -1074,7 +1088,7 @@ button.node-ip[aria-expanded="true"] {
     overflow: hidden;
 }
 
-.rt-select-btn > span {
+.rt-select-btn>span {
     flex: 1;
     min-width: 0;
     overflow: hidden;
@@ -1230,7 +1244,7 @@ table.profiles th {
 }
 
 .modal label,
-.jf-field > label {
+.jf-field>label {
     font-size: 0.6875rem;
     margin-bottom: 3px;
 }
@@ -1274,26 +1288,26 @@ table.profiles th {
     grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-.jsonform[data-cols] > .jf-field {
+.jsonform[data-cols]>.jf-field {
     grid-template-columns: 1fr;
     gap: 4px;
 }
 
-.jsonform[data-cols] > .jf-field > label {
+.jsonform[data-cols]>.jf-field>label {
     text-align: left;
 }
 
 /* The one tall control in a card of short ones keeps the whole row: a column is only as
    wide as the number beside it, and a list of user agents folded into that width is a
    column of wrapped half-lines. Nothing is dropped for it — it goes below the cells. */
-.jsonform[data-cols] > .jf-field.jf-full {
+.jsonform[data-cols]>.jf-field.jf-full {
     grid-column: 1 / -1;
 }
 
 /* A switch in a cell sits level with the inputs beside it. The card's own switch margins
    are for a card that stacks one row each; carried into a grid cell they drop the switch
    below the number on the same line. */
-.jsonform[data-cols] > .jf-field > .jf-check {
+.jsonform[data-cols]>.jf-field>.jf-check {
     margin: 0;
 }
 
@@ -1415,6 +1429,7 @@ table.profiles th {
    about the same. They halve rather than squeeze — a pair of readable columns beats four
    clipped ones. */
 @media (max-width: 900px) {
+
     .jsonform[data-cols="3"],
     .jsonform[data-cols="4"] {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1604,7 +1619,7 @@ table.profiles th {
    address above keeps its full value in the tooltip, and without min-width: 0 a narrower
    figure refusing to shrink would push the last one under the card's right padding
    rather than ellipsising. */
-.conn-row-figures > span {
+.conn-row-figures>span {
     flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
@@ -1768,7 +1783,8 @@ table.groups-table tbody tr:last-child td {
     overflow: hidden;
 }
 
-.gt-name > .ic, .gt-name > i {
+.gt-name>.ic,
+.gt-name>i {
     flex: 0 0 auto;
     font-size: 0.6875rem;
     color: var(--text-dim);
@@ -1935,7 +1951,7 @@ table.groups-table .btn.tiny .ic {
     margin: 0;
 }
 
-.gf-row > span {
+.gf-row>span {
     font-size: 0.75rem;
     color: var(--text-dim);
     text-align: left;
@@ -2040,6 +2056,7 @@ table.groups-table .btn.tiny .ic {
        and a ring of its wash outside it — the search field's own focus */
     box-shadow: 0 0 0 2px var(--accent-soft);
 }
+
 /* auto-assigned value: shown for reference, not something to type over */
 .gf-row input.readonly {
     background: var(--bg-3);
@@ -2104,21 +2121,47 @@ table.groups-table .btn.tiny .ic {
     color: var(--text-dim);
 }
 
+/* 添加文件的内嵌面板：站在卡片页脚上方，选中的文件、国家/地区与两个
+   按钮都在卡内完成，不再另开弹窗。 */
+.rs-addbox {
+    margin-bottom: 8px;
+    padding: 10px 11px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--bg-3);
+}
+
+.rs-addbox .hint {
+    margin: 0;
+}
+
+.rs-addbox .rs-picked {
+    margin: 0;
+    max-height: 96px;
+}
+
+.rs-addbox-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 8px;
+}
+
 .rs-addcat:hover {
     color: var(--accent);
 }
 
-.input-row > input,
-.input-row > select {
+.input-row>input,
+.input-row>select {
     flex: 1;
     min-width: 0;
 }
 
-.input-row > .btn {
+.input-row>.btn {
     flex: 0 0 auto;
 }
 
-.input-row > .btn .ic {
+.input-row>.btn .ic {
     margin-right: 0;
 }
 
@@ -2179,7 +2222,7 @@ table.groups-table .btn.tiny .ic {
 
 /* In a form row the group sits in a grid cell rather than above a panel, so the margin
    that spaces it from the tabs' content is not wanted. */
-.jf-field > .seg-tabs {
+.jf-field>.seg-tabs {
     margin-bottom: 0;
 }
 
@@ -2227,7 +2270,7 @@ table.groups-table .btn.tiny .ic {
     gap: 8px;
 }
 
-.gf-block-head > span {
+.gf-block-head>span {
     font-size: 0.75rem;
     color: var(--text-dim);
 }
@@ -2249,7 +2292,7 @@ table.groups-table .btn.tiny .ic {
     cursor: pointer;
 }
 
-.gf-inline > span {
+.gf-inline>span {
     color: var(--text-dim);
 }
 
@@ -2408,11 +2451,11 @@ table.groups-table .btn.tiny .ic {
     padding: 8px 0;
 }
 
-.rt-fields .rt-row + .rt-row {
+.rt-fields .rt-row+.rt-row {
     border-top: 1px solid var(--line);
 }
 
-.rt-fields .rt-row > label {
+.rt-fields .rt-row>label {
     flex: 0 0 84px;
     margin: 0;
 }
@@ -2443,9 +2486,17 @@ table.groups-table .btn.tiny .ic {
     background: var(--bg-2);
 }
 
-.rt-rule-direct { --route-accent: var(--green); }
-.rt-rule-proxy { --route-accent: var(--accent); }
-.rt-rule-block { --route-accent: var(--red); }
+.rt-rule-direct {
+    --route-accent: var(--green);
+}
+
+.rt-rule-proxy {
+    --route-accent: var(--accent);
+}
+
+.rt-rule-block {
+    --route-accent: var(--red);
+}
 
 .rt-rule-head {
     display: flex;
@@ -2498,6 +2549,7 @@ table.groups-table .btn.tiny .ic {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
     .rt-mode,
     .rt-block-chip {
         transition: none;
@@ -2519,16 +2571,16 @@ table.groups-table .btn.tiny .ic {
     flex-direction: column;
 }
 
-.set-slide > .rt-body {
+.set-slide>.rt-body {
     flex: 1 0 auto;
 }
 
-.set-slide > .rt-rail {
+.set-slide>.rt-rail {
     flex: 0 0 auto;
 }
 
 /* Each row of that body keeps the height it asked for. */
-.rt-body > * {
+.rt-body>* {
     flex: 0 0 auto;
 }
 
@@ -2539,13 +2591,13 @@ table.groups-table .btn.tiny .ic {
    used to write; what grows here is the room above that.
    The frame is a column so that the height handed to it reaches the grid of resolvers
    inside it, which is the thing that actually grows. */
-.rt-body > .kind-box {
+.rt-body>.kind-box {
     /* The body's own gap is the spacing between its blocks, and the frames' margins would
        be a second one on top of it. */
     margin: 0;
 }
 
-.rt-body > .kind-box.kind-text {
+.rt-body>.kind-box.kind-text {
     display: flex;
     flex-direction: column;
     /* The 150px the grid itself used to ask for, as the frame's flex basis: on a card with
@@ -2558,7 +2610,7 @@ table.groups-table .btn.tiny .ic {
     flex: 1 1 150px;
 }
 
-.rt-body > .kind-box.kind-text > .rt-dns {
+.rt-body>.kind-box.kind-text>.rt-dns {
     flex: 1 1 auto;
     /* Its own overflow:hidden (for the custom DNS panel's slide) drops its automatic
        minimum to zero, so it could be squeezed to one resolver and cut the other off;
@@ -2600,7 +2652,7 @@ table.groups-table .btn.tiny .ic {
     border-top: 1px solid var(--line);
 }
 
-.rt-tail .jf-field > label {
+.rt-tail .jf-field>label {
     margin: 0;
     text-align: left;
     white-space: normal;
@@ -2612,7 +2664,7 @@ table.groups-table .btn.tiny .ic {
     gap: 10px;
 }
 
-.rt-row > label {
+.rt-row>label {
     font-size: 0.6875rem;
     color: var(--text-dim);
 }
@@ -2704,11 +2756,11 @@ table.groups-table .btn.tiny .ic {
    is not a flex item, so it spans the column's height without joining its stack. That
    height is the row's, and the row is what the card left over, so the line runs the whole
    way down the two lists and stops with them. */
-.rt-dns > .dns-col:last-child {
+.rt-dns>.dns-col:last-child {
     position: relative;
 }
 
-.rt-dns > .dns-col:last-child::before {
+.rt-dns>.dns-col:last-child::before {
     content: '';
     position: absolute;
     top: 0;
@@ -2732,7 +2784,7 @@ table.groups-table .btn.tiny .ic {
     padding: 0 8px;
 }
 
-.rt-cell > label {
+.rt-cell>label {
     flex: none;
     font-size: 0.6875rem;
     color: var(--text-dim);
@@ -2740,7 +2792,7 @@ table.groups-table .btn.tiny .ic {
 }
 
 /* The input is the box's value, not a box set inside it. */
-.rt-cell > .rt-input {
+.rt-cell>.rt-input {
     border: 0;
     background: transparent;
     padding: 5px 0;
@@ -2934,8 +2986,11 @@ table.groups-table .btn.tiny .ic {
        nearly all path. Those used to sit in the name column, being names as well as values;
        now that they are named, the address is where the whole of it has to fit.
        A card too narrow to give it this much truncates the address instead of spilling: every
-       address already ellipsises, and the name beside it gives up its room first. */
-    --dns-addr-w: 334px;
+       address already ellipsises, and the name beside it gives up its room first.
+       Clamped rather than fixed: an embedded settings page can be half the window wide per
+       column, and a fixed 334px address there ate the name column whole — the header's
+       "名称" then drew over "延迟". */
+    --dns-addr-w: clamp(140px, 55%, 334px);
 }
 
 /* The box the list is written on. `perspective` rather than a nested wrapper: the box is
@@ -3105,27 +3160,32 @@ table.groups-table .btn.tiny .ic {
     text-transform: uppercase;
 }
 
-.dns-table-head > span:first-child {
+.dns-table-head>span:first-child {
     flex: 1 1 auto;
     min-width: 0;
+    /* The name column gives up its room first; a header that kept its word when the column
+       was squeezed to nothing drew it straight over the latency heading. */
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 /* The columns by position rather than by :last-child, which the action now is when there is
    one — and the address column is the third cell whatever is standing after it. */
-.dns-table-head > span:nth-child(2),
+.dns-table-head>span:nth-child(2),
 .dns-row-ms {
     flex: 0 0 60px;
     font-variant-numeric: tabular-nums;
 }
 
-.dns-table-head > span:nth-child(3) {
+.dns-table-head>span:nth-child(3) {
     flex: 0 0 var(--dns-addr-w);
 }
 
 /* Every cell: its text against the left edge of its column, and its vertical room inside
    itself rather than in the row — which is what lets the seam between the columns be a
    border that spans the row. */
-.dns-table-head > span,
+.dns-table-head>span,
 .dns-row-name,
 .dns-row-ms,
 .dns-row-addr {
@@ -3141,13 +3201,13 @@ table.groups-table .btn.tiny .ic {
 }
 
 /* The caption's cells sit a little taller than a row's, being the line that names them. */
-.dns-table-head > span {
+.dns-table-head>span {
     padding-top: 4px;
     padding-bottom: 4px;
 }
 
 /* The seam, and the same hairline in the caption as in the rows below it. */
-.dns-table-head > span:nth-child(3),
+.dns-table-head>span:nth-child(3),
 .dns-row-addr {
     padding-left: 8px;
     padding-right: 0;
@@ -3158,7 +3218,7 @@ table.groups-table .btn.tiny .ic {
    the foreign half has no numbers yet — set apart from the box above it by a little more
    than the column's own gap. (The note about a switch is a row's own hint now, in the
    switches' frame: see .jf-hint.) */
-.dns-col > .rt-note {
+.dns-col>.rt-note {
     margin-top: 2px;
 }
 
@@ -3197,7 +3257,7 @@ table.groups-table .btn.tiny .ic {
    under it are divided the way the rows among themselves are. Not `.dns-row + .dns-row`,
    which left the two lines either side of a heading unaccounted for — the one place a
    table most needs to be told apart from the text it heads. */
-.dns-face > * + * {
+.dns-face>*+* {
     border-top: 1px solid var(--line);
 }
 
@@ -3316,7 +3376,7 @@ table.groups-table .btn.tiny .ic {
     line-height: 1.6;
 }
 
-.rt-adv > summary {
+.rt-adv>summary {
     width: fit-content;
     cursor: pointer;
     color: var(--text-dim);
@@ -3325,7 +3385,7 @@ table.groups-table .btn.tiny .ic {
     margin-bottom: 10px;
 }
 
-.rt-adv > summary:focus-visible {
+.rt-adv>summary:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 3px;
     border-radius: 2px;
@@ -3349,7 +3409,7 @@ table.groups-table .btn.tiny .ic {
     position: relative;
 }
 
-.rt-list > label {
+.rt-list>label {
     /* embedded in the border, the way an outlined field wears its name: the chip
        sits half on the line and paints itself the card's own face — --bg-2, the
        surface both the settings dialog and the dock stand on — so where the chip
@@ -3427,7 +3487,7 @@ table.rt-table {
     border: 0;
 }
 
-.rt-new > input {
+.rt-new>input {
     flex: 1;
     min-width: 0;
     background: var(--bg);
@@ -3439,14 +3499,16 @@ table.rt-table {
     outline: none;
 }
 
-.rt-new > input:focus {
+.rt-new>input:focus {
     border-color: var(--accent);
 }
 
 /* scrollable panes keep scrolling but show no scrollbar */
 * {
-    scrollbar-width: none; /* Firefox */
-    -ms-overflow-style: none; /* legacy Edge */
+    scrollbar-width: none;
+    /* Firefox */
+    -ms-overflow-style: none;
+    /* legacy Edge */
 }
 
 *::-webkit-scrollbar {
@@ -3511,6 +3573,7 @@ table.rt-table {
         opacity: 0;
         transform: translateX(-8px);
     }
+
     to {
         opacity: 1;
         transform: none;

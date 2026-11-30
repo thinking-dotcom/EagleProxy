@@ -83,7 +83,13 @@ export function isGoodPurity(v: number): boolean {
 
 // speedText renders a download-speed result: MB/s, or KB/s below 1 MB/s.
 export function speedText(v: number): string {
-    if (v < 1) return `${Math.round(v * 1024)} KB/s`;
+    if (v <= 0) return '0 KB/s';
+    if (v < 1) {
+        const kb = v * 1024;
+        // 0.0001 MB/s 也是“测到了”：直接 Math.round 会写成 0 KB/s，和“未测”
+        // 混在一起。小于 1 KB/s 的实测值写成 “<1 KB/s”。
+        return kb < 1 ? '<1 KB/s' : `${Math.round(kb)} KB/s`;
+    }
     return `${v.toFixed(2)} MB/s`;
 }
 

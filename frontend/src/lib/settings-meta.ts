@@ -1,4 +1,4 @@
-import {codeOfLang, langFromCode, systemLang, type Lang} from "../i18n";
+import { codeOfLang, langFromCode, systemLang, type Lang } from "../i18n";
 
 // The raw settings object is one flat list of every key the file holds — which is what
 // the file is, and not what a reader is looking for: sixty rows in file order, with the
@@ -7,11 +7,11 @@ import {codeOfLang, langFromCode, systemLang, type Lang} from "../i18n";
 // use.
 //
 // Keys that already have a card of their own are deliberately absent: the TUN card owns
-// vpn_internal_tun / vpn_mtu / vpn_ipv6 / ipv6_auto / vpn_strict_route / vpn_hide_console / fakedns,
+// vpn_mtu / vpn_ipv6 / ipv6_auto / vpn_strict_route / vpn_hide_console,
 // the core-and-logs card owns the directories and the external-core paths (the old
 // paths card's controls, moved in whole), and the routing card owns active_routing.
 // Editing them in two places is how the two come to disagree.
-export const SETTING_GROUPS: {title: string; keys: string[]; note?: string}[] = [
+export const SETTING_GROUPS: { title: string; keys: string[]; note?: string }[] = [
     {
         title: 'settings.group.inbound',
         // inbound_address and inbound_socks_port belong to the port card, which is where
@@ -82,12 +82,12 @@ export const SETTING_GROUPS: {title: string; keys: string[]; note?: string}[] = 
 // Translated where they are drawn (see framesOf near jsonSlides), so a language change
 // reads the page like any other word on it. A frame a card does not name keeps the
 // kind's own word (see `frames` in JsonForm).
-export const FRAME_KEYS: Record<string, {text?: string; switch?: string}> = {
-    ['settings.group.inbound']: {text: 'kind.inbound.text', switch: 'kind.inbound.switch'},
-    ['settings.group.subs']: {text: 'kind.subs.text', switch: 'kind.subs.switch'},
-    ['settings.group.core']: {text: 'kind.core.text'},
-    ['settings.group.test']: {text: 'kind.test.text'},
-    ['settings.group.hotkeys']: {text: 'kind.hotkeys.text'},
+export const FRAME_KEYS: Record<string, { text?: string; switch?: string }> = {
+    ['settings.group.inbound']: { text: 'kind.inbound.text', switch: 'kind.inbound.switch' },
+    ['settings.group.subs']: { text: 'kind.subs.text', switch: 'kind.subs.switch' },
+    ['settings.group.core']: { text: 'kind.core.text' },
+    ['settings.group.test']: { text: 'kind.test.text' },
+    ['settings.group.hotkeys']: { text: 'kind.hotkeys.text' },
 };
 
 // The one group in that table that is not drawn as a card of its own: 界面 belongs on the
@@ -125,7 +125,7 @@ export const SETTING_HIDDEN = new Set([
     'test_url', 'test_engine',
     'active_routing', 'mw_size', 'splitter_state', 'remember_id',
     'theme', 'language', 'inbound_address', 'inbound_socks_port', 'custom_route', 'egress_mode',
-    'vpn_internal_tun', 'vpn_impl', 'vpn_mtu', 'vpn_ipv6', 'ipv6_auto', 'vpn_strict_route', 'fakedns',
+    'vpn_impl', 'vpn_mtu', 'vpn_ipv6', 'ipv6_auto', 'vpn_strict_route',
     'vpn_hide_console', 'vpn_rule_white', 'vpn_bypass_process', 'vpn_bypass_cidr',
     'keep_tun_front',
     'core_box_cache_file', 'sniffing_mode', 'lan_share',
@@ -142,10 +142,10 @@ export const SETTING_HIDDEN = new Set([
 // flag-icons set the node chips use (see fa/icon), one file per country: a pill wearing
 // the flag says which language it is to a reader who cannot yet read the name.
 export const LANGUAGES = [
-    {value: '0', label: 'lang.zh', flag: 'cn'},
-    {value: '1', label: 'lang.en', flag: 'us'},
-    {value: '4', label: 'lang.ru', flag: 'ru'},
-    {value: '5', label: 'lang.fa', flag: 'ir'},
+    { value: '0', label: 'lang.zh', flag: 'cn' },
+    { value: '1', label: 'lang.en', flag: 'us' },
+    { value: '4', label: 'lang.ru', flag: 'ru' },
+    { value: '5', label: 'lang.fa', flag: 'ir' },
 ];
 
 // The same flag by the language rather than by the file's number, for the one place

@@ -16,16 +16,16 @@
    a few pixels apart in two places reads as two seats. */
 .subdrop,
 .modal.conn-modal {
-    /* Its right edge is the content left edge by the same number the content itself
+   /* Its right edge is the content left edge by the same number the content itself
        rides on, so the two are one border at every frame rather than two animations
        asked to agree: rail + gap + panel-w + translate === rail + seat-offset.
        It is a translate and not a `left` because `left` is a layout property:
        animating it relaid out this panel whole subtree — the list and every row in it —
        on every frame of the close, and that double layout was the stutter. */
-    right: calc(var(--rail-w, 40px) + var(--panel-gap, 8px));
-    translate: calc(var(--seat-offset, 0px) - var(--panel-w, 430px) - var(--panel-gap, 8px));
-    transition: translate var(--panel-lead, .44s) var(--door-ease, cubic-bezier(.4, 0, .2, 1));
-    /* Below the title bar, then dropped --chrome-inset further, so the panel's outline —
+   right: calc(var(--rail-w, 40px) + var(--panel-gap, 8px));
+   translate: calc(var(--seat-offset, 0px) - var(--panel-w, 430px) - var(--panel-gap, 8px));
+   transition: translate var(--panel-lead, .44s) var(--door-ease, cubic-bezier(.4, 0, .2, 1));
+   /* Below the title bar, then dropped --chrome-inset further, so the panel's outline —
        its rounded corners and the lit top edge with them — stands clear of the bar
        rather than over it. The bar is the window's own chrome now (see .titlebar), and
        the panel used to start at the bare inset: on a framed window that was the frame's
@@ -34,36 +34,36 @@
        padding inside it, which puts the frame itself in the right place instead of only
        its contents; the caption keeps the distance it had, because the frame came down
        by exactly what the padding used to push it. */
-    top: calc(var(--titlebar-h, 34px) + var(--chrome-inset, 8px));
-    /* Standing above the status bar, not over it and not on it: the bar runs the full
+   top: calc(var(--titlebar-h, 34px) + var(--chrome-inset, 8px));
+   /* Standing above the status bar, not over it and not on it: the bar runs the full
        width of the window as the app's own floor, and a panel that reached the bottom
        edge would be sitting on top of it. It clears the bar by the same --panel-gap it
        stands off the rail by, so the panel is inset on every side that belongs to
        something else and both bottom corners are visible — which is what the rounding
        is for. */
-    bottom: calc(var(--status-h, 30px) + var(--panel-gap, 8px));
-    /* A fixed seat rather than one that hugs its contents: the list is a table,
+   bottom: calc(var(--status-h, 30px) + var(--panel-gap, 8px));
+   /* A fixed seat rather than one that hugs its contents: the list is a table,
        and a table that changes width as subscriptions come and go cannot keep
        its columns still. The width itself is the reader's: dragged on the panel's
        right edge, and remembered between launches. */
-    width: var(--panel-w, 430px);
+   width: var(--panel-w, 430px);
 }
 
 /* The drawer itself, in the seat above. Everything from here on is what makes this a
    panel rather than a rectangle: its own surface, its own edge, its own way in. */
 .subdrop {
-    position: fixed;
-    /* Under the rail (90), so it comes out from beneath it. There is nothing beneath
+   position: fixed;
+   /* Under the rail (90), so it comes out from beneath it. There is nothing beneath
        it any more: a transparent full-window catcher used to sit here to turn "clicked
        elsewhere" into "close", and it blocked everything behind it while doing it —
        including the table this panel was widened for. Closing now comes from the rail
        button, Escape, or picking a card. */
-    z-index: 89;
-    display: flex;
-    flex-direction: column;
-    /* the list scrolls inside the panel, so the frame itself never does */
-    overflow: hidden;
-    /* All four corners rounded, and the panel is the one surface in the app that is a
+   z-index: 89;
+   display: flex;
+   flex-direction: column;
+   /* the list scrolls inside the panel, so the frame itself never does */
+   overflow: hidden;
+   /* All four corners rounded, and the panel is the one surface in the app that is a
        window rather than an object on a surface: it touches the frame on the top, the
        bottom and the right, and a square corner there reads as content running off
        the edge. A card does not need it — a card has something behind it on every
@@ -72,21 +72,21 @@
        The grip's lit line is clipped by this radius rather than left to run past the
        corner: overflow clipping follows border-radius, so the handle needs nothing of
        its own. */
-    border-radius: 10px;
-    background: var(--bg-2);
-    /* The whole frame, not only the edge that faces the table. The panel stands clear of
+   border-radius: 10px;
+   background: var(--bg-2);
+   /* The whole frame, not only the edge that faces the table. The panel stands clear of
        the title bar, the rail and the status bar by --panel-gap, so all four of its edges
        are in view — and an outline drawn on one of them left the other three to be found
        by contrast, which is what a panel standing off its window should not ask. */
-    border: 1px solid var(--line-strong);
-    box-shadow: 8px 0 26px rgba(0, 0, 0, .38);
-    /* The hinge the panel turns on: the window's own left edge, not the panel's. The
+   border: 1px solid var(--line-strong);
+   box-shadow: 8px 0 26px rgba(0, 0, 0, .38);
+   /* The hinge the panel turns on: the window's own left edge, not the panel's. The
        panel itself stands clear of the navigation rail by --panel-gap, so hinging on
        its own left edge would put the axis in the middle of nowhere; measured back
        from that edge to the window's, it lands under the rail — which is also where
        the rail's z-index puts the panel, so the drawer comes out from behind it
        rather than swinging across it. */
-    /* The hinge: the panel's right edge, which is the node table's left edge. It has to
+   /* The hinge: the panel's right edge, which is the node table's left edge. It has to
        be that one. A hinge anywhere else leaves the panel's projected right edge
        travelling while the table stands still, and the two cannot be kept together
        then — the projection is 478·cosθ·d/(d+478·sinθ), which CSS cannot write down
@@ -95,15 +95,15 @@
        swing: that is what "the table's left border follows the panel's right border"
        comes down to. It also puts the turning end of the panel over the rail, which is
        above it, so that end goes out of sight behind the rail as it turns. */
-    transform-origin: right center;
-    /* The same door swing the connect dialog opens on — see doorFlipIn, and the timing
+   transform-origin: right center;
+   /* The same door swing the connect dialog opens on — see doorFlipIn, and the timing
        it shares with it in --door-dur / --door-ease. One motion with one set of
        numbers: while the drawer had a duration and a curve of its own they drifted
        apart, which is how the two came to feel like different gestures.
        It starts at the same moment the table starts giving up its width
        (--panel-lead is the table's own transition), so the two are one movement in two
        parts rather than two movements with a pause between them. */
-    animation: doorFlipIn var(--door-dur, .44s) var(--door-ease, cubic-bezier(.4, 0, .2, 1)) both;
+   animation: doorFlipIn var(--door-dur, .44s) var(--door-ease, cubic-bezier(.4, 0, .2, 1)) both;
 }
 
 /* The same swing played backwards on the way out, and with no lead: the table only
@@ -116,8 +116,8 @@
    still on screen but no longer listening would take the click meant for the table
    behind it — or, worse, hit one of the buttons on a card that is on its way out. */
 .subdrop.flip-out {
-    animation: doorFlipOut var(--door-dur) var(--door-ease) both;
-    pointer-events: none;
+   animation: doorFlipOut var(--door-dur) var(--door-ease) both;
+   pointer-events: none;
 }
 
 /* The drawer's right edge as a handle. It sits on the border rather than under
@@ -125,56 +125,56 @@
    rather than straddling it, because the panel clips its overflow and a handle
    hanging outside would be half a strip of dead pixels. */
 .subdrop-grip {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: 10px;
-    /* over the table's sticky header, which is the only thing in here with a
+   position: absolute;
+   top: 0;
+   right: 0;
+   bottom: 0;
+   width: 10px;
+   /* over the table's sticky header, which is the only thing in here with a
        z-index of its own */
-    z-index: 3;
-    cursor: col-resize;
-    touch-action: none;
+   z-index: 3;
+   cursor: col-resize;
+   touch-action: none;
 }
 
 .subdrop-grip::after {
-    content: '';
-    position: absolute;
-    right: 0;
-    top: 0;
-    bottom: 0;
-    width: 2px;
-    background: transparent;
-    transition: background .15s ease;
+   content: '';
+   position: absolute;
+   right: 0;
+   top: 0;
+   bottom: 0;
+   width: 2px;
+   background: transparent;
+   transition: background .15s ease;
 }
 
 /* lit on hover and for as long as the drag lasts, so the edge that is moving
    says so even when the pointer has travelled off into the table */
 .subdrop-grip:hover::after,
 .app.resizing .subdrop-grip::after {
-    background: var(--accent);
+   background: var(--accent);
 }
 
 .subdrop-grip:focus-visible {
-    outline: 1px solid var(--accent);
-    outline-offset: -2px;
+   outline: 1px solid var(--accent);
+   outline-offset: -2px;
 }
 
 /* The scroll lives on its own element so the caption row can be sticky against
    it; min-height:0 is what lets it shrink inside the flex column. */
 .subdrop-scroll {
-    flex: 1;
-    min-height: 0;
-    /* stops the wheel at the end of the list instead of handing the leftover to
+   flex: 1;
+   min-height: 0;
+   /* stops the wheel at the end of the list instead of handing the leftover to
        whatever is behind the panel — the same line .conn-list carries */
-    overflow-y: auto;
-    overflow-x: hidden;
-    /* Air above the first card and below the last, so a card stands off the panel's
+   overflow-y: auto;
+   overflow-x: hidden;
+   /* Air above the first card and below the last, so a card stands off the panel's
        outline the way it already stands off its sides (the side inset is painted as the
        cells' own borders, which is why these are padding: the table is transparent here).
        The bottom one matters now that the outline runs all the way round — a card
        touching the frame's lower edge read as content cut off by it. */
-    padding: 8px 0;
+   padding: 8px 0;
 }
 
 /* The drawer's own entrance. It is the door swing (doorFlipIn) that the connect
@@ -190,28 +190,28 @@
    the same 1px and the same tone, which is what makes a set of them read as one
    grid rather than as several decorations. */
 .subdrop-table {
-    width: 100%;
-    table-layout: fixed;
-    /* separate, not collapsed: a collapsed table cannot carry a sticky header that
+   width: 100%;
+   table-layout: fixed;
+   /* separate, not collapsed: a collapsed table cannot carry a sticky header that
        casts a shadow, because the shadow would be painted over by the rows it is
        supposed to sit on top of. Zero spacing keeps the grid lines continuous
        across cells, which a collapsed table would fuse into one thicker rule. */
-    border-collapse: separate;
-    border-spacing: 0;
-    /* A step down from the 12.5 this table used to be, which is what the card's own
+   border-collapse: separate;
+   border-spacing: 0;
+   /* A step down from the 12.5 this table used to be, which is what the card's own
        text — the name above all — was drawn at. */
-    font-size: 0.75rem;
-    /* There is no type column any more: the count it carried is at the card's foot
+   font-size: 0.75rem;
+   /* There is no type column any more: the count it carried is at the card's foot
        (see .sub-count), so the name starts where the card's inset does and takes the
        whole row. --sub-type-col went with the pill. */
-    /* How far a card stands off the panel on every side. Painted as borders in
+   /* How far a card stands off the panel on every side. Painted as borders in
        --card-gap, which is the panel's own colour in the dark theme and the
        greyer one below it in the light theme — the difference matters: on a dark
        panel the space reads as air, on a light one it has to read as a recess or
        a white card on a white panel is invisible. */
-    --card-inset: 4px;
-    --card-gap: var(--bg-2);
-    /* The card's outline. A card stands on the panel rather than in it, and the
+   --card-inset: 4px;
+   --card-gap: var(--bg-2);
+   /* The card's outline. A card stands on the panel rather than in it, and the
        outline is what says so: the same --line-strong the app's other floating
        surfaces wear (the rail's own edge, the status bar's top line), so a card and
        a bar read as the same kind of object.
@@ -220,13 +220,13 @@
        cannot wear a second border on a side that has one. The inset line lands on the
        inner edge of those borders, which is the card's own face, so what the reader
        sees is air, then the edge, then the card. */
-    --card-line: var(--line-strong);
-    /* The card's face: one step up from the panel it stands on, which is the whole of
+   --card-line: var(--line-strong);
+   /* The card's face: one step up from the panel it stands on, which is the whole of
        the card's look now — a flat surface, a hairline seam and nothing else. The light
        theme overrides it where it overrides the rest of the card's shading (see
        [data-variant="light"] ... .sub-card td). */
-    --card-face: var(--bg-3);
-    /* The shade of the card's two vertical marks — the seam between the two columns and
+   --card-face: var(--bg-3);
+   /* The shade of the card's two vertical marks — the seam between the two columns and
        the channel after the name. One value for both, because they are one mark: a
        hairline drawn where one thing ends and the next begins, and a boundary is not
        worth two different weights on the same card.
@@ -236,8 +236,8 @@
        the wider one did not earn the extra weight: it divided a name from its allowance
        bar, which the tone alone already does. So the groove went the way of the seam, and
        what was four pixels is one. */
-    --sep-fill: rgba(0, 0, 0, .3);
-    /* The allowance bar. The hue arrives from SubsDrawer.vue, where it is worked out from
+   --sep-fill: rgba(0, 0, 0, .3);
+   /* The allowance bar. The hue arrives from SubsDrawer.vue, where it is worked out from
        how much of the allowance is left; the other two parts of the colour live here,
        because they are the parts that have to change between the themes — the same
        hue reads as a deep colour on a white card and as a bright one on a dark.
@@ -247,42 +247,42 @@
        the two ends of it sit near --green and --red rather than landing exactly on
        them: a value picked to be right at one end is wrong at the other. The hue
        fallback is the green end, so a bar drawn without the inline hue is a full one. */
-    --quota-hue: 130;
-    --quota-sat: 58%;
-    --quota-lit: 50%;
-    /* The rule between two action buttons. Its own value rather than --line: these
+   --quota-hue: 130;
+   --quota-sat: 58%;
+   --quota-lit: 50%;
+   /* The rule between two action buttons. Its own value rather than --line: these
        sit on the card's hovered surface, which is a step lighter than the panel the
        app's other rules are drawn against, and at --line's strength the difference
        works out to about half the contrast of a row rule — visible on paper, and
        easy to miss on screen. This is the same weight the row rules have, measured
        against the surface it actually lands on. */
-    --act-rule: rgba(255, 255, 255, .12);
+   --act-rule: rgba(255, 255, 255, .12);
 }
 
 .subdrop-table th {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    /* the same caption row height the node table's header wears, so the two line up
+   position: sticky;
+   top: 0;
+   z-index: 2;
+   /* the same caption row height the node table's header wears, so the two line up
        when the drawer is out — see --table-head-h on .app. The fallback repeats the
        declared value so a caption rendered outside .app still has a height rather
        than falling back to padding-driven auto. */
-    height: var(--table-head-h, 26px);
-    padding: 0 12px;
-    background: var(--bg-3);
-    /* the header's own underline is a shade stronger than the body's rules, so the
+   height: var(--table-head-h, 26px);
+   padding: 0 12px;
+   background: var(--bg-3);
+   /* the header's own underline is a shade stronger than the body's rules, so the
        caption stays attached to the list as it scrolls under it */
-    border-bottom: 1px solid var(--line-strong);
-    /* rows pass beneath the caption, so the caption needs a little depth of its
+   border-bottom: 1px solid var(--line-strong);
+   /* rows pass beneath the caption, so the caption needs a little depth of its
        own to sell that; kept tight so it reads as a shadow, not a bar */
-    box-shadow: 0 6px 10px -8px rgba(0, 0, 0, .7);
-    color: var(--text-dim);
-    font-size: 0.65625rem;
-    font-weight: 600;
-    letter-spacing: .08em;
-    text-align: left;
-    white-space: nowrap;
-    user-select: none;
+   box-shadow: 0 6px 10px -8px rgba(0, 0, 0, .7);
+   color: var(--text-dim);
+   font-size: 0.65625rem;
+   font-weight: 600;
+   letter-spacing: .08em;
+   text-align: left;
+   white-space: nowrap;
+   user-select: none;
 }
 
 /* The caption cell that carries the list's own controls. Flex so the label can stay at
@@ -290,10 +290,10 @@
    allowance bars and the row actions they act on — the vertical relationship is the
    whole point of putting them here rather than in the app's top bar. */
 .subdrop-table th.cap-act {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
+   display: flex;
+   align-items: center;
+   justify-content: flex-end;
+   gap: 8px;
 }
 
 /* The three of them as a group: one flex item, so flex-end puts the set against the right
@@ -301,29 +301,29 @@
    spread across the cell. The cell holds nothing else now — the list's name moved to the
    row's left edge — so the end alignment is what places them. */
 .cap-acts {
-    display: inline-flex;
-    align-items: center;
-    flex: 0 0 auto;
-    gap: 2px;
+   display: inline-flex;
+   align-items: center;
+   flex: 0 0 auto;
+   gap: 2px;
 }
 
 /* A caption-height icon button: smaller than the top bar's, because the caption row is
    26px tall and a control taller than the row it sits in would be clipped by it. */
 .cap-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 auto;
-    width: 20px;
-    height: 20px;
-    padding: 0;
-    border: none;
-    border-radius: 5px;
-    background: transparent;
-    color: var(--text-dim);
-    font-size: 0.625rem;
-    cursor: pointer;
-    transition: background .15s ease, color .15s ease;
+   display: inline-flex;
+   align-items: center;
+   justify-content: center;
+   flex: 0 0 auto;
+   width: 20px;
+   height: 20px;
+   padding: 0;
+   border: none;
+   border-radius: 5px;
+   background: transparent;
+   color: var(--text-dim);
+   font-size: 0.625rem;
+   cursor: pointer;
+   transition: background .15s ease, color .15s ease;
 }
 
 /* Quiet like the row actions: the caption states what the columns are, and a control
@@ -331,37 +331,37 @@
    app's own hover surface, like every other control — the one-off white and its
    light-theme counterpart are gone with the rest of the written-down greys. */
 .cap-btn:hover:not(:disabled) {
-    background: var(--hover-bg);
-    color: var(--text);
+   background: var(--hover-bg);
+   color: var(--text);
 }
 
 .cap-btn:focus-visible {
-    outline: 1px solid var(--accent);
-    outline-offset: -1px;
+   outline: 1px solid var(--accent);
+   outline-offset: -1px;
 }
 
 .cap-btn:disabled {
-    opacity: .4;
-    cursor: default;
+   opacity: .4;
+   cursor: default;
 }
 
 .subdrop-table td {
-    height: 36px;
-    padding: 0 12px;
-    border-bottom: 1px solid var(--line);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    text-align: left;
-    vertical-align: middle;
+   height: 36px;
+   padding: 0 12px;
+   border-bottom: 1px solid var(--line);
+   overflow: hidden;
+   text-overflow: ellipsis;
+   white-space: nowrap;
+   text-align: left;
+   vertical-align: middle;
 }
 
 /* the caption and the cells above it must line up, or the rules step sideways
    where the two meet */
-.subdrop-table th + th,
-.subdrop-table th + td,
-.subdrop-table td + td {
-    border-left: 1px solid var(--line);
+.subdrop-table th+th,
+.subdrop-table th+td,
+.subdrop-table td+td {
+   border-left: 1px solid var(--line);
 }
 
 /* The node count, at the card's foot. It is the figure the pill beside the name used to
@@ -370,23 +370,23 @@
    what puts it there, and what keeps the update and expiry figures together at the start
    of the line instead of spreading three items across it. */
 .subdrop-table .sub-count {
-    margin-left: auto;
-    /* A little tighter than the meta text either side of it: the chip is a shape, and a
+   margin-left: auto;
+   /* A little tighter than the meta text either side of it: the chip is a shape, and a
        shape at the same size as the line it ends would read as one more word. */
-    padding: 0 5px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, .055);
-    /* The line's own tone, not the card's brightest ink: the count is a total the eye
+   padding: 0 5px;
+   border-radius: 999px;
+   background: rgba(255, 255, 255, .055);
+   /* The line's own tone, not the card's brightest ink: the count is a total the eye
        finds on the way past, and in white it was the first thing the line said — which
        is what made it read as a button rather than as a figure. */
-    color: var(--text-dim);
-    font-size: 0.625rem;
-    line-height: 1.6;
-    font-variant-numeric: tabular-nums;
+   color: var(--text-dim);
+   font-size: 0.625rem;
+   line-height: 1.6;
+   font-variant-numeric: tabular-nums;
 }
 
 [data-variant="light"] .subdrop-table .sub-count {
-    background: rgba(0, 0, 0, .06);
+   background: rgba(0, 0, 0, .06);
 }
 
 /* The detail row: the account figures the subscription's panel last reported.
@@ -401,11 +401,11 @@
    The padding is even around the single line, rather than weighted to leave room for
    the address line that no longer exists. */
 .subdrop-table tbody tr.sub-detail td {
-    height: auto;
-    padding: 5px 12px 7px;
-    text-align: left;
-    border-left: 0;
-    line-height: 1.55;
+   height: auto;
+   padding: 5px 12px 7px;
+   text-align: left;
+   border-left: 0;
+   line-height: 1.55;
 }
 
 /* The editor as the card's third row. It spans both columns like the detail line
@@ -414,76 +414,116 @@
    is the surface. The entrance slides the page down 130ms, the same beat the
    list's slide-in keeps. */
 .subdrop-table tbody tr.sub-edit td {
-    height: auto;
-    padding: 0 12px 10px;
-    text-align: left;
-    border-left: 0;
+   height: auto;
+   padding: 0 12px 10px;
+   text-align: left;
+   border-left: 0;
 }
 
-.subdrop-table .sub-edit-body {
-    animation: subEditIn .13s cubic-bezier(.22, .8, .26, 1) both;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    font-size: 0.65625rem;
+.sub-edit-body {
+   animation: subEditIn .13s cubic-bezier(.22, .8, .26, 1) both;
+   display: flex;
+   flex-direction: column;
+   gap: 8px;
+   font-size: 0.65625rem;
 }
 
 @keyframes subEditIn {
-    from {
-        opacity: 0;
-        translate: 0 -6px;
-    }
-    to {
-        opacity: 1;
-        translate: 0 0;
-    }
+   from {
+      opacity: 0;
+      translate: 0 -6px;
+   }
+
+   to {
+      opacity: 1;
+      translate: 0 0;
+   }
 }
 
-/* The form inside the unfolded row reuses .gform's rows; the inline shell
-   gives the rows the ruled look the card's other rows carry: a hairline
-   between neighbours, the row's own padding keeping the line off the text.
-   The fields are the card's contents, and the card is a table — the form
-   reads as more of the same table rather than as a form pasted under it. */
-.subdrop-table .sub-edit-body .gform {
-    display: flex;
-    flex-direction: column;
-    gap: 0;
+/* 标签收进框内：每一行自己就是一只输入框，名字站在框的左端，值在它右边。
+   行与行之间是框的间距，不再用横线分隔。 */
+.sub-edit-body .gform {
+   display: flex;
+   flex-direction: column;
+   gap: 8px;
 }
 
-.subdrop-table .sub-edit-body .gf-row {
-    padding: 7px 0;
+.sub-edit-body .gform .gf-row {
+   display: flex;
+   align-items: center;
+   gap: 10px;
+   margin: 0;
+   padding: 0 10px;
+   border: 1px solid var(--line-strong);
+   border-radius: 6px;
+   background: var(--bg);
+   transition: border-color .15s ease, box-shadow .15s ease;
 }
 
-.subdrop-table .sub-edit-body .gf-row + .gf-row {
-    border-top: 1px solid var(--line);
+.sub-edit-body .gf-row:hover:not(:focus-within) {
+   border-color: var(--text-dim);
 }
 
-.subdrop-table .sub-edit-foot {
-    display: flex;
-    /* the verbs split: 放弃 sits at the row's left, 保存 at its right — the one
+.sub-edit-body .gf-row:focus-within {
+   border-color: var(--accent);
+   box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.sub-edit-body .gf-row>span {
+   flex: 0 0 auto;
+   font-size: 0.75rem;
+   color: var(--text-dim);
+   white-space: nowrap;
+}
+
+/* 框内的输入区不画自己的边：框是这一行，焦点环也在一行上。 */
+.sub-edit-body .gf-row input,
+.sub-edit-body .gf-row select {
+   flex: 1 1 auto;
+   width: auto;
+   min-width: 0;
+   margin: 0;
+   padding: 7px 0;
+   border: 0;
+   border-radius: 0;
+   background: none;
+   box-shadow: none;
+}
+
+.sub-edit-body .gf-row input:hover:not(:focus),
+.sub-edit-body .gf-row select:hover:not(:focus),
+.sub-edit-body .gf-row input:focus,
+.sub-edit-body .gf-row select:focus {
+   border: 0;
+   box-shadow: none;
+}
+
+.sub-edit-foot {
+   display: flex;
+   /* the verbs split: 放弃 sits at the row's left, 保存 at its right — the one
        thing worth reaching for keeps the corner the row's other actions point
        at, and the way out stands where an exit reads, at the edge */
-    justify-content: space-between;
-    /* the form's own closing line: the verbs stand below it, the way a modal's
+   justify-content: space-between;
+   /* the form's own closing line: the verbs stand below it, the way a modal's
        foot stands under its body — one hairline says where the fields end */
-    margin-top: 8px;
-    padding-top: 10px;
-    border-top: 1px solid var(--line);
+   margin-top: 8px;
+   padding-top: 10px;
+   border-top: 1px solid var(--line);
 }
 
 /* The foot's two verbs. The glyph is a quarter under the words it serves — at the
    text's own size a filled × or ✓ reads as a picture beside the word, not as its
    prefix — and the pair sit on one line as the flex row the button itself becomes,
    centred together with a word's gap between them. */
-.subdrop-table .sub-edit-foot .btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
+.sub-edit-foot .btn {
+   display: inline-flex;
+   align-items: center;
+   gap: 6px;
 }
 
-.subdrop-table .sub-edit-foot .btn .ic {
-    font-size: 0.75em;
-    vertical-align: 0;
+.sub-edit-foot .btn .ic {
+   font-size: 0.75em;
+   vertical-align: 0;
 }
 
 /* The name cell holds the name and the row's three actions on one line, so it is
@@ -496,14 +536,14 @@
    level in now (.name-row), where it lays the name and the allowance slot out without
    touching what the table thinks the cell is. */
 .subdrop-table td.name {
-    text-align: left;
+   text-align: left;
 }
 
 .subdrop-table .name-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
+   display: flex;
+   align-items: center;
+   gap: 10px;
+   min-width: 0;
 }
 
 /* The account figures, and the only line on the detail row. One line, always: the
@@ -513,29 +553,29 @@
    so the three of them fit down to it without a wrap — the figures give way to
    each other rather than to a second row. */
 .subdrop-table .sub-meta {
-    display: flex;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 0 6px;
-    min-width: 0;
-    font-size: 0.65625rem;
-    color: var(--text-dim);
-    font-variant-numeric: tabular-nums;
+   display: flex;
+   flex-wrap: nowrap;
+   align-items: center;
+   gap: 0 6px;
+   min-width: 0;
+   font-size: 0.65625rem;
+   color: var(--text-dim);
+   font-variant-numeric: tabular-nums;
 }
 
 /* One figure of the account line: an atomic inline box, so a figure is never broken
    across the wrap. It was a flex row with a 4px gap while a clock icon led the
    update time; the icon is gone, and the gap with it. */
 .subdrop-table .sub-meta-item {
-    display: inline-flex;
-    align-items: center;
-    /* Shrinkable, not fixed: the line must hold one row (see .sub-meta), and a
+   display: inline-flex;
+   align-items: center;
+   /* Shrinkable, not fixed: the line must hold one row (see .sub-meta), and a
        reader's larger type scale would otherwise push the expiry past the cell's
        overflow and cut it off with nothing to show it was cut. */
-    flex: 0 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
+   flex: 0 1 auto;
+   min-width: 0;
+   overflow: hidden;
+   white-space: nowrap;
 }
 
 /* The single divider, drawn as its own element rather than as a ::before on every
@@ -545,14 +585,14 @@
    inside the group. It also means a figure that is absent no longer takes a pipe
    with it, which is what a ::before on siblings would have done. */
 .subdrop-table .sub-meta-sep {
-    color: var(--line-strong);
+   color: var(--line-strong);
 }
 
 /* An expiry inside the warning window — or past it — is the one figure here worth
    colouring: the node list it feeds is about to stop refreshing, and this row is
    where that shows up first. */
 .subdrop-table .sub-meta-item.warn {
-    color: var(--red);
+   color: var(--red);
 }
 
 /* And the same figure is the only one that moves. Colour alone is a quiet signal on
@@ -563,25 +603,49 @@
    trying to read — and, being constant, it would stop being seen within a few
    seconds, which is the opposite of what a warning is for. */
 .subdrop-table .sub-meta-item.expiry.warn {
-    animation: sub-expiry-shake 2.6s ease-in-out infinite;
+   animation: sub-expiry-shake 2.6s ease-in-out infinite;
 }
 
 @keyframes sub-expiry-shake {
-    0%, 16%, 100% { transform: translateX(0); }
-    2%   { transform: translateX(-1.6px); }
-    4.5% { transform: translateX(1.6px); }
-    7%   { transform: translateX(-1.2px); }
-    9.5% { transform: translateX(1.2px); }
-    12%  { transform: translateX(-.7px); }
-    14%  { transform: translateX(.7px); }
+
+   0%,
+   16%,
+   100% {
+      transform: translateX(0);
+   }
+
+   2% {
+      transform: translateX(-1.6px);
+   }
+
+   4.5% {
+      transform: translateX(1.6px);
+   }
+
+   7% {
+      transform: translateX(-1.2px);
+   }
+
+   9.5% {
+      transform: translateX(1.2px);
+   }
+
+   12% {
+      transform: translateX(-.7px);
+   }
+
+   14% {
+      transform: translateX(.7px);
+   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    /* the colour still carries the warning; the movement is what the setting is
+
+   /* the colour still carries the warning; the movement is what the setting is
        asking to be spared */
-    .subdrop-table .sub-meta-item.expiry.warn {
-        animation: none;
-    }
+   .subdrop-table .sub-meta-item.expiry.warn {
+      animation: none;
+   }
 }
 
 /* The remaining allowance, as a bar. It now sits in the slot at the end of the name
@@ -595,18 +659,18 @@
    It stands down for the actions under the pointer, so it fades on the same beat
    they arrive. */
 .subdrop-table .sub-quota {
-    position: relative;
-    display: inline-block;
-    /* a floor, not a width: in the slot the bar stretches to the actions' width, and
+   position: relative;
+   display: inline-block;
+   /* a floor, not a width: in the slot the bar stretches to the actions' width, and
        this is what it falls back to if it is ever drawn outside one */
-    min-width: 58px;
-    height: 5px;
-    border-radius: 3px;
-    /* a step clearer than the floor it had: the track is what says "a bar extends
+   min-width: 58px;
+   height: 5px;
+   border-radius: 3px;
+   /* a step clearer than the floor it had: the track is what says "a bar extends
        this far", and at a whisper of it the empty end read as nothing at all */
-    background: rgba(255, 255, 255, .1);
-    overflow: hidden;
-    transition: opacity .15s ease;
+   background: rgba(255, 255, 255, .1);
+   overflow: hidden;
+   transition: opacity .15s ease;
 }
 
 /* What is left of the allowance, and it is the segment that shrinks: so the bar
@@ -617,13 +681,13 @@
    says so from across the panel rather than only to someone who stops to measure the
    length. */
 .subdrop-table .sub-quota-fill {
-    display: block;
-    height: 100%;
-    border-radius: 3px;
-    background: hsl(var(--quota-hue) var(--quota-sat) var(--quota-lit));
-    /* the width is the data, so it moves rather than jumps when a subscription is
+   display: block;
+   height: 100%;
+   border-radius: 3px;
+   background: hsl(var(--quota-hue) var(--quota-sat) var(--quota-lit));
+   /* the width is the data, so it moves rather than jumps when a subscription is
        updated and the figure changes; the colour is data too, and travels with it */
-    transition: width .3s ease, background-color .3s ease;
+   transition: width .3s ease, background-color .3s ease;
 }
 
 /* On the light theme the same idea runs the other way: the card is white on a grey
@@ -632,7 +696,7 @@
    row is itself already tinted towards the bottom of the card. A faint wash here
    would be the one value that is fainter than its own background. */
 [data-variant="light"] .subdrop-table .sub-quota {
-    background: rgba(0, 0, 0, .14);
+   background: rgba(0, 0, 0, .14);
 }
 
 /* The name proper, shown as the panel gave it, inside an outline that says whose card
@@ -642,30 +706,30 @@
    overflow are what keep a long name from pushing the allowance out of the card, and the
    cut text is the one fitName measured. */
 .subdrop-table .sub-name {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    flex: 0 1 auto;
-    min-width: 0;
-    /* A name that runs on would leave the bar a stub, so the chip gives way past this
+   display: inline-flex;
+   align-items: center;
+   gap: 4px;
+   flex: 0 1 auto;
+   min-width: 0;
+   /* A name that runs on would leave the bar a stub, so the chip gives way past this
        share of the row: the name is read first and the bar is the figure under it. It
        came down from 58% when the actions went from four to six — the slot they occupy
        is the same width the bar is drawn at. */
-    max-width: 42%;
-    overflow: hidden;
-    padding: 0 7px;
-    border: 1px solid var(--line-strong);
-    border-radius: 6px;
-    background: rgba(255, 255, 255, .035);
-    /* the name is the row's content, so it wears the row's weight; the brackets
+   max-width: 42%;
+   overflow: hidden;
+   padding: 0 7px;
+   border: 1px solid var(--line-strong);
+   border-radius: 6px;
+   background: rgba(255, 255, 255, .035);
+   /* the name is the row's content, so it wears the row's weight; the brackets
        only delimit it and stay quiet */
-    color: var(--text);
-    font-weight: 500;
-    line-height: 1.7;
+   color: var(--text);
+   font-weight: 500;
+   line-height: 1.7;
 }
 
 [data-variant="light"] .subdrop-table .sub-name {
-    background: rgba(0, 0, 0, .04);
+   background: rgba(0, 0, 0, .04);
 }
 
 /* The channel between the name and the slot: the same hairline the seam between the two
@@ -677,10 +741,10 @@
    Full height, because it divides the row rather than marking a point in it: it cuts
    the card's own lit top edge as it passes, which is what a notch in the slab does. */
 .subdrop-table .sub-sep {
-    flex: 0 0 auto;
-    align-self: stretch;
-    width: 1px;
-    background: var(--sep-fill);
+   flex: 0 0 auto;
+   align-self: stretch;
+   width: 1px;
+   background: var(--sep-fill);
 }
 
 /* The slot at the end of the name, which is two things in one place: the allowance
@@ -693,17 +757,17 @@
    width to the flex row around it; an absolutely placed pair would take the name
    cell's width out of the arithmetic. */
 .subdrop-table .row-tail {
-    display: grid;
-    align-items: center;
-    /* The slot takes whatever the name left, so the bar begins at the name's edge and
+   display: grid;
+   align-items: center;
+   /* The slot takes whatever the name left, so the bar begins at the name's edge and
        runs to the card's — the width it shows is then the width it has. */
-    flex: 1 1 auto;
-    min-width: 0;
+   flex: 1 1 auto;
+   min-width: 0;
 }
 
-.subdrop-table .row-tail > * {
-    grid-area: 1 / 1;
-    justify-self: start;
+.subdrop-table .row-tail>* {
+   grid-area: 1 / 1;
+   justify-self: start;
 }
 
 /* The bar stretches to the slot rather than sitting at a width of its own, so the
@@ -711,13 +775,13 @@
    cannot be seen as the bar growing or shrinking. The slot's width comes from the
    actions, which are the wider of the two. */
 .subdrop-table .row-tail .sub-quota {
-    justify-self: stretch;
+   justify-self: stretch;
 }
 
 /* The actions keep the card's right edge even though the slot is now the whole width
    the name left: the slot grew for the bar, and the buttons belong where they were. */
 .subdrop-table .row-tail .row-acts {
-    justify-self: end;
+   justify-self: end;
 }
 
 /* The row's actions. They used to be in a right-click menu, which hid a row's whole
@@ -726,22 +790,22 @@
    pointer — which is the only moment they can be used. Colours carry the meaning the
    menu's did: blue edits, green refreshes, red destroys. */
 .subdrop-table .row-acts {
-    display: inline-flex;
-    align-items: center;
-    /* Wide enough to hold the rule below, and named so that rule can centre itself in
+   display: inline-flex;
+   align-items: center;
+   /* Wide enough to hold the rule below, and named so that rule can centre itself in
        whatever the gap turns out to be. Tightened when the row grew from four actions to
        six (the link and the export joined it): at 12px the cluster was wider than the
        slot it overlays, and the two ends of the card began to compete for the same
        pixels. */
-    --act-gap: 8px;
-    gap: var(--act-gap);
-    /* fully hidden, not dimmed: the bar is what belongs here while the pointer is
+   --act-gap: 8px;
+   gap: var(--act-gap);
+   /* fully hidden, not dimmed: the bar is what belongs here while the pointer is
        away, and two things at half strength in one slot is one thing too many */
-    opacity: 0;
-    /* an invisible button is not a target: without this, a click meant for the bar
+   opacity: 0;
+   /* an invisible button is not a target: without this, a click meant for the bar
        would land on whichever action happened to be under it */
-    pointer-events: none;
-    transition: opacity .15s ease;
+   pointer-events: none;
+   transition: opacity .15s ease;
 }
 
 /* The rule in each gap. It is drawn from the button rather than from the row,
@@ -755,15 +819,15 @@
    one pixel of shade with the row showing through beside it.
    Short of the buttons' height on purpose: it divides them, it does not fence them.
    And it appears with them, since the whole slot fades in as one. */
-.subdrop-table .sub-act + .sub-act::before {
-    content: '';
-    position: absolute;
-    left: calc(var(--act-gap) * -0.5);
-    top: 50%;
-    width: 1px;
-    height: 16px;
-    margin-top: -8px;
-    background: var(--act-rule);
+.subdrop-table .sub-act+.sub-act::before {
+   content: '';
+   position: absolute;
+   left: calc(var(--act-gap) * -0.5);
+   top: 50%;
+   width: 1px;
+   height: 16px;
+   margin-top: -8px;
+   background: var(--act-rule);
 }
 
 /* The pointer counts on either half of the card: the slot lives in the name row,
@@ -774,8 +838,8 @@
 .subdrop-table tbody tr.sub-card:hover .row-acts,
 .subdrop-table tbody tr.sub-card:has(+ .sub-detail:hover) .row-acts,
 .subdrop-table tbody tr:focus-within .row-acts {
-    opacity: 1;
-    pointer-events: auto;
+   opacity: 1;
+   pointer-events: auto;
 }
 
 /* And the allowance stands down for them. focus-within counts as "in use" as well,
@@ -785,76 +849,76 @@
 .subdrop-table tbody tr.sub-card:hover .row-tail .sub-quota,
 .subdrop-table tbody tr.sub-card:has(+ .sub-detail:hover) .row-tail .sub-quota,
 .subdrop-table tbody tr:focus-within .row-tail .sub-quota {
-    opacity: 0;
+   opacity: 0;
 }
 
 .subdrop-table .sub-act {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    /* the rule between two actions is hung off the second one, offset into the gap
+   display: inline-flex;
+   align-items: center;
+   justify-content: center;
+   /* the rule between two actions is hung off the second one, offset into the gap
        by the negative half above; that needs this as its coordinate system */
-    position: relative;
-    /* The glyph is 1em (see .ic), so the font size here is the icon's size: 16px in a
+   position: relative;
+   /* The glyph is 1em (see .ic), so the font size here is the icon's size: 16px in a
        32px target, which is what makes these readable at a glance rather than a row of
         dots that has to be aimed at. */
-    width: 32px;
-    height: 32px;
-    font-size: 1rem;
-    padding: 0;
-    border: none;
-    border-radius: 7px;
-    background: transparent;
-    color: var(--text-dim);
-    font-size: 0.6875rem;
-    cursor: pointer;
-    transition: background .15s ease, color .15s ease;
-    /* The wash under the pointer: the subscription's own hue, at the tint its badge
+   width: 32px;
+   height: 32px;
+   font-size: 1rem;
+   padding: 0;
+   border: none;
+   border-radius: 7px;
+   background: transparent;
+   color: var(--text-dim);
+   font-size: 0.6875rem;
+   cursor: pointer;
+   transition: background .15s ease, color .15s ease;
+   /* The wash under the pointer: the subscription's own hue, at the tint its badge
        wears, so hovering a card's actions is answered in that card's colour instead of
        a neutral grey that would be the same under every card.
        Declared on the button and not on the table, because of where the hue lives:
        --tab-hue is set on the row by SubsDrawer.vue, and the var()s inside a custom property
        are resolved on the element the property is declared on — on .subdrop-table this
        would resolve to the fallback and every card would hover in the same blue. */
-    --act-hover: hsl(var(--tab-hue, 212) 45% 50% / .16);
+   --act-hover: hsl(var(--tab-hue, 212) 45% 50% / .16);
 }
 
 [data-variant="light"] .subdrop-table .sub-act {
-    /* the light theme's badge is the more saturated of the two and the paler tint —
+   /* the light theme's badge is the more saturated of the two and the paler tint —
        see .type-tag — so the wash follows the badge of the theme it is drawn in */
-    --act-hover: hsl(var(--tab-hue, 212) 60% 50% / .12);
+   --act-hover: hsl(var(--tab-hue, 212) 60% 50% / .12);
 }
 
 .subdrop-table .sub-act:hover {
-    background: var(--act-hover);
+   background: var(--act-hover);
 }
 
 .subdrop-table .sub-act:focus-visible {
-    outline: 1px solid var(--accent);
-    outline-offset: -1px;
+   outline: 1px solid var(--accent);
+   outline-offset: -1px;
 }
 
 .subdrop-table .sub-act.edit:hover {
-    color: var(--accent);
+   color: var(--accent);
 }
 
 .subdrop-table .sub-act.refresh:hover {
-    color: var(--green);
+   color: var(--green);
 }
 
 .subdrop-table .sub-act.danger:hover {
-    color: var(--red);
+   color: var(--red);
 }
 
 /* the armed state of the two-step delete: the button itself says so, because a
    second click on a still-red trash can is not a confirmation anybody can read */
 .subdrop-table .sub-act.danger.solid {
-    background: var(--red);
-    color: var(--on-fill);
+   background: var(--red);
+   color: var(--on-fill);
 }
 
 .subdrop-table tbody tr {
-    cursor: pointer;
+   cursor: pointer;
 }
 
 /* The zebra is barely there on purpose: it is there to let the eye track a card
@@ -862,11 +926,11 @@
    card rather than per row, because a card is two rows now and alternating on
    tr:nth-child would tint a card's two halves differently. */
 .subdrop-table tbody tr.alt {
-    background: rgba(255, 255, 255, 0.016);
+   background: rgba(255, 255, 255, 0.016);
 }
 
 .subdrop-table tbody tr:hover {
-    background: var(--hover-bg);
+   background: var(--hover-bg);
 }
 
 /* A card is one object, so hovering its lower half must light the upper half too.
@@ -874,6 +938,5 @@
    comes first in the DOM, so no ordinary combinator can be told "the row after me
    is under the pointer". */
 .subdrop-table tbody tr.sub-card:has(+ .sub-detail:hover) {
-    background: var(--hover-bg);
+   background: var(--hover-bg);
 }
-

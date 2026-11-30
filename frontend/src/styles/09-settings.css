@@ -814,7 +814,6 @@
        shape rather than as paint on a stack of them */
     gap: 1px;
     overflow: hidden;
-    counter-reset: nav;
     padding: 0;
 }
 
@@ -838,19 +837,12 @@
     transition: background .14s ease, color .14s ease;
 }
 
-/* The row's number, in its own column: a table of contents says where each entry
-   stands, and the figures make the two sections read as one continued list. */
-.set-nav-item::before {
-    counter-increment: nav;
-    content: counter(nav, decimal-leading-zero);
-    font-family: var(--font-ui);
-    font-size: 0.625rem;
+/* 每张卡的图标：名字旁边的一枚标记，比序号说得更像那页的内容。 */
+.set-nav-ic {
+    font-size: 0.8125rem;
     color: var(--text-dim);
-    /* A figure is a mark beside the name, not a second name: at .7 it was reading as
-       loud as the three characters it numbers. */
-    opacity: .55;
-    text-align: center;
-    transition: opacity .14s ease;
+    opacity: .75;
+    transition: opacity .14s ease, color .14s ease;
 }
 
 .set-nav-item:hover {
@@ -858,8 +850,8 @@
     background: var(--hover-bg);
 }
 
-.set-nav-item:hover::before {
-    opacity: .85;
+.set-nav-item:hover .set-nav-ic {
+    opacity: 1;
 }
 
 /* The lit entry is the card on screen: the accent wash across the whole row and a
@@ -873,10 +865,9 @@
     box-shadow: inset 2px 0 0 var(--accent);
 }
 
-.set-nav-item.active::before {
+.set-nav-item.active .set-nav-ic {
     color: var(--text);
     opacity: 1;
-    font-weight: 600;
 }
 
 /* The seam between the hand-written cards and the raw-settings groups: one inset
@@ -2564,53 +2555,95 @@
     border-top: 1px solid var(--line);
 }
 
-/* The rule-set card, ledgered: each category is one table — its bar the header
-   band, its files the ruled body — so it reads with the rest of the panel instead
-   of as loose bars floating over empty space. */
-.settings-dock .set-group .rs-group {
-    border: 1px solid var(--line);
-    border-radius: 8px;
+/* The rule-set card, as cards: each category is one rounded rectangle — its
+   name as the card's heading, its count and add under it — and the files it
+   holds unfold inside the same card. Two to a row; the open one takes the
+   whole row so its list keeps the width the ledger had. */
+/* 每张分类卡的样式不带根级前缀：设置页有嵌入（.settings-page）与浮层
+   （.settings-dock）两种形态，挂在某一种上会让另一种退回旧的无框行。 */
+.set-group .rs-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.set-group .rs-group {
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
     overflow: hidden;
-    margin: 0 0 8px;
-    background: var(--bg);
-}
-
-.settings-dock .set-group .rs-nav {
     margin: 0;
-    padding: 7px 11px;
-    background: var(--bg-2);
+    background: var(--bg-3);
+    transition: border-color .15s;
 }
 
-.settings-dock .set-group .rs-nav-toggle {
+.set-group .rs-group:hover {
+    border-color: var(--accent-edge);
+}
+
+/* 展开的那张占满一整行：一列的宽度装不下一条规则集的文件行。 */
+.set-group .rs-group:has(.rs-list) {
+    grid-column: 1 / -1;
+}
+
+.set-group .rs-nav {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    margin: 0;
+    padding: 9px 11px;
+    background: none;
+}
+
+.set-group .rs-nav-toggle {
     font-weight: 600;
+    color: var(--text);
+}
+
+.set-group .rs-nav-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.set-group .rs-count {
+    margin-left: 0;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--bg);
     color: var(--text-dim);
 }
 
-.settings-dock .set-group .rs-list {
+.set-group .rs-nav-meta .btn {
+    margin-left: auto;
+}
+
+.set-group .rs-list {
     max-height: none;
     border: 0;
+    border-top: 1px solid var(--line);
     border-radius: 0;
     background: none;
     margin: 0;
     padding: 0;
 }
 
-.settings-dock .set-group .rs-row {
+.set-group .rs-row {
     padding: 7px 11px;
     border-top: 1px solid var(--line);
 }
 
-.settings-dock .set-group .rs-row+.rs-row {
+.set-group .rs-row+.rs-row {
     border-top: 1px solid var(--line);
 }
 
-.settings-dock .set-group .rs-row:hover {
+.set-group .rs-row:hover {
     background: var(--hover-bg);
 }
 
-/* The card's own actions, a footer band under the tables rather than a loose row. */
-.settings-dock .set-group .rs-group+.input-row,
-.settings-dock .set-group .rs-empty+.input-row {
+/* The card's own actions, a footer band under the cards rather than a loose row. */
+.set-group .rs-grid+.input-row,
+.set-group .rs-empty+.input-row {
     padding: 9px 11px;
     border: 1px solid var(--line);
     border-radius: 8px;

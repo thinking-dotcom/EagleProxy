@@ -282,8 +282,8 @@ onBeforeUnmount(() => {
                         <span class="stamp">{{ v.stamp }}</span>
                         <span class="msg">{{ v.text }}</span>
                     </div>
-                    <div v-if="(logFilter !== 'all' || logLevel !== 'all') && shownLogs.length === 0" class="logline dim">
-                        {{ t('log.noMatch') }}
+                    <div v-if="shownLogs.length === 0" class="logline dim">
+                        {{ logFilter !== 'all' || logLevel !== 'all' ? t('log.noMatch') : t('log.empty') }}
                     </div>
                 </div>
             </div>

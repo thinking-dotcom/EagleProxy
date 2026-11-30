@@ -265,7 +265,8 @@
 }
 
 .app .status-search-x,
-.app .search-file {
+.app .search-file,
+.app .search-pull {
     width: 20px;
     height: 20px;
     border-radius: var(--pt-r-sm);
@@ -273,7 +274,8 @@
 }
 
 .app .status-search-x:hover,
-.app .search-file:hover {
+.app .search-file:hover,
+.app .search-pull:hover:not(:disabled) {
     background: var(--hover-bg);
     color: var(--accent);
 }
@@ -514,7 +516,7 @@
 /* 折叠成图标条后，启停键要和上面的开关卡、下面的导航图标同一副方圆弧：
    40×34、1px 描边、--bg-3 的底。运行时只把字与描边染绿，底色仍留着——
    先前绿辉把那层薄底冲没了，看上去就成了"没有背景的一只箭头"。 */
-.app .rd-side.compact .hero-card > .hero-toggle {
+.app .rd-side.compact .hero-card>.hero-toggle {
     width: 40px;
     height: 34px;
     border: 1px solid var(--line);
@@ -523,7 +525,7 @@
     color: var(--text);
 }
 
-.app .rd-side.compact .hero-card.live > .hero-toggle {
+.app .rd-side.compact .hero-card.live>.hero-toggle {
     border-color: var(--green);
     background: color-mix(in srgb, var(--green) 14%, var(--bg-3));
     color: var(--green);
@@ -612,12 +614,29 @@
     font-variant-numeric: tabular-nums;
 }
 
-.app .rd-runtime .hero-purity.pu-1 { color: var(--lat-1); }
-.app .rd-runtime .hero-purity.pu-2 { color: var(--lat-2); }
-.app .rd-runtime .hero-purity.pu-3 { color: color-mix(in srgb, var(--lat-2) 55%, var(--lat-3)); }
-.app .rd-runtime .hero-purity.pu-4 { color: var(--lat-3); }
-.app .rd-runtime .hero-purity.pu-5 { color: var(--lat-4); }
-.app .rd-runtime .hero-purity.pu-6 { color: var(--lat-5); }
+.app .rd-runtime .hero-purity.pu-1 {
+    color: var(--lat-1);
+}
+
+.app .rd-runtime .hero-purity.pu-2 {
+    color: var(--lat-2);
+}
+
+.app .rd-runtime .hero-purity.pu-3 {
+    color: color-mix(in srgb, var(--lat-2) 55%, var(--lat-3));
+}
+
+.app .rd-runtime .hero-purity.pu-4 {
+    color: var(--lat-3);
+}
+
+.app .rd-runtime .hero-purity.pu-5 {
+    color: var(--lat-4);
+}
+
+.app .rd-runtime .hero-purity.pu-6 {
+    color: var(--lat-5);
+}
 
 /* 卡里两段各自让出一圈气口（10px）：启停键与「剩余流量」原来顶在卡片的上缘
    和左缘上，字是贴着边框写的；下面那一段的读数也贴着底边收尾。 */
@@ -800,7 +819,7 @@
     /* 中间一档亮、两端淡到没有：比 --line 明显一点，才看得出这里断了一下；
        又不能画满，满的那条就是格线。 */
     background: linear-gradient(90deg,
-        transparent, var(--line-strong) 22%, var(--line-strong) 78%, transparent);
+            transparent, var(--line-strong) 22%, var(--line-strong) 78%, transparent);
     opacity: .5;
 }
 
@@ -843,15 +862,15 @@
     padding: 2px 0;
 }
 
-/* 样张：三只方格并排，从左到右各答一枚旋钮——字号、主题、悬停。每格是正
-   方形，一格一个意思，不用在一张图里读三样东西。 */
+/* 样张：三只方格并排，从左到右各答一枚旋钮——字号、悬停、选中色。每格
+   是正方形，一格一个意思，不用在一张图里读两样东西。 */
 .app .look-preview {
-    flex: 1 1 210px;
+    flex: 1 1 150px;
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 6px;
-    min-width: 180px;
-    max-width: 300px;
+    min-width: 190px;
+    max-width: 290px;
 }
 
 .app .lp-cell {
@@ -881,16 +900,6 @@
     font-variant-numeric: tabular-nums;
 }
 
-/* 主题方格：这一格铺的就是主题自己的地，中间的色条是强调色。 */
-.app .lp-theme {
-    background: var(--bg);
-    color: var(--text-dim);
-}
-
-.app .lp-theme .lp-swatch {
-    background: var(--accent);
-}
-
 /* 悬停方格：卡面（--bg-3）上铺一层悬停色——指针划过一行时看到的就是这个，
    行本来就在卡面上。 */
 .app .lp-hover {
@@ -908,6 +917,11 @@
     height: 12px;
     border-radius: 3px;
     background: var(--accent);
+}
+
+/* 选中色方格：一块纯色就是被选中时的颜色。 */
+.app .lp-accent .lp-swatch {
+    height: 16px;
 }
 
 .app .knob {
@@ -1058,18 +1072,35 @@
     font-size: 10px;
 }
 
-.app .profiles td.purity.pu-1 { color: var(--lat-1); }
-.app .profiles td.purity.pu-2 { color: var(--lat-2); }
-.app .profiles td.purity.pu-3 { color: color-mix(in srgb, var(--lat-2) 55%, var(--lat-3)); }
-.app .profiles td.purity.pu-4 { color: var(--lat-3); }
-.app .profiles td.purity.pu-5 { color: var(--lat-4); }
-.app .profiles td.purity.pu-6 { color: var(--lat-5); }
+.app .profiles td.purity.pu-1 {
+    color: var(--lat-1);
+}
+
+.app .profiles td.purity.pu-2 {
+    color: var(--lat-2);
+}
+
+.app .profiles td.purity.pu-3 {
+    color: color-mix(in srgb, var(--lat-2) 55%, var(--lat-3));
+}
+
+.app .profiles td.purity.pu-4 {
+    color: var(--lat-3);
+}
+
+.app .profiles td.purity.pu-5 {
+    color: var(--lat-4);
+}
+
+.app .profiles td.purity.pu-6 {
+    color: var(--lat-5);
+}
 
 /* 列间分割线：整张表按列切开。与行线同一个重量（--line，7% 白）——比页签
    之间那档 38% 的细线重，因为表里横竖是一张网，两种轻重并存会读成两种格子。
    表头与数据行都要画：只画一半的话，表头那一段看上去是悬空的。 */
-.app .profiles th + th,
-.app .profiles td + td {
+.app .profiles th+th,
+.app .profiles td+td {
     border-left: 1px solid var(--line);
 }
 
@@ -1118,14 +1149,6 @@
     min-width: 64px;
 }
 
-/* 表格左边留一条与行同高的窄巷，优秀节点的点赞落在里面（见 .ok-mark）：
-   牌与标题因此各让出这一条，整列不因多了一个标记而挪动。右侧也留同样一
-   条，牌才能在整格居中——只留左边的话，居中会让它偏右一条巷的一半。 */
-.app .profiles td:first-child {
-    padding-left: var(--ok-gutter, 20px);
-    padding-right: var(--ok-gutter, 20px);
-}
-
 /* 协议牌的色相：先是协议自己的（--proto-hue，见 hueForProtocol），协议表里没有
    的名字才回落到订阅的 --tab-hue。同一族协议在每一行、每个订阅下都是同一个颜色，
    这一列于是可以只看颜色就分得清 VLESS 与 Hysteria2。 */
@@ -1159,11 +1182,29 @@
 
 /* 延迟的档色：绿到红的一把尺。写在原型层里，是因为这一层最后——它那行通用
    的 td 颜色会盖住前面任何一档。 */
-.app .profiles td.latency.lat-1 { color: var(--lat-1); font-weight: 600; }
-.app .profiles td.latency.lat-2 { color: var(--lat-2); font-weight: 600; }
-.app .profiles td.latency.lat-3 { color: var(--lat-3); }
-.app .profiles td.latency.lat-4 { color: var(--lat-4); font-weight: 600; }
-.app .profiles td.latency.lat-5 { color: var(--lat-5); font-weight: 600; }
+.app .profiles td.latency.lat-1 {
+    color: var(--lat-1);
+    font-weight: 600;
+}
+
+.app .profiles td.latency.lat-2 {
+    color: var(--lat-2);
+    font-weight: 600;
+}
+
+.app .profiles td.latency.lat-3 {
+    color: var(--lat-3);
+}
+
+.app .profiles td.latency.lat-4 {
+    color: var(--lat-4);
+    font-weight: 600;
+}
+
+.app .profiles td.latency.lat-5 {
+    color: var(--lat-5);
+    font-weight: 600;
+}
 
 /* 速度：与延迟同样大小的等宽数字，颜色走自己的那一档尺——延迟那头是绿，
    速度这头是蓝，往下同样是黄、橙、红。两列并排时各认各的。 */
@@ -1172,31 +1213,95 @@
     font-size: 11px;
 }
 
-.app .profiles td.speed.sp-1 { color: var(--accent); font-weight: 600; }
-.app .profiles td.speed.sp-2 { color: color-mix(in srgb, var(--accent) 58%, var(--text-dim)); font-weight: 600; }
-.app .profiles td.speed.sp-3 { color: var(--lat-3); }
-.app .profiles td.speed.sp-4 { color: var(--lat-4); font-weight: 600; }
-.app .profiles td.speed.sp-5 { color: var(--lat-5); font-weight: 600; }
+.app .profiles td.speed.sp-1 {
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.app .profiles td.speed.sp-2 {
+    color: color-mix(in srgb, var(--accent) 58%, var(--text-dim));
+    font-weight: 600;
+}
+
+.app .profiles td.speed.sp-3 {
+    color: var(--lat-3);
+}
+
+.app .profiles td.speed.sp-4 {
+    color: var(--lat-4);
+    font-weight: 600;
+}
+
+.app .profiles td.speed.sp-5 {
+    color: var(--lat-5);
+    font-weight: 600;
+}
 
 /* 卡片上的读数用的是同一套档色：同一份测量，换个看法也还是那个颜色。 */
-.app .node-card-foot .lat-1 { color: var(--lat-1); }
-.app .node-card-foot .lat-2 { color: var(--lat-2); }
-.app .node-card-foot .lat-3 { color: var(--lat-3); }
-.app .node-card-foot .lat-4 { color: var(--lat-4); }
-.app .node-card-foot .lat-5 { color: var(--lat-5); }
-.app .node-card-foot .sp-1 { color: var(--accent); }
-.app .node-card-foot .sp-2 { color: color-mix(in srgb, var(--accent) 58%, var(--text-dim)); }
-.app .node-card-foot .sp-3 { color: var(--lat-3); }
-.app .node-card-foot .sp-4 { color: var(--lat-4); }
-.app .node-card-foot .sp-5 { color: var(--lat-5); }
+.app .node-card-foot .lat-1 {
+    color: var(--lat-1);
+}
+
+.app .node-card-foot .lat-2 {
+    color: var(--lat-2);
+}
+
+.app .node-card-foot .lat-3 {
+    color: var(--lat-3);
+}
+
+.app .node-card-foot .lat-4 {
+    color: var(--lat-4);
+}
+
+.app .node-card-foot .lat-5 {
+    color: var(--lat-5);
+}
+
+.app .node-card-foot .sp-1 {
+    color: var(--accent);
+}
+
+.app .node-card-foot .sp-2 {
+    color: color-mix(in srgb, var(--accent) 58%, var(--text-dim));
+}
+
+.app .node-card-foot .sp-3 {
+    color: var(--lat-3);
+}
+
+.app .node-card-foot .sp-4 {
+    color: var(--lat-4);
+}
+
+.app .node-card-foot .sp-5 {
+    color: var(--lat-5);
+}
 
 /* 卡片上的净度用同一把尺：与表格那一列同色。 */
-.app .node-card-foot .pu-1 { color: var(--lat-1); }
-.app .node-card-foot .pu-2 { color: var(--lat-2); }
-.app .node-card-foot .pu-3 { color: color-mix(in srgb, var(--lat-2) 55%, var(--lat-3)); }
-.app .node-card-foot .pu-4 { color: var(--lat-3); }
-.app .node-card-foot .pu-5 { color: var(--lat-4); }
-.app .node-card-foot .pu-6 { color: var(--lat-5); }
+.app .node-card-foot .pu-1 {
+    color: var(--lat-1);
+}
+
+.app .node-card-foot .pu-2 {
+    color: var(--lat-2);
+}
+
+.app .node-card-foot .pu-3 {
+    color: color-mix(in srgb, var(--lat-2) 55%, var(--lat-3));
+}
+
+.app .node-card-foot .pu-4 {
+    color: var(--lat-3);
+}
+
+.app .node-card-foot .pu-5 {
+    color: var(--lat-4);
+}
+
+.app .node-card-foot .pu-6 {
+    color: var(--lat-5);
+}
 
 /* 卡片上的文字与表格逐列同一套墨色（表格是标准）：
      名称   —— 表格的 name 列是 --text-dim；
@@ -1220,6 +1325,8 @@
     animation: okMarkPulse 1.4s ease-in-out infinite;
     will-change: opacity, transform;
 }
+
+/* 净度（通过校验的地址）与速度点赞同尺寸、同颜色，靠图标形状区分。 */
 
 .app .node-card-head em {
     --tag-hue: var(--proto-hue, var(--tab-hue, 212));
@@ -1447,19 +1554,51 @@
 /* 头部右侧的关闭键撤了：这扇窗和活跃连接那一扇一样，靠"点外面"与 Escape
    收起，页签条于是从头排到尾。 */
 
-/* 测速菜单从按钮右侧拉出：标题栏是横的，三个模式也横着排成一条，像从图标上
-   拉出来的一截；点一项就收回（见 App.vue 的 pickSpeedTest）。 */
+/* 测速菜单：按钮下方的 2×2 方形卡片，一张一个模式；点一张就收回并
+   开始（见 App.vue 的 pickSpeedTest）。 */
 .app .titlebar-test .titlebar-menu {
-    flex-direction: row;
-    align-items: center;
-    gap: 2px;
-    padding: 3px;
+    display: grid;
+    grid-template-columns: repeat(2, 66px);
+    gap: 6px;
+    padding: 7px;
+    border-radius: 11px;
 }
 
 .app .titlebar-test .titlebar-menu button {
-    height: 24px;
-    padding: 0 10px;
-    border-radius: 5px;
+    height: auto;
+    aspect-ratio: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg-3);
+    white-space: nowrap;
+    line-height: 1.2;
+}
+
+.app .titlebar-test .titlebar-menu button:hover {
+    border-color: var(--accent-edge);
+    background: var(--accent-soft);
+    color: var(--text);
+}
+
+.app .titlebar-test .titlebar-menu button .ic {
+    font-size: 15px;
+    color: var(--text-dim);
+}
+
+.app .titlebar-test .titlebar-menu button:hover .ic {
+    color: var(--accent);
+}
+
+.app .titlebar-test .titlebar-menu button b {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text);
 }
 
 /* 窗口顶上的两扇门：订阅分组与设置。它们是同一个窗口的两个页面。 */
@@ -1530,11 +1669,14 @@
     grid-template-columns: clamp(300px, 38%, 420px) minmax(0, 1fr);
 }
 
-/* 左栏的选项：一方一方的卡，横着排，一排排不下就换行——数字在上、名字在下，
-   像一副编号的抽屉。栏宽由上面那条留下，这里只管每张卡的最小边长。 */
+/* 左栏的选项：一方一方的卡，横着排，数字在上、名字在下，像一副编号的
+   抽屉。固定五列而不是自动填满：入口本来就是两组各五个，中间那条分隔
+   条要正好落在两排之间——自动列数会在一行只放下四张时，把第二组的第一
+   张留在上一排末尾，中间空出一片。 */
 .app .settings-page .set-nav-list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-content: start;
     gap: 8px;
     overflow: visible;
 }
@@ -1558,12 +1700,11 @@
     overflow: hidden;
 }
 
-/* 编号：从行首那一列搬到卡片顶端，仍是 01…10 的连续序号。 */
-.app .settings-page .set-nav-item::before {
+/* 图标：从行首那一列搬到卡片顶端，替下原来的 01…10 序号。 */
+.app .settings-page .set-nav-ic {
     grid-column: auto;
-    font-size: 10px;
-    text-align: center;
-    opacity: .5;
+    font-size: 14px;
+    opacity: .6;
 }
 
 .app .settings-page .set-nav-item:hover {
@@ -1579,7 +1720,7 @@
     box-shadow: none;
 }
 
-.app .settings-page .set-nav-item.active::before {
+.app .settings-page .set-nav-item.active .set-nav-ic {
     opacity: 1;
 }
 
@@ -1882,7 +2023,7 @@
 
 /* 局域网共享页：指引搬进这一栏之后不再是那张"按内容撑宽"的浮卡——它得一栏
    宽，句子在格子里折行，路径换成可换行的排法，否则整页横向溢出。 */
-.app .conn-panel .conn-lan {
+.app .conn-panel .lan-panel {
     position: static;
     flex: 1 1 auto;
     min-height: 0;
@@ -1900,39 +2041,48 @@
     overscroll-behavior: contain;
 }
 
-.app .conn-panel .conn-lan .lan-stub {
+.app .conn-panel .lan-panel .lan-stub {
     padding: 8px 10px 7px;
 }
 
-.app .conn-panel .conn-lan .lan-sheet {
+.app .conn-panel .lan-panel .lan-sheet {
     grid-template-columns: auto minmax(0, 1fr);
 }
 
-.app .conn-panel .conn-lan .lan-th {
+.app .conn-panel .lan-panel .lan-th {
     padding: 6px 8px 6px 10px;
 }
 
-.app .conn-panel .conn-lan .lan-td {
+.app .conn-panel .lan-panel .lan-td {
     padding: 6px 10px 6px 8px;
 }
 
 /* 句子在窄栏里折行：卡片时代它是一行不许断的白字。 */
-.app .conn-panel .conn-lan .lan-td-text {
+.app .conn-panel .lan-panel .lan-td-text {
     white-space: normal;
     font-size: 11px;
     line-height: 1.5;
 }
 
-.app .conn-panel .conn-lan .lan-path {
+.app .conn-panel .lan-panel .lan-path {
     flex-wrap: wrap;
 }
 
-.app .conn-panel .conn-lan .lan-dock {
+.app .conn-panel .lan-panel .lan-dock {
     flex-wrap: wrap;
 }
 
-.app .conn-panel .conn-lan .lan-note {
+.app .conn-panel .lan-panel .lan-note {
     padding: 8px 10px;
+}
+
+/* 连接行里的“来自局域网”徽标：只有一枚手机图标。它不该继承整页 LAN 指引的
+   flex/背景，否则会抢走地址列的宽度（.conn-lan 曾同时被两处使用）。 */
+.app .conn-panel .conn-lan-tag {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    color: var(--text-dim);
 }
 
 .app .conn-panel .conn-list {
@@ -2173,4 +2323,111 @@
     .app .rd-toggle {
         display: flex;
     }
+}
+
+/* =====================================================================
+   14. 程序背景图（本次运行）
+   ===================================================================== */
+/* 外观页选中的图片铺在 .app 的最底层；设置页那一格只把 data-app-bg 挂在
+   documentElement 上，图片本身从 --app-bg-image 读。 */
+.app {
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+:root[data-app-bg] .app {
+    background-image: var(--app-bg-image);
+    background-attachment: fixed;
+}
+
+/* 图片上的每一层表面退成半透明，图从 blur 过的底色里透出来；内容区也
+   留一层同样的底，表格文字才不会直接压在照片上。 */
+:root[data-app-bg] .titlebar,
+:root[data-app-bg] .appnav,
+:root[data-app-bg] .statusbar,
+:root[data-app-bg] .content,
+:root[data-app-bg] .console,
+:root[data-app-bg] .conn-panel,
+:root[data-app-bg] .settings-dock,
+:root[data-app-bg] .subs-cards,
+:root[data-app-bg] .modal,
+:root[data-app-bg] .ctxmenu,
+:root[data-app-bg] .sub-card2,
+:root[data-app-bg] .node-card {
+    background-color: color-mix(in srgb, var(--bg-2) 78%, transparent);
+    backdrop-filter: blur(12px) saturate(1.05);
+}
+
+/* 模糊层让标题栏和内容区各自成了层叠上下文：内容区在 DOM 里靠后，就会
+   盖住栏里那些 position: fixed 的下拉（新增协议、测速、出站模式）。把栏
+   整层抬到内容区之上（仍低于弹窗遮罩的 100），菜单才浮得出来。 */
+:root[data-app-bg] .titlebar {
+    z-index: 50;
+}
+
+/* 外观页那一格：与旋钮同宽，选中的图缩在方框里。 */
+.app .bg-pick {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: 76px;
+    padding: 2px 0;
+}
+
+.app .bg-pick-face {
+    width: 64px;
+    height: 64px;
+    display: grid;
+    place-items: center;
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--pt-r-md);
+    background: var(--bg-3) center / cover no-repeat;
+    color: var(--text-dim);
+    cursor: pointer;
+}
+
+.app .bg-pick.set .bg-pick-face {
+    border-style: solid;
+    border-color: var(--accent-edge);
+}
+
+.app .bg-pick-face:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.app .bg-pick-plus {
+    font-size: 20px;
+    line-height: 1;
+}
+
+.app .bg-pick-label {
+    font-size: 10px;
+    color: var(--text-dim);
+    text-align: center;
+}
+
+.app .bg-pick-clear {
+    position: absolute;
+    top: -4px;
+    right: 0;
+    width: 16px;
+    height: 16px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: var(--bg-4);
+    color: var(--text-dim);
+    font-size: 11px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.app .bg-pick-clear:hover {
+    border-color: var(--red);
+    color: var(--red);
 }

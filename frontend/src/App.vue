@@ -4,7 +4,7 @@
 // the logic is split into composables (src/composables) and template sections
 // (src/sections), each named after the block of App.tsx it came from. The
 // original comments are kept at their corresponding positions.
-import {computed, onBeforeUnmount, onMounted, ref, watch, type CSSProperties, type Ref} from 'vue';
+import {computed, onBeforeUnmount, onMounted, ref, watch, type Component, type CSSProperties, type Ref} from 'vue';
 import './styles/index.ts';
 import * as API from "../wailsjs/go/main/App";
 import {main, setting} from "../wailsjs/go/models";
@@ -14,7 +14,7 @@ import {loadTips, tip} from "./tips";
 import {errText} from "./lib/shared";
 import {FILTER_ICONS, loadLogTemplates, nowStamp} from "./lib/logfilter";
 import {hueFor, metricGroup, MODE_HAS_LATENCY, MODE_HAS_PURITY, MODE_HAS_SPEED, SPEED_MODES, PROTOCOLS, setRegionLocale} from "./lib/metrics";
-import {clampScale, cssHex, CUSTOM_VARS, LIGHT_THEMES, readHover, THEMES, THEME_REMAP, UI_SCALE_MAX, UI_SCALE_MIN, wearCustom, wearHover} from "./lib/theme";
+import {clampScale, cssHex, CUSTOM_VARS, LIGHT_THEMES, readAccent, readHover, THEMES, THEME_REMAP, UI_SCALE_MAX, UI_SCALE_MIN, wearAccent, wearCustom, wearHover} from "./lib/theme";
 import {startLanguage} from "./lib/settings-meta";
 import {SMART_PICK_MINUTES, SMART_TICK_MS, pickFastestDNS, roundChoice} from "./lib/dns";
 import {warmSettingsCache} from "./components/SettingsDialog.vue";
@@ -29,7 +29,7 @@ import {FolderFilled, FolderOpenFilled, AddFilled, RightFilled, PlayFilled, Stop
     DashboardFilled, GaugeFilled, FileImportFilled, Edit2Filled, CopyFilled, Link2Filled,
     Link3Filled, CodeFilled, QrcodeFilled, Delete2Filled,
     CloseFilled, Download3Filled, WifiFilled, EraserFilled, ShuffleFilled,
-    ArrowRightFilled, ServerFilled,
+    ArrowRightFilled, ServerFilled, ClockFilled, SparklesFilled, BadgeCheckFilled,
     LayoutRightbarCloseFilled, LayoutRightbarOpenFilled} from "./lib/icons";
 import {STOPPED} from "./composables/shared-consts";
 import {useLogs} from "./composables/useLogs";
@@ -91,6 +91,9 @@ onBeforeUnmount(() => {
 // empty the rest of the time; a strip with room for it should show it.
 const searchInput = ref<HTMLInputElement | null>(null);
 
+// 框里粘的是一份订阅链接时，右端的按钮从“导入文件”换成“拉取订阅”。
+const isSubLink = computed(() => /^https?:\/\//i.test(query.value.trim()));
+
 const onTitleSearchKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
         // Escape takes the query back, and that is all it can do: the field is part of
@@ -114,18 +117,11 @@ const onTitleSearchKey = (e: KeyboardEvent) => {
 // rates and the test pill stay on the bar: they are readouts of what is
 // moving, not words about it.
 
-// notify — the words every notice used to carry into the floating message
-// window (centred on the main window) go into the console's stream now: the
-// log panel is where the app's answers live, next to the lines they are
-// about. The line is stamped like any other and tagged "[app]", the same tag
-// the backend's own copy of the same words carries (see notifyMessage); the
-// colour follows the words themselves (失败/错误 wear the alarm colour), so
-// the kind argument has nothing left to paint.
-//
-// The sink is bound the moment the log composable exists below — every notify
-// call after that is a line, and the ones before it (none: the earliest
-// notify runs in a mounted effect) are simply not yet wired.
-let pushNoticeLine: ((line: string, open: boolean) => void) | null = null;
+// notify — the app's own answers live in the notification panel now, not in the
+// console: the console is the core's stream (see useLogs), and the words this
+// window says about its own work — a copy that landed, a mode switched, a save
+// that failed — are read in the side panel's notifications view. The kind is the
+// colour the list gives the line.
 // The titlebar's notification dot counts only the notices this window actually said.
 const noticeCount = ref(0);
 // What the window has said, newest first: the notifications are a list of the
@@ -136,14 +132,9 @@ let noticeSeq = 0;
 // How many notices are kept. Enough for a session's worth of answers, and not
 // more: the list is a reading of what the window said, not a log.
 const NOTICE_CAP = 60;
-// Every notice opens the console, receipts included: the window's answers live there
-// now, and a reader who has closed the panel still gets to see what the app said —
-// including the "saved" they did not press anything to read.
 const notify = (text: string, kind: 'ok' | 'err' = 'ok') => {
-    void kind;
     if (!(connOpen.value && connView.value === 'notif')) noticeCount.value++;
     notices.value = [{id: ++noticeSeq, text, kind, at: nowStamp().slice(0, 8)}, ...notices.value].slice(0, NOTICE_CAP);
-    pushNoticeLine?.(`[app] ${text}`, true);
 };
 
 const groupsChangedSeq = {current: 0};
@@ -219,16 +210,11 @@ const setBusy = (v: boolean) => {
 };
 
 const L = useLogs(notify, () => { routeTick.value++; });
-pushNoticeLine = (line: string, open: boolean) => {
-    const d = new Date();
-    const p = (n: number, w: number) => String(n).padStart(w, '0');
-    L.queueAppLine(`${p(d.getHours(), 2)}:${p(d.getMinutes(), 2)}:${p(d.getSeconds(), 2)}.${p(d.getMilliseconds(), 3)} ${line}`, open);
-};
 const {
     logs, showLogs, logFilter, logLevel, logPaused, shownLogs, catLive, logCtx,
     logRef, onLogScroll,
     clearLogs, copyLogs, addLogLineToRoute, exportLogs,
-    queueLogLine, queueAppLine, drainLogs, flushPendingLogs,
+    queueLogLine, drainLogs, flushPendingLogs,
     loadFileCats, loadAllLogs, toggleLogs, openLogsOnce,
 } = L;
 
@@ -924,8 +910,12 @@ const syncWindowBackground = () => {
 watch(theme, t2 => {
     // The hover surface is the reader's own preference and travels across themes —
     // which is why it is re-worn here rather than being taken off with CUSTOM_VARS.
+    // 选中颜色同理。
     wearHover(readHover());
-    if (t2 === 'custom' && wearCustom()) return syncWindowBackground();
+    if (t2 === 'custom' && wearCustom()) {
+        wearAccent(readAccent());
+        return syncWindowBackground();
+    }
     // fresh entry, nothing saved yet: fall through and wear the default until
     // the reader saves a first palette.
     for (const k of CUSTOM_VARS) document.documentElement.style.removeProperty(k);
@@ -934,6 +924,9 @@ watch(theme, t2 => {
     // the two is what App.css's shared light arithmetic keys on (see
     // LIGHT_THEMES), so every pale palette inherits it without restating it.
     document.documentElement.setAttribute('data-variant', LIGHT_THEMES.has(t2) ? 'light' : 'dark');
+    // 换主题会摘掉 CUSTOM_VARS 里的一套内联变量，选中颜色要最后重新穿上。
+    const accent = readAccent();
+    if (accent) wearAccent(accent);
     syncWindowBackground();
 }, {immediate: true});
 
@@ -1292,9 +1285,8 @@ const watchTitleMenu = (open: Ref<boolean>, cluster: Ref<HTMLSpanElement | null>
 };
 
 watchTitleMenu(titleAddOpen, titleAddRef, titleMenuEl);
-// The test list is the one that pulls out sideways: the bar is a row, and three short
-// words read as a row too — a column dropped under the gauge covers the table instead.
-watchTitleMenu(titleTestOpen, titleTestRef, titleTestMenuEl, 'right');
+// 测速菜单也是一张下拉卡片，和新增菜单一样开在按钮下方。
+watchTitleMenu(titleTestOpen, titleTestRef, titleTestMenuEl);
 // Its button stands only on a list with rows (see the v-if in the titlebar). When the
 // list empties the button and its menu leave the DOM while the open flag stays up, so
 // coming back to a list that has rows drew the menu again — unpositioned and without
@@ -1311,6 +1303,13 @@ const pickSpeedTest = (mode: number) => {
     if (!titleTestOpen.value) return;
     titleTestOpen.value = false;
     speedTest(mode, true);
+};
+// 测速菜单的四张方卡：图标、名字和它到底测什么。
+const SPEED_ICONS: Record<number, Component> = {
+    0: ClockFilled, 2: SparklesFilled, 3: Download3Filled, 4: BadgeCheckFilled,
+};
+const SPEED_HINTS: Record<number, string> = {
+    0: 'speed.latencyHint', 2: 'speed.fullHint', 3: 'speed.downloadHint', 4: 'speed.purityHint',
 };
 // The outbound mode moved up from the status bar and joins the same machinery:
 // outside click, Escape, and the dock-under-the-button pass — one behaviour for
@@ -1753,8 +1752,28 @@ const appStyle = computed<CSSProperties>(() => {
 onMounted(() => {
     (async () => {
         const seq0 = stateSeq;
+        // 分组列表另有自己的序列：启动时的 running:changed（托盘、开机自启、
+        // 上次运行的恢复）也会递增 stateSeq，但它并不重读分组。用 stateSeq
+        // 一并跳过 groups，启动后订阅按钮就会消失，直到下一次订阅变更——
+        // 订阅分组按钮与它那一页“重启后不见了”的原因就在这里。
+        const gseq0 = groupsChangedSeq.current;
+        // 后端的分组在 startup 里才装载，而窗口的第一帧可能比它更早：那一瞬
+        // ListGroups 答空（或绑定尚未挂上就抛错），而这里只有这一次机会，列表
+        // 于是空到下一个事件为止。重试几次，把"后端还没起来"与"真的没有分组"
+        // 分开——后者几次之后仍然是空。
+        const listGroupsReady = async (): Promise<main.GroupInfo[]> => {
+            for (let i = 0; ; i++) {
+                try {
+                    const gs = await API.ListGroups();
+                    if (gs.length > 0 || i >= 4) return gs;
+                } catch (e) {
+                    if (i >= 4) throw e;
+                }
+                await new Promise(r => setTimeout(r, 400));
+            }
+        };
         try {
-            const gs = await API.ListGroups();
+            const gs = await listGroupsReady();
             // reopen whichever subscription was last being looked at
             const s0: any = await API.GetSettings();
             const remembered = Number(s0?.current_group ?? -1);
@@ -1771,16 +1790,21 @@ onMounted(() => {
             // state; writing these pre-event readings over it left one group's nodes
             // under another's highlight, or the bar back on "stopped" over a node that
             // had just started. The readings below this line are not raced the same way.
-            if (seq0 === stateSeq) {
+            //
+            // The tree and the run state are guarded apart: only groups:changed
+            // rewrites the tree, so only it may cancel the tree half of this read.
+            if (gseq0 === groupsChangedSeq.current) {
                 groups.value = gs;
                 gid.value = first;
                 profiles.value = list;
+            }
+            if (seq0 === stateSeq) {
                 applyRunning(rp);
             }
             const bootLogs = ((await API.GetLogs()) ?? []).map(l => ({line: l, cat: 'core'}));
             if (logs.value.length === 0) logs.value = bootLogs;
             const logDir = await API.GetLogDir();
-            if (logDir) queueAppLine(`${nowStamp()} >>> ${t('log.dirLine')}: ${logDir}`, false);
+            if (logDir) notify(`${t('log.dirLine')}: ${logDir}`);
             spMode.value = await API.GetSPMode() as { vpn: boolean; systemProxy: boolean };
             refreshLanShare();
             await syncUi();
@@ -2069,12 +2093,23 @@ onBeforeUnmount(() => {
                             a file rather than from pasted text, living where the text it
                             answers would have been typed — and pressed off the field like
                             the clear button, so the caret the reader is typing with stays. -->
-                        <button class="search-file" type="button"
+                        <button v-if="!isSubLink" class="search-file" type="button"
                                 :title="t('btn.importFile')"
                                 :aria-label="t('btn.importFile')"
                                 @mousedown.prevent
                                 @click="configPick = configPick?.mode === 'import' ? null : {mode: 'import'}">
                             <FolderOpenFilled class="ic"/>
+                        </button>
+                        <!-- 粘进来的是订阅链接时，这一格换成拉取：一个向下取回的
+                             图标（图标库里的 Download），点它就建订阅并拉节点，
+                             与在框里按 Enter 是同一件事。 -->
+                        <button v-else class="search-pull" type="button"
+                                :title="t('sub.pull')"
+                                :aria-label="t('sub.pull')"
+                                :disabled="subBusy"
+                                @mousedown.prevent
+                                @click="addSubFromSearch(query)">
+                            <Download3Filled class="ic"/>
                         </button>
                     </span>
                     <template v-if="query.trim() !== ''">
@@ -2129,10 +2164,10 @@ onBeforeUnmount(() => {
             </span>
             <!-- The group test, moved up from the node menu beside the add entry:
                 a sweep over the subscription is about the list rather than about
-                a row. Its three modes are the submenu the menu used to hold,
-                opened downwards for the same reason the add list is. Resident
-                only on a list with something in it — a sweep over nothing is a
-                button with no room behind it. -->
+                a row. Its four modes are drawn as square cards in a menu under
+                the button, each card saying what it measures. Resident only on a
+                list with something in it — a sweep over nothing is a button with
+                no room behind it. -->
             <span v-if="profiles.length > 0" class="titlebar-test" ref="titleTestRef">
                 <button class="tb-btn" type="button"
                         aria-haspopup="menu"
@@ -2146,9 +2181,11 @@ onBeforeUnmount(() => {
                      ref="titleTestMenuEl"
                      :aria-label="t('btn.testGroup')">
                     <button v-for="m in SPEED_MODES" :key="m.key" role="menuitem"
+                            :title="t(SPEED_HINTS[m.mode])"
                             @mousedown.prevent="pickSpeedTest(m.mode)"
                             @click="pickSpeedTest(m.mode)">
-                        {{ t(m.key) }}
+                        <component :is="SPEED_ICONS[m.mode]" class="ic"/>
+                        <b>{{ t(m.key) }}</b>
                     </button>
                 </div>
             </span>
@@ -2356,6 +2393,7 @@ onBeforeUnmount(() => {
                 </div>
                 <NodeGrid v-else :profiles="shownProfiles" :selected="selected" :running="running"
                           :upload-test="uploadTest"
+                          :empty-text="searchPool.length === 0 ? t('table.empty') : t('search.none')"
                           @select="selectRow" @start="startRow"
                           @ctx="(e, id) => ctxRow(e, id)"/>
                 <!-- The workspace: the subscriptions and the settings share this
@@ -2746,6 +2784,7 @@ onBeforeUnmount(() => {
                           :theme="theme"
                           :notices="notices"
                           :exit-ip="exitIP" :lan-endpoint="lanIp" :lang-tick="langTick"
+                          :node-on="running !== STOPPED" :lan-on="lanShare"
                           @need-detail="needExitDetail"
                           @close="connOpen = false"
                           @view="connView = $event"

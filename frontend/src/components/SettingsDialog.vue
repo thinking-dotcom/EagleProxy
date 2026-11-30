@@ -35,7 +35,7 @@ export function warmSettingsCache(s: Record<string, unknown>) {
 </script>
 
 <script setup lang="ts">
-import {computed, onBeforeUnmount, onMounted, ref, watch, type CSSProperties, type Ref} from 'vue';
+import {computed, onBeforeUnmount, onMounted, ref, watch, type Component, type CSSProperties, type Ref} from 'vue';
 import * as API from "../../wailsjs/go/main/App";
 import {setting} from "../../wailsjs/go/models";
 import {getLang, t} from "../i18n";
@@ -44,15 +44,16 @@ import JsonForm from "../JsonForm.vue";
 import Modal from "./Modal.vue";
 import {applyRoute, errText} from "../lib/shared";
 import {rsCategoryOf, type Dict} from "../lib/metrics";
-import {buildCustomPalette, computedHex, cssHex, CUSTOM_GROUND, CUSTOM_HUE, CUSTOM_VARS, hexOf, HOVER_VAR, hueHex, hueOf, pickedColor, readCustomPalette, scaleFromIndex, scaleIndex, THEMES, toneOf, UI_SCALE_CELLS, UI_SCALE_MAX, UI_SCALE_MIN, wearHover} from "../lib/theme";
+import {buildCustomPalette, computedHex, cssHex, CUSTOM_GROUND, CUSTOM_HUE, CUSTOM_VARS, hexOf, HOVER_VAR, hueHex, hueOf, pickedColor, readAccent, readCustomPalette, scaleFromIndex, scaleIndex, THEMES, toneOf, UI_SCALE_CELLS, UI_SCALE_MAX, UI_SCALE_MIN, wearAccent, wearHover} from "../lib/theme";
 import Knob from './Knob.vue';
 import {FRAME_KEYS, GROUP_FULL_ROW, GROUP_IN_STARTUP, LANGUAGES, rememberLanguage, ROUTING_SLIDE, SETTING_GROUPS, SETTING_HIDDEN, SETTING_SECTIONS} from "../lib/settings-meta";
 import {canonicalHotkey} from "../lib/jsonform";
+import {appBg, fileToBgUrl, onAppBg, setAppBg} from "../lib/appbg";
 import TunCard from "./settings/TunCard.vue";
 import RoutingCard from "./settings/RoutingCard.vue";
 import DnsCard from "./settings/DnsCard.vue";
 import RuleSetsCard from "./settings/RuleSetsCard.vue";
-import {FolderOpenFilled} from '../lib/icons';
+import {BookmarksFilled, EarthFilled, FolderOpenFilled, GaugeFilled, KeyboardFilled, LayersFilled, NetworkFilled, PluginFilled, RouteFilled, Settings3Filled, TerminalBoxFilled} from '../lib/icons';
 
 // React -> Vue 迁移说明：
 // - onClose/notify/onLanguage 改为事件（close/notify/language）；
@@ -266,16 +267,47 @@ const syncHueDials = () => {
     toneHue.value = hueOf(toneColor.value) / 360;
     hoverHue.value = hueOf(hoverColor.value) / 360;
 };
-const setToneHue = (v: number) => {
-    toneHue.value = v;
-    toneColor.value = withHue(toneColor.value, v);
-    wearTone();
-};
+// 悬停面本来近乎无色（深色主题 #151518 的饱和度只有 6%），只转色相时
+// 结果全是一团团几乎一样的近黑，看上去像没反应。转它的时候把饱和度与
+// 亮度提到色相能看出来的区间：深色地面上一片带色相的暗面，浅色地面上
+// 一片带色相的淡面。
 const setHoverHue = (v: number) => {
     hoverHue.value = v;
-    hoverColor.value = withHue(hoverColor.value, v);
+    const {s, l} = toneOf(hoverColor.value);
+    hoverColor.value = hexOf(
+        Math.round(v * 360) % 360,
+        Math.max(s, 42),
+        Math.min(72, Math.max(14, l)),
+    );
     wearHover(hoverColor.value);
 };
+
+// 选中颜色：被选中的行、按钮与边框的颜色（--accent）。和悬停色一样自己
+// 存一份，换主题后由 App 重新穿上。
+const accentColor = ref(readAccent() || computedHex('--accent', '#4f9cf9'));
+const accentHue = ref(hueOf(accentColor.value) / 360);
+const setAccentHue = (v: number) => {
+    accentHue.value = v;
+    accentColor.value = withHue(accentColor.value, v);
+    wearAccent(accentColor.value);
+};
+
+// 程序背景图：图片存进 exe 同级的 bg_img，重启后恢复；设置页那一格因此一直
+// 显示当前选中的图。选择/清除的落盘与铺底都在 lib/appbg 里。
+const bgUrl = ref(appBg());
+onBeforeUnmount(onAppBg(url => { bgUrl.value = url; }));
+const bgInput = ref<HTMLInputElement | null>(null);
+const pickBg = () => bgInput.value?.click();
+const applyBg = (url: string) => { bgUrl.value = url; setAppBg(url); };
+const onBgFile = (e: Event) => {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    fileToBgUrl(file).then(applyBg);
+    // 同一个文件再选一次也要触发 change。
+    input.value = '';
+};
+const clearBg = () => applyBg('');
 
 // The rule sets the active profile refers to, together with what is on disk. Loaded
 // here rather than read out of the settings object, because half of that answer is
@@ -354,6 +386,36 @@ const downloadRuleSet = async (tag?: string) => {
         await refreshRuleSets();
     } catch (e) {
         emit('notify', errText(e), 'err');
+    } finally {
+        rsBusy.value = false;
+    }
+};
+
+// 一个分类的一键下载：该分类里未下载的、以及上游有新版本的，逐个下载；
+// 都齐备时说一声“没有缺失”。
+const downloadRuleSetCat = async (key: string) => {
+    if (rsBusy.value) return;
+    const tags = ruleSets.value
+        .filter(rs => rsCategoryOf(rs).key === key)
+        .filter(rs => !rs.local || rsUpdates.value[rs.tag])
+        .map(rs => rs.tag);
+    if (tags.length === 0) {
+        emit('notify', tip('ruleset.nothingMissing'));
+        return;
+    }
+    rsBusy.value = true;
+    let n = 0;
+    try {
+        for (const tag of tags) {
+            try {
+                await API.DownloadRuleSet(tag);
+                n++;
+            } catch (e) {
+                emit('notify', errText(e), 'err');
+            }
+        }
+        if (n > 0) emit('notify', tip('ruleset.downloadedAll', n));
+        await refreshRuleSets();
     } finally {
         rsBusy.value = false;
     }
@@ -1003,6 +1065,19 @@ watch([routeForm, activeRoute], (_, __, onCleanup) => {
 
 const navTitles = computed(
     () => [...SETTING_SECTIONS, ...jsonSlides.value.map(g => g.title)]);
+// 导航卡上的图标，按卡的名字取：每张说的是一种设置，序号已换成图标。
+const NAV_ICONS: Record<string, Component> = {
+    'settings.group.startup': Settings3Filled,
+    'settings.group.tun': NetworkFilled,
+    'settings.group.routing': RouteFilled,
+    'settings.group.dns': EarthFilled,
+    'settings.group.rulesets': LayersFilled,
+    'settings.group.inbound': PluginFilled,
+    'settings.group.subs': BookmarksFilled,
+    'settings.group.core': TerminalBoxFilled,
+    'settings.group.test': GaugeFilled,
+    'settings.group.hotkeys': KeyboardFilled,
+};
 
 let slideRestored = false;
 watch([obj, navTitles, () => props.focus], () => {
@@ -1331,6 +1406,7 @@ const onPortInput = (e: Event) => {
                                 :class="`set-nav-item${i === slide ? ' active' : ''}`"
                                 :aria-current="i === slide ? 'page' : undefined"
                                 @click="slide = i">
+                            <component :is="NAV_ICONS[title] ?? Settings3Filled" class="set-nav-ic"/>
                             {{ t(title) }}
                         </button>
                     </template>
@@ -1376,15 +1452,6 @@ const onPortInput = (e: Event) => {
                                       :aria-min="UI_SCALE_MIN * 100" :aria-max="UI_SCALE_MAX * 100"
                                       :aria-text="`${Math.round(uiScale * 100)}%`"
                                       tone="var(--accent)"/>
-                                <Knob :model-value="toneHue"
-                                      :label="t('settings.customHue')"
-                                      :hint="t('settings.customHint')"
-                                      :readout="toneColor"
-                                      :step="1 / 36"
-                                      :tone="toneColor"
-                                      :aria-min="0" :aria-max="360"
-                                      :aria-text="`${Math.round(toneHue * 360)}°`"
-                                      @update:model-value="setToneHue"/>
                                 <Knob :model-value="hoverHue"
                                       :label="t('settings.hoverBg')"
                                       :hint="t('settings.hoverHint')"
@@ -1394,24 +1461,47 @@ const onPortInput = (e: Event) => {
                                       :aria-min="0" :aria-max="360"
                                       :aria-text="`${Math.round(hoverHue * 360)}°`"
                                       @update:model-value="setHoverHue"/>
+                                <Knob :model-value="accentHue"
+                                      :label="t('settings.accentColor')"
+                                      :hint="t('settings.accentColorHint')"
+                                      :readout="accentColor"
+                                      :step="1 / 36"
+                                      :tone="accentColor"
+                                      :aria-min="0" :aria-max="360"
+                                      :aria-text="`${Math.round(accentHue * 360)}°`"
+                                      @update:model-value="setAccentHue"/>
                             </div>
-                                <!-- 右侧的样张：三只方格，从左到右各答一枚旋钮——
-                                     字号方格里是当前字号的一个字，主题方格里是主题的
-                                     地与强调色，悬停方格里是主题的地上铺一层悬停色。
-                                     转过旋钮之后，三样东西各看各的格，不用回主界面。 -->
+                                <!-- 右侧的样张：两只方格，从左到右各答一枚旋钮——
+                                     字号方格里是当前字号的一个字，悬停方格里是卡面上
+                                     铺一层悬停色。转过旋钮之后，两样东西各看各的格。 -->
                                 <div class="look-preview" aria-hidden="true">
                                     <div class="lp-cell lp-font">
                                         <b :style="{fontSize: `calc(0.95rem * ${uiScale})`}">Aa</b>
                                         <span>{{ Math.round(uiScale * 100) }}%</span>
                                     </div>
-                                    <div class="lp-cell lp-theme">
-                                        <i class="lp-swatch"/>
-                                        <span>主题</span>
-                                    </div>
                                     <div class="lp-cell lp-hover">
                                         <i class="lp-swatch"/>
                                         <span>悬停</span>
                                     </div>
+                                    <div class="lp-cell lp-accent">
+                                        <i class="lp-swatch"/>
+                                        <span>{{ t('settings.accentColor') }}</span>
+                                    </div>
+                                </div>
+                                <!-- 背景图片：右侧的第四张方卡，和样张并排；
+                                     点开选图，选中的图一直缩在这里作预览。 -->
+                                <div class="bg-pick" :class="{set: bgUrl}">
+                                    <button type="button" class="bg-pick-face"
+                                            :style="bgUrl ? {'background-image': `url(&quot;${bgUrl}&quot;)`} : undefined"
+                                            :title="t('settings.appBgHint')"
+                                            @click="pickBg">
+                                        <span v-if="!bgUrl" class="bg-pick-plus">+</span>
+                                    </button>
+                                    <span class="bg-pick-label">{{ t('settings.appBg') }}</span>
+                                    <button v-if="bgUrl" type="button" class="bg-pick-clear"
+                                            :title="t('settings.appBgClear')"
+                                            @click="clearBg">×</button>
+                                    <input ref="bgInput" type="file" accept="image/*" hidden @change="onBgFile"/>
                                 </div>
                             </div>
                         </div>
@@ -1539,7 +1629,7 @@ const onPortInput = (e: Event) => {
                 <div v-bind="slideOf('settings.group.tun', ' set-tun')">
                     <TunCard v-if="obj" ref="tunCardRef" :obj="obj" :tun-on="tunOn" :core-version="coreVer" :data-dir-tick="dataDirTick" @patch="onJsonChange"
                              @notify="(m, k) => emit('notify', m, k)"/>
-                    <div v-else class="hint">加载中…</div>
+                    <div v-else class="hint">{{ t('common.loading') }}</div>
                 </div>
 
                 <!-- Routing. Four cards rather than a table of profiles: three of them are the
@@ -1569,7 +1659,7 @@ const onPortInput = (e: Event) => {
                              :publish-dns-latency="onDnsLatency"
                              @edit="editRoute" @edit-flag="editRouteFlag"
                              @notify="(msg, kind) => emit('notify', msg, kind)"/>
-                    <div v-else class="hint">加载中…</div>
+                    <div v-else class="hint">{{ t('common.loading') }}</div>
                 </div>
 
                 <!-- Rule sets: what the routing profile refers to, and what is on disk. A card
@@ -1580,7 +1670,11 @@ const onPortInput = (e: Event) => {
                     <RuleSetsCard :rule-sets="ruleSets" :rs-cats="rsCats" :rs-cats-open="rsCatsOpen"
                                   :rs-busy="rsBusy" :rs-updates="rsUpdates" :lang-tick="langTick"
                                   @toggle="toggleRsCat" @add="pickRuleSetFiles"
-                                  @download="downloadRuleSet" @remove="removeRuleSet"
+                                  @download="downloadRuleSet" @download-cat="downloadRuleSetCat"
+                                  @remove="removeRuleSet"
+                                  :rs-add="rsAdd" :rs-country="rsCountry"
+                                  @update:rs-country="rsCountry = $event"
+                                  @cancel-add="rsAdd = null" @confirm-add="importRuleSets"
                                   @download-all="downloadRuleSet()" @open-dir="openDataDir"
                                   @add-cat="pickRuleSetFiles('')"/>
                 </div>
@@ -1733,7 +1827,7 @@ const onPortInput = (e: Event) => {
                     over the carousel instead of joining it, where it would be a slide nobody
                     asked for. -->
                 <div class="set-notice">
-                    <div v-if="!obj" class="hint">加载中…</div>
+                    <div v-if="!obj" class="hint">{{ t('common.loading') }}</div>
                 </div>
                 <!-- A captured combination that could not be recorded, and why. Kept as the
                     pair rather than as a flag so the box can name both the keys and, when it
@@ -1747,31 +1841,6 @@ const onPortInput = (e: Event) => {
                         <button class="btn primary" @click="hotkeyClash = null">
                             {{ t('btn.ok') }}
                         </button>
-                    </div>
-                </Modal>
-                <!-- The import's own window: the files the picker handed over, and the one
-                    question about them the names cannot answer — where they bite. It is asked
-                    once, of the whole batch, because files picked together are one country's
-                    rules picked together. An empty answer is not a fourth state but a refusal
-                    to say, and the fold's name then reads the tags the way it always did. -->
-                <Modal v-if="rsAdd" :title="t('dlg.rsAdd.title')" @close="rsAdd = null">
-                    <div class="gform">
-                        <p class="hint">{{ tip('dlg.rsAdd.files', rsAdd.length) }}</p>
-                        <ul class="rs-picked">
-                            <li v-for="p in rsAdd" :key="p" :title="p">{{ p.split(/[\\/]/).pop() ?? p }}</li>
-                        </ul>
-                        <label class="gf-row">
-                            <span>{{ t('dlg.rsAdd.country') }}</span>
-                            <input :value="rsCountry" autofocus
-                                   :placeholder="t('dlg.rsAdd.countryPh')"
-                                   @input="rsCountry = ($event.target as HTMLInputElement).value"
-                                   @keydown="e => { if (e.key === 'Enter') importRuleSets(); }"/>
-                        </label>
-                    </div>
-                    <div class="modal-foot">
-                        <button class="btn ghost" @click="rsAdd = null">{{ t('btn.cancel') }}</button>
-                        <button class="btn primary" :disabled="rsBusy"
-                                @click="importRuleSets()">{{ t('ruleset.add') }}</button>
                     </div>
                 </Modal>
             </div>
