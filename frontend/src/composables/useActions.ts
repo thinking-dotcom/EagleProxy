@@ -2,17 +2,17 @@
 // reload/loadProfiles plumbing). They run against the shared state through the deps
 // object App.vue hands in — the refs are read and written at call time, which is the
 // same "always current" guarantee the React version got from its ref mirrors.
-import type {Ref} from 'vue';
-import {watch} from 'vue';
+import type { Ref } from 'vue';
+import { watch } from 'vue';
 import * as API from '../../wailsjs/go/main/App';
-import {db, main, setting} from '../../wailsjs/go/models';
-import {t} from '../i18n';
-import {tip} from '../tips';
-import {errText} from '../lib/shared';
-import {hostFirstSegment} from '../lib/text';
-import {MODE_HAS_LATENCY, MODE_HAS_PURITY, MODE_HAS_SPEED, type Dict} from '../lib/metrics';
-import {HOVER_SWITCH_DELAY} from '../lib/settings-meta';
-import {STOPPED} from './shared-consts';
+import { db, main, setting } from '../../wailsjs/go/models';
+import { t } from '../i18n';
+import { tip } from '../tips';
+import { errText } from '../lib/shared';
+import { hostFirstSegment } from '../lib/text';
+import { MODE_HAS_LATENCY, MODE_HAS_PURITY, MODE_HAS_SPEED, type Dict } from '../lib/metrics';
+import { HOVER_SWITCH_DELAY } from '../lib/settings-meta';
+import { STOPPED } from './shared-consts';
 import jsQR from 'jsqr';
 import QRCode from 'qrcode';
 
@@ -60,6 +60,9 @@ export interface AppActionsDeps {
     showLogs: Ref<boolean>;
     openLogsOnce: () => void;
     editor: Ref<{ title: string; initial: Dict; onSave: (v: Dict) => Promise<void>; onDiscard?: () => Promise<void> } | null>;
+    // Bumped when the backend says groups or their members moved: the search pool
+    // in App is rebuilt off it (see profilesEpoch there).
+    profilesEpoch: Ref<number>;
     notify: (text: string, kind?: 'ok' | 'err') => void;
     loadFileCats: () => Promise<void>;
     openSubs: () => void;
@@ -75,7 +78,7 @@ export function useActions(deps: AppActionsDeps) {
     // --- actions ---
 
     // The latest loadProfiles call only: see the guard inside it.
-    const profileLoadSeq = {current: 0};
+    const profileLoadSeq = { current: 0 };
 
     const loadProfiles = async (g: number) => {
         // A sequence guard, because callers race: group switches (clicks and the
@@ -94,7 +97,7 @@ export function useActions(deps: AppActionsDeps) {
     // the tree (a subscription import landing while a start finishes), and the loser
     // used to be whichever answered last — the older answer, overwriting the newer
     // tree and the newer running id with it.
-    const reloadSeq = {current: 0};
+    const reloadSeq = { current: 0 };
     const reload = async (forceGid?: number) => {
         const seq = ++reloadSeq.current;
         const gs = await API.ListGroups();
@@ -121,7 +124,7 @@ export function useActions(deps: AppActionsDeps) {
         }
     };
 
-    const groupSelectSeq = {current: 0};
+    const groupSelectSeq = { current: 0 };
     let groupPersistTail: Promise<void> = Promise.resolve();
     const selectGroup = async (id: number) => {
         const seq = ++groupSelectSeq.current;
@@ -142,7 +145,7 @@ export function useActions(deps: AppActionsDeps) {
                 // the list from having switched.
             }
         });
-        groupPersistTail = persist.catch(() => {});
+        groupPersistTail = persist.catch(() => { });
         await persist;
     };
 
@@ -151,7 +154,7 @@ export function useActions(deps: AppActionsDeps) {
     // — and only a yes at the end of it makes that subscription current. A hover that is
     // abandoned part way through is dropped rather than deferred, so sweeping down the
     // strip loads nothing and the table is left exactly where it was.
-    const hoverTimer: {current: number | null} = {current: null};
+    const hoverTimer: { current: number | null } = { current: null };
     // The timer fires after a render or two, so it must not read a gid from its
     // closure: a click elsewhere in the window can change the current group in the
     // meantime, and switching back to where it was would be a visible step backwards.
@@ -260,6 +263,10 @@ export function useActions(deps: AppActionsDeps) {
             await API.ResetMetrics();
             const gs = await reload();
             await loadProfiles(gs.some(x => x.id === deps.gid.value) ? deps.gid.value : (gs[0]?.id ?? deps.gid.value));
+            // The search list holds the other subscriptions' rows, and their counters
+            // were cleared too: without this they stayed on the old figures until the
+            // box was retyped.
+            deps.profilesEpoch.value++;
             deps.notify(tip('metrics.cleared'));
         } catch (e) {
             deps.notify(errText(e), 'err');
@@ -295,7 +302,7 @@ export function useActions(deps: AppActionsDeps) {
         const stopSeq = speedtestSeq;
         if (speedtestRun) speedtestRun.cancelled = true;
         deps.setTesting(false);
-        deps.testProgress.value = {done: 0, total: 0};
+        deps.testProgress.value = { done: 0, total: 0 };
         try {
             await API.CancelSpeedtest();
             if (speedtestSeq === stopSeq) await loadProfiles(gidRef.value);
@@ -306,13 +313,21 @@ export function useActions(deps: AppActionsDeps) {
     };
 
     const speedTest = async (mode: number, wholeGroup: boolean, id?: number) => {
-        if (deps.testingRef.value) return;
         const target = id ?? deps.selected.value;
         if (!wholeGroup && target < 0) {
             deps.notify(tip('core.needsNode'), 'err');
             return;
         }
-        const run: { cancelled: boolean } = {cancelled: false};
+        // A new run takes the one in progress over, instead of being dropped.
+        // Refusing the press while a test ran left the OLD group's run going
+        // under the new group's table: the reader had switched subscriptions,
+        // pressed test, and watched the previous group's nodes keep being
+        // measured. The backend already answers a new run by cancelling the
+        // previous one and waiting for it to drain (see takeOverSpeedtest); the
+        // old run is flagged here so its late answer cannot reload the list or
+        // announce "done" over this run's.
+        if (speedtestRun) speedtestRun.cancelled = true;
+        const run: { cancelled: boolean } = { cancelled: false };
         speedtestRun = run;
         speedtestSeq++;
         let handSorted = false;
@@ -320,11 +335,11 @@ export function useActions(deps: AppActionsDeps) {
         try {
             deps.setTesting(true);
             deps.testingMode.value = mode;
-            deps.testProgress.value = {done: 0, total: wholeGroup ? deps.profiles.value.length : 1};
+            deps.testProgress.value = { done: 0, total: wholeGroup ? deps.profiles.value.length : 1 };
             const speedMode = MODE_HAS_SPEED(mode);
             const purityMode = MODE_HAS_PURITY(mode);
             if (!purityMode) {
-                deps.sort.value = {key: speedMode ? 'downSpeed' : 'latency', dir: speedMode ? -1 : 1};
+                deps.sort.value = { key: speedMode ? 'downSpeed' : 'latency', dir: speedMode ? -1 : 1 };
                 stopHandWatch = watch(deps.sort, () => { handSorted = true; });
             }
             const clearsLatency = MODE_HAS_LATENCY(mode);
@@ -350,7 +365,7 @@ export function useActions(deps: AppActionsDeps) {
             }
             deps.notify(tip('metrics.speedDone'));
             if (!purityMode && !handSorted) {
-                deps.sort.value = {key: speedMode ? 'downSpeed' : 'latency', dir: speedMode ? -1 : 1};
+                deps.sort.value = { key: speedMode ? 'downSpeed' : 'latency', dir: speedMode ? -1 : 1 };
             }
             deps.loadFileCats();
         } catch (e) {
@@ -359,7 +374,7 @@ export function useActions(deps: AppActionsDeps) {
             stopHandWatch?.();
             if (speedtestRun === run) {
                 deps.setTesting(false);
-                deps.testProgress.value = {done: 0, total: 0};
+                deps.testProgress.value = { done: 0, total: 0 };
                 speedtestRun = null;
             }
         }
@@ -403,7 +418,7 @@ export function useActions(deps: AppActionsDeps) {
     // fired first cleared a confirmation the reader had just been given. The
     // handle is handed out so the window can cancel it on the way out (see
     // App.vue's onBeforeUnmount).
-    const gConfirmTimer: {current: number | null} = {current: null};
+    const gConfirmTimer: { current: number | null } = { current: null };
     const deleteGroup = async (targetGid: number) => {
         if (deps.gConfirm.value !== targetGid) {
             deps.gConfirm.value = targetGid;
@@ -473,8 +488,8 @@ export function useActions(deps: AppActionsDeps) {
         deps.notify(tip(on ? 'sp.turningOn' : 'sp.turningOff',
             t(kind === 'vpn' ? 'sp.tun' : 'sp.systemProxy')));
         deps.spMode.value = on
-            ? {vpn: kind === 'vpn', systemProxy: kind === 'systemProxy'}
-            : (kind === 'vpn' ? {...deps.spMode.value, vpn: false} : {...deps.spMode.value, systemProxy: false});
+            ? { vpn: kind === 'vpn', systemProxy: kind === 'systemProxy' }
+            : (kind === 'vpn' ? { ...deps.spMode.value, vpn: false } : { ...deps.spMode.value, systemProxy: false });
         try {
             if (kind === 'vpn') {
                 await API.SetVPNMode(on);
@@ -536,7 +551,7 @@ export function useActions(deps: AppActionsDeps) {
             // reader's edits. The fresh read takes whatever the dialog last
             // persisted and touches only egress_mode.
             const s: any = await API.GetSettings();
-            await API.UpdateSettings(new setting.Setting({...s, egress_mode: mode}));
+            await API.UpdateSettings(new setting.Setting({ ...s, egress_mode: mode }));
             deps.egress.value = mode;
             // The node running now, not the one this render closed over: the settings
             // write above is a disk round trip, and a switch made while it was in
@@ -597,13 +612,13 @@ export function useActions(deps: AppActionsDeps) {
         try {
             const json = await API.GetProfileJSON(id);
             const full = JSON.parse(json);
-            const initial: Dict = {...full};
+            const initial: Dict = { ...full };
             for (const k of EDITOR_HIDDEN_KEYS) delete initial[k];
             deps.editor.value = {
                 title: `${t('btn.edit')} #${id}`,
                 initial,
                 onSave: async (v) => {
-                    const merged: Dict = {...v};
+                    const merged: Dict = { ...v };
                     for (const k of EDITOR_HIDDEN_KEYS) if (k in full) merged[k] = full[k];
                     await API.SaveProfileJSON(id, JSON.stringify(merged));
                     // gidRef, not the closure gid: the dialog can stand open
@@ -794,7 +809,7 @@ export function useActions(deps: AppActionsDeps) {
     const showQR = async (id: number) => {
         try {
             const link = await API.ExportLink(id, false);
-            deps.qrDataUrl.value = await QRCode.toDataURL(link, {width: 320, margin: 1});
+            deps.qrDataUrl.value = await QRCode.toDataURL(link, { width: 320, margin: 1 });
             deps.qrOpen.value = true;
         } catch (e) {
             deps.notify(errText(e), 'err');
@@ -809,7 +824,7 @@ export function useActions(deps: AppActionsDeps) {
     const showUrlQR = async (url?: string) => {
         if (!url) return;
         try {
-            deps.qrDataUrl.value = await QRCode.toDataURL(url, {width: 320, margin: 1});
+            deps.qrDataUrl.value = await QRCode.toDataURL(url, { width: 320, margin: 1 });
             deps.qrOpen.value = true;
         } catch (e) {
             deps.notify(errText(e), 'err');
@@ -885,10 +900,12 @@ export function useActions(deps: AppActionsDeps) {
         img.src = url;
     };
 
-        return {loadProfiles, reload, reloadQuiet, profileLoadSeq, selectGroup, hoverSwitch, hoverTimer,
+    return {
+        loadProfiles, reload, reloadQuiet, profileLoadSeq, selectGroup, hoverSwitch, hoverTimer,
         start, stop, switchTo, resetMetrics, runBatch, stopSpeedtest, speedTest,
         updateSub, deleteGroup, gConfirmTimer, toggleSP, setEgressMode,
         addProfile, editProfile, cloneProfile, deleteProfile, copyLink,
         doImport, importConfigFile, importFromClipboard, doPreview, addSubFromSearch, moveTo,
-        showQR, showUrlQR, exportGroupConfig, copySubUrl, scanImage};
+        showQR, showUrlQR, exportGroupConfig, copySubUrl, scanImage
+    };
 }

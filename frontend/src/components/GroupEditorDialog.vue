@@ -76,7 +76,9 @@ const save = async () => {
     <!-- The editor answers Escape itself: the stop below keeps the key from the
         workspace behind it, and without a handler here that left the press doing
         nothing at all while the cursor was in one of these fields. -->
-    <div class="sub-edit-body" v-if="g" @click.stop @keydown.stop @keydown.esc="emit('done')">
+    <!-- contextmenu is stopped as well as clicks: the card around this form cancels the
+        native menu, and cancelling it here took right-click paste out of these fields. -->
+    <div class="sub-edit-body" v-if="g" @click.stop @contextmenu.stop @keydown.stop @keydown.esc="emit('done')">
         <div class="gform">
             <label class="gf-row">
                 <span>{{ t("groups.name") }}</span>

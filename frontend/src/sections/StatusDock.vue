@@ -58,7 +58,9 @@ const emit = defineEmits<{
 // part of the bar's content too, so only the floor answers.
 const barDbl = (e: MouseEvent) => {
     const el = e.target as HTMLElement | null;
-    if (el?.closest('button, select, input, a, .status-search')) return;
+    // The test readout is a reading, not the floor: a double-click on its words is a
+    // word being selected, and it used to unroll the console over the run it describes.
+    if (el?.closest('button, select, input, a, .status-search, .status-center')) return;
     emit('logs');
 };
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, onBeforeUnmount, ref} from 'vue';
+import {computed, onBeforeUnmount, ref, watch} from 'vue';
 import {t} from '../../i18n';
 import {DIRECT_DNS_PRESETS, DNS_OBJECT_TEMPLATE, DNS_SERVER_TYPES, type DnsServerRow, dnsRowToServer, dnsServerToRow, dnsTypeResolvesItself, dnsTypeUsesPath, pickFastestDNS, REMOTE_DNS_PRESETS, roundChoice, SMART_PICK_MINUTES, type PickWin, type Side} from '../../lib/dns';
 import EitherSwitch from '../EitherSwitch.vue';
@@ -59,8 +59,42 @@ const dnsTestingRef: Record<Side, boolean> = {remote: false, direct: false};
 // comma reads as "my DNS settings stopped working". Parse it as it is typed
 // and say so here, and keep a formatter beside it, because an object this
 // size pasted in one line is unreadable.
+//
+// The textarea keeps a draft (jsonDraft) and commits it on blur. Writing the
+// state on every keystroke meant the 600ms route save landed on half-written
+// JSON, and the builder's answer to that was to rebuild the core on its default
+// resolvers — a network that broke while it was being typed at.
+const jsonDraft = ref<string | null>(null);
+const dnsText = () => jsonDraft.value ?? String(props.form?.dns_object ?? '');
+
+// A form replaced from above is another profile (or another round of answers written
+// into this one): the draft belonged to the object that was on screen, and carrying it
+// over would write one profile's text into another's. Our own commit clears the draft
+// first, so this only ever drops text that would have landed in the wrong place.
+watch(() => props.form, () => { jsonDraft.value = null; });
+
+const commitDnsObject = () => {
+    if (jsonDraft.value === null) return;
+    const v = jsonDraft.value;
+    jsonDraft.value = null;
+    if (!props.form?.use_dns_object) return;
+    if (v.trim() === '') {
+        emit('edit', 'dns_object', '');
+        return;
+    }
+    try {
+        JSON.parse(v);
+    } catch (e: any) {
+        // Not written: a section the parser cannot read is one the builder would
+        // silently replace with the defaults, and saying so beats saving it.
+        emit('notify', `${t('routing.dnsObjBad')} (${String(e?.message ?? e)})`, 'err');
+        return;
+    }
+    emit('edit', 'dns_object', v);
+};
+
 const dnsObjectProblem = computed<{kind: 'shape' | 'missing' | ''; text: string}>(() => {
-    const v = String(props.form?.dns_object ?? '').trim();
+    const v = dnsText().trim();
     if (!props.form?.use_dns_object || v === '') return {kind: '', text: ''};
     try {
         const obj = JSON.parse(v);
@@ -68,17 +102,15 @@ const dnsObjectProblem = computed<{kind: 'shape' | 'missing' | ''; text: string}
             return {kind: 'shape', text: t('routing.dnsObjNotObject')};
         }
         // The one thing about this section that can be checked without reading sing-box's
-        // schema: the route's own fallback resolver points at a server tagged dns-direct
-        // (see buildRoute in the Go side), and that reference is not part of what this box
-        // replaces. A section without that tag is one the core refuses to start on, and it
-        // refuses with a line about an unknown server rather than about the box.
+        // schema: when the object is used, the builder takes its first tagged server as
+        // the route's fallback resolver (see firstDNSTag in the Go side). An object whose
+        // servers all lack a tag therefore has no resolver to point the fallback at, and
+        // the core refuses the config. Any tag will do — dns-direct is only the name this
+        // used to be hard-wired to.
         const tags = Array.isArray(obj.servers)
             ? obj.servers.map((s: any) => typeof s?.tag === 'string' ? s.tag.trim() : '').filter(Boolean)
             : [];
-        // The tag itself, not merely "some server is named": a section holding only
-        // dns-remote and dns-local reads as complete under a length check, while the
-        // reference the route makes — dns-direct — is what is missing.
-        if (!tags.includes('dns-direct')) return {kind: 'missing', text: t('dns.objNoDirect')};
+        if (tags.length === 0) return {kind: 'missing', text: t('dns.objNoDirect')};
         return {kind: '', text: ''};
     } catch (e: any) {
         return {kind: 'shape', text: `${t('routing.dnsObjBad')} (${String(e?.message ?? e)})`};
@@ -116,7 +148,7 @@ const assignDns = (side: Side, v: string) =>
 // The box's servers as the visual editor holds them — empty when the box is empty or is
 // not JSON, which the line above is already saying.
 const dnsServers = computed<DnsServerRow[]>(() => {
-    const v = String(props.form?.dns_object ?? '').trim();
+    const v = dnsText().trim();
     if (v === '') return [];
     try {
         const obj = JSON.parse(v);
@@ -130,7 +162,7 @@ const dnsServers = computed<DnsServerRow[]>(() => {
 // is replaced, so a hand-written rule, a key this side has never heard of, or a field a row
 // does not offer is not something editing another row can destroy.
 const setDnsServers = (rows: DnsServerRow[]) => {
-    const v = String(props.form?.dns_object ?? '').trim();
+    const v = dnsText().trim();
     let doc: any;
     try {
         doc = v === '' ? {} : JSON.parse(v);
@@ -139,6 +171,7 @@ const setDnsServers = (rows: DnsServerRow[]) => {
     }
     if (doc === null || typeof doc !== 'object' || Array.isArray(doc)) return;
     doc.servers = rows.map(dnsRowToServer);
+    jsonDraft.value = null;
     emit('edit', 'dns_object', JSON.stringify(doc, null, 2));
 };
 
@@ -188,10 +221,12 @@ const removeDnsServer = (index: number) =>
     setDnsServers(dnsServers.value.filter((_, i) => i !== index));
 
 const formatDnsObject = () => {
-    const v = String(props.form?.dns_object ?? '').trim();
+    const v = dnsText().trim();
     if (v === '') return;
     try {
-        emit('edit', 'dns_object', JSON.stringify(JSON.parse(v), null, 2));
+        const out = JSON.stringify(JSON.parse(v), null, 2);
+        jsonDraft.value = null;
+        emit('edit', 'dns_object', out);
     } catch { /* the error line beside the button already says why */ }
 };
 
@@ -200,7 +235,10 @@ const formatDnsObject = () => {
 // could. Which is also what keeps the template from overwriting a section somebody has
 // already written — there is no undo here, and a mistake in this box is a core that does
 // not start.
-const fillDnsTemplate = () => emit('edit', 'dns_object', DNS_OBJECT_TEMPLATE);
+const fillDnsTemplate = () => {
+    jsonDraft.value = null;
+    emit('edit', 'dns_object', DNS_OBJECT_TEMPLATE);
+};
 
 // A round made now rather than on the timer (see App). `sides` is what the caller is
 // asking about: each table's button asks for its own list, and a switch asks for both —
@@ -234,7 +272,15 @@ const smartPick = async (sides: Side[], justOn?: 'select' | 'switch') => {
     try {
         const round = await pickFastestDNS(startAddr, sides);
         props.publishDnsLatency(prev => ({...prev, ...round.latency}));
-        if (!alive || props.form !== formAtStart) return;
+        if (!alive) return;
+        if (props.form !== formAtStart) {
+            // The sheet moved to another profile while this round was measuring, and
+            // writing its winners into the one that took its place is exactly what the
+            // identity check above is for. Saying so is the other half: silence read as
+            // "the pick found nothing".
+            emit('notify', t('dns.smartStale'), 'err');
+            return;
+        }
         const stillJustOn = justOn && smartGen[justOn] === gen ? justOn : undefined;
         const flags = stillJustOn === 'select' ? {...props.form, dns_smart_select: true}
             : stillJustOn === 'switch' ? {...props.form, dns_smart_switch: true}
@@ -388,12 +434,12 @@ const onSmartMinutesChange = (e: Event) => {
                 <div :class="`dns-panel${form.use_dns_object ? ' open' : ''}`">
                     <div class="rt-row">
                         <button class="btn tiny" @click="fillDnsTemplate"
-                                :disabled="!!String(form.dns_object ?? '').trim()"
+                                :disabled="!!dnsText().trim()"
                                 :title="t('dns.templateHint')">
                             {{ t('dns.template') }}
                         </button>
                         <button class="btn tiny" @click="formatDnsObject"
-                                :disabled="!String(form.dns_object ?? '').trim()">
+                                :disabled="!dnsText().trim()">
                             {{ t('btn.format') }}
                         </button>
                         <span v-if="dnsObjectError" class="rt-warn">{{ dnsObjectError }}</span>
@@ -453,8 +499,9 @@ const onSmartMinutesChange = (e: Event) => {
                               rows="6"
                               :spellcheck="false"
                               placeholder='{"servers": [], "rules": []}'
-                              :value="form.dns_object ?? ''"
-                              @input="emit('edit', 'dns_object', ($event.target as HTMLTextAreaElement).value)"/>
+                              :value="dnsText()"
+                              @input="jsonDraft = ($event.target as HTMLTextAreaElement).value"
+                              @blur="commitDnsObject"/>
                 </div>
             </div>
             <!-- 兜底解析 and 间隔, at the foot of the frame: the two answers and

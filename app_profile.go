@@ -309,9 +309,17 @@ func (a *App) stopProfileLocked() error {
 // off for the rest of the session — a crash after a single switch then went
 // unnoticed, unlogged and unrestarted.
 func (a *App) stopForSwitchLocked() error {
-	defer a.emitRunningState()
 	a.stopRequested.Store(false)
-	return a.stopCoreLocked()
+	err := a.stopCoreLocked()
+	// No state change on the way down: the start this stop exists for publishes the
+	// one state that matters, and announcing "stopped" in between flashed the whole
+	// window back to idle (and said "connected" again a moment later) on every cold
+	// switch and every routing save. A failed stop is the exception — its start never
+	// runs, so the window has to be told what is actually up.
+	if err != nil {
+		a.emitRunningState()
+	}
+	return err
 }
 
 // stopCoreLocked is the stop itself, with no opinion about intent: the caller

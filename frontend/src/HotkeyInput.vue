@@ -33,6 +33,13 @@ watch(listening, (on, _, onCleanup) => {
 
 const press = async (e: KeyboardEvent) => {
     if (!listening.value) return;
+    // A combination is not a chord to trap the reader in: Tab (either way) leaves the
+    // field instead of being recorded as a modifier with nothing after it.
+    if (e.key === 'Tab') {
+        listening.value = false;
+        status.value = '';
+        return;
+    }
     e.preventDefault();
     e.stopPropagation();
     if (accepting) return;

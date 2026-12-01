@@ -33,6 +33,13 @@ export function fmtQuota(n: number): string {
         v /= 1024;
         i++;
     }
+    const shown = Number(v.toFixed(i === 0 ? 0 : 2));
+    // Rounded into the next unit (1023.999 KiB reads as "1024.00 KiB"): step up, the
+    // same check fmtBytes makes, because the number and the unit have to agree.
+    if (shown >= 1024 && i < units.length - 1) {
+        v /= 1024;
+        i++;
+    }
     return `${v.toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
 }
 

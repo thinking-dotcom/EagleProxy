@@ -46,7 +46,7 @@ import {applyRoute, errText} from "../lib/shared";
 import {rsCategoryOf, type Dict} from "../lib/metrics";
 import {buildCustomPalette, computedHex, cssHex, CUSTOM_GROUND, CUSTOM_HUE, CUSTOM_VARS, hexOf, HOVER_VAR, hueHex, hueOf, pickedColor, readAccent, readCustomPalette, readVeil, scaleFromIndex, scaleIndex, THEMES, toneOf, UI_SCALE_CELLS, UI_SCALE_MAX, UI_SCALE_MIN, VEIL_DEFAULT, VEIL_MAX, VEIL_MIN, wearAccent, wearHover, wearVeil} from "../lib/theme";
 import Knob from './Knob.vue';
-import {FRAME_KEYS, GROUP_FULL_ROW, GROUP_IN_STARTUP, LANGUAGES, rememberLanguage, ROUTING_SLIDE, SETTING_GROUPS, SETTING_HIDDEN, SETTING_SECTIONS} from "../lib/settings-meta";
+import {FRAME_KEYS, GROUP_FULL_ROW, GROUP_IN_STARTUP, LANGUAGES, rememberLanguage, ROUTING_SLIDE, SETTING_GROUPS, SETTING_HIDDEN, SETTING_SECTIONS, startLanguage} from "../lib/settings-meta";
 import {canonicalHotkey} from "../lib/jsonform";
 import {appBg, fileToBgUrl, onAppBg, setAppBg} from "../lib/appbg";
 import TunCard from "./settings/TunCard.vue";
@@ -153,6 +153,12 @@ const autoStart = ref(false);
 // everything on any state change, so it never had this hole.
 const langTick = ref(0);
 watch(() => obj.value?.language, () => { langTick.value++; });
+// What the window is actually wearing. A file holding the zero a fresh install starts
+// from does not mean Chinese: start-up asks the machine (see startLanguage in App),
+// and the pill has to say the language the reader sees rather than the sentinel the
+// file happens to hold. A picked language is remembered outside the file, so the same
+// call keeps answering with the reader's choice for the rest of the session.
+const shownLanguage = computed(() => Number(obj.value?.language ?? 0) || startLanguage(0));
 // The reader's own palette: one colour and one ground, both edited in the card and
 // applied the moment either changes. There is nothing to save and no panel to
 // dismiss — a palette is one pick, and a pick that needed a dialog, a save and a
@@ -746,6 +752,7 @@ watch([obj, autoStart, corePath, extraCores, loaded], (_, __, onCleanup) => {
 const flushPendingEdits = () => {
     const active = document.activeElement as HTMLElement | null;
     if (active && dockRef.value?.contains(active)) active.blur();
+    commitAddr();
     commitPort();
     tunCardRef.value?.flushDraft();
     if (loaded.value && (dirtySettings || settingsSignature() !== writtenSettings)) {
@@ -1131,6 +1138,10 @@ const onArrowKey = (e: KeyboardEvent) => {
     const role = el?.getAttribute?.('role');
     if (el?.isContentEditable || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
         || role === 'slider' || role === 'radio' || role === 'listbox' || role === 'option') return;
+    // A button elsewhere in a card is not part of the carousel: paging it from a resolver
+    // row (or any other control) moves the page out from under the press. The nav's own
+    // items stay, because there the arrows are the list being walked.
+    if (!el?.closest('.set-nav') && el?.closest('button, a, [role="menuitem"], [role="tab"]')) return;
     stepSlide(e.key === 'ArrowRight' ? 1 : -1);
 };
 
@@ -1351,9 +1362,22 @@ const pickRouteCard = (m: string) => {
 };
 
 // 端口盒的两个输入（原 JSX 内联 onChange）。
+//
+// 地址和端口一样留草稿：逐字符落状态等于把 "192.168.1.5" 的每一步都当天一次改动，
+// 650ms 的自动保存只要在中间停一次，落盘的就是半截地址，而运行中的节点每次看到
+// listen 变化都会重启一次核心（见 coreServesCurrentMode）。空值不落状态：空地址写进
+// 文件就是一个监听不上的核心。
+const addrDraft = ref<string | null>(null);
+
+const commitAddr = () => {
+    if (addrDraft.value === null) return;
+    const v = addrDraft.value.trim();
+    addrDraft.value = null;
+    if (v !== '' && obj.value) obj.value = {...obj.value, inbound_address: v};
+};
+
 const onAddrInput = (e: Event) => {
-    const v = (e.target as HTMLInputElement).value;
-    if (obj.value) obj.value = {...obj.value, inbound_address: v};
+    addrDraft.value = (e.target as HTMLInputElement).value;
     // the last answer was about the old pair
     portNote.value = '';
 };
@@ -1568,8 +1592,8 @@ const onPortInput = (e: Event) => {
                                 <div class="seg-tabs lang-pills" role="radiogroup"
                                      :aria-label="t('cfg.language')">
                                     <button v-for="l in LANGUAGES" :key="l.value" type="button" role="radio"
-                                            :aria-checked="String(obj?.language ?? 0) === l.value"
-                                            :class="`seg-tab${String(obj?.language ?? 0) === l.value ? ' active' : ''}`"
+                                            :aria-checked="shownLanguage === Number(l.value)"
+                                            :class="`seg-tab${shownLanguage === Number(l.value) ? ' active' : ''}`"
                                             :title="t(l.label)"
                                             :aria-label="t(l.label)"
                                             @click="pickLanguage(l)">
@@ -1614,11 +1638,12 @@ const onPortInput = (e: Event) => {
                             is about. Whatever the last probe said still lands below. -->
                         <div class="port-stack">
                             <div class="input-row">
-                                <input class="mono" :value="String(obj?.inbound_address ?? '127.0.0.1')"
+                                <input class="mono" :value="addrDraft ?? String(obj?.inbound_address ?? '127.0.0.1')"
                                        placeholder="127.0.0.1"
                                        :aria-label="t('cfg.inbound_address')"
                                        :title="t('cfg.inbound_address')"
-                                       @input="onAddrInput"/>
+                                       @input="onAddrInput" @blur="commitAddr"
+                                       @keydown.enter="($event.target as HTMLInputElement).blur()"/>
                                 <input class="mono port-num" type="number" min="1" max="65535"
                                        :value="portDraft ?? String(obj?.inbound_socks_port ?? 2080)"
                                        :aria-label="t('cfg.inbound_socks_port')"

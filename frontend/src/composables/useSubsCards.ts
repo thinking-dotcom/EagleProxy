@@ -5,8 +5,8 @@
 // laid out across the node table's own ground now, and they come and go
 // without a motion — the reader asked for the list of subscriptions, not for
 // a door to swing.
-import {onBeforeUnmount, onMounted, ref, type Ref} from 'vue';
-import {main} from '../../wailsjs/go/models';
+import { onBeforeUnmount, onMounted, ref, type Ref } from 'vue';
+import { main } from '../../wailsjs/go/models';
 
 export function useSubsCards(deps: {
     groups: Ref<main.GroupInfo[]>;
@@ -68,7 +68,7 @@ export function useSubsCards(deps: {
     // behind it, so a press inside that dialog must not take the cards away.
     const onKey = (e: KeyboardEvent) => {
         if (e.key !== 'Escape') return;
-        if (document.querySelector('.modal-mask, .ctxmenu, .config-bar-menu, .titlebar-menu')) return;
+        if (document.querySelector('.modal-mask, .ctxmenu, .config-bar-menu, .titlebar-menu, .log-level-menu')) return;
         closeSubs();
     };
     window.addEventListener('keydown', onKey);
@@ -76,5 +76,5 @@ export function useSubsCards(deps: {
         window.removeEventListener('keydown', onKey);
     });
 
-    return {subsDrop, openSubs, closeSubs, hardCloseSubs, subsBtnRef};
+    return { subsDrop, openSubs, closeSubs, hardCloseSubs, subsBtnRef };
 }

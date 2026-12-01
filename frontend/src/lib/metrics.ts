@@ -1,23 +1,23 @@
-import {t} from "../i18n";
-import {fmtBytes} from "./format";
+import { t } from "../i18n";
+import { fmtBytes } from "./format";
 
 // The last two are translation keys rather than names — every other protocol's
 // name is the same in every language, and these two are words. Callers pass the
 // label through t(), which answers a key that names nothing with itself, so the
 // literal names above are unaffected.
 export const PROTOCOLS = [
-    {id: 'socks', label: 'SOCKS'},
-    {id: 'http', label: 'HTTP(S)'},
-    {id: 'shadowsocks', label: 'Shadowsocks'},
-    {id: 'vmess', label: 'VMess'},
-    {id: 'trojan', label: 'Trojan'},
-    {id: 'vless', label: 'VLESS'},
-    {id: 'hysteria2', label: 'Hysteria2'},
-    {id: 'anytls', label: 'AnyTLS'},
-    {id: 'tuic', label: 'TUIC'},
-    {id: 'naive', label: 'NaïveProxy'},
-    {id: 'custom', label: 'proto.custom'},
-    {id: 'chain', label: 'proto.chain'},
+    { id: 'socks', label: 'SOCKS' },
+    { id: 'http', label: 'HTTP(S)' },
+    { id: 'shadowsocks', label: 'Shadowsocks' },
+    { id: 'vmess', label: 'VMess' },
+    { id: 'trojan', label: 'Trojan' },
+    { id: 'vless', label: 'VLESS' },
+    { id: 'hysteria2', label: 'Hysteria2' },
+    { id: 'anytls', label: 'AnyTLS' },
+    { id: 'tuic', label: 'TUIC' },
+    { id: 'naive', label: 'NaïveProxy' },
+    { id: 'custom', label: 'proto.custom' },
+    { id: 'chain', label: 'proto.chain' },
 ];
 
 export type Dict = Record<string, unknown>;
@@ -88,7 +88,10 @@ export function speedText(v: number): string {
         const kb = v * 1024;
         // 0.0001 MB/s 也是“测到了”：直接 Math.round 会写成 0 KB/s，和“未测”
         // 混在一起。小于 1 KB/s 的实测值写成 “<1 KB/s”。
-        return kb < 1 ? '<1 KB/s' : `${Math.round(kb)} KB/s`;
+        if (kb < 1) return '<1 KB/s';
+        // Rounded up to the unit above (1023.996 KB/s is 1.00 MB/s, not "1024 KB/s").
+        if (Math.round(kb) >= 1024) return `${(kb / 1024).toFixed(2)} MB/s`;
+        return `${Math.round(kb)} KB/s`;
     }
     return `${v.toFixed(2)} MB/s`;
 }
@@ -185,7 +188,7 @@ let regionNames: Intl.DisplayNames | null = null;
 
 export function setRegionLocale(lang: string): void {
     try {
-        regionNames = new Intl.DisplayNames([lang], {type: 'region'});
+        regionNames = new Intl.DisplayNames([lang], { type: 'region' });
     } catch {
         regionNames = null;
     }
@@ -220,7 +223,7 @@ export const countryName = (cc: string): string => {
 // is that non-country's own.
 const NON_COUNTRY_SUFFIXES = new Set(['AI', 'TV', 'AD']);
 
-export const rsCategoryOf = (rs: {tag: string; country?: string}): {key: string; label: string; code: string} => {
+export const rsCategoryOf = (rs: { tag: string; country?: string }): { key: string; label: string; code: string } => {
     const c = (rs.country || '').trim();
     if (c) {
         const code = /^[a-z]{2}$/i.test(c) ? c.toUpperCase() : '';
@@ -231,10 +234,10 @@ export const rsCategoryOf = (rs: {tag: string; country?: string}): {key: string;
         };
     }
     const m = /-([a-z]{2})$/.exec(rs.tag);
-    if (!m) return {key: '', label: '', code: ''};
+    if (!m) return { key: '', label: '', code: '' };
     const code = m[1].toUpperCase();
-    if (NON_COUNTRY_SUFFIXES.has(code)) return {key: '', label: '', code: ''};
-    return {key: 'c:' + code.toLowerCase(), label: `${countryName(code)} (${code})`, code};
+    if (NON_COUNTRY_SUFFIXES.has(code)) return { key: '', label: '', code: '' };
+    return { key: 'c:' + code.toLowerCase(), label: `${countryName(code)} (${code})`, code };
 };
 
 // The words the purity score is read by, and the key its label is translated with. The
@@ -255,14 +258,14 @@ export const purityLevel = (v: string): string => {
 // are written out rather than taken from an array index — and 1 stays retired: it was
 // the TCP ping, whose handshake a UDP-only node can never answer and whose dial a TUN
 // run rerouted through the current node.
-export const SPEED_MODES: ReadonlyArray<{key: string; mode: number}> = [
-    {key: 'speed.latency', mode: 0},
-    {key: 'speed.full', mode: 2},
-    {key: 'speed.download', mode: 3},
+export const SPEED_MODES: ReadonlyArray<{ key: string; mode: number }> = [
+    { key: 'speed.latency', mode: 0 },
+    { key: 'speed.full', mode: 2 },
+    { key: 'speed.download', mode: 3 },
     // 净测: not a speed at all — it asks, through the node, what the address at the
     // other end looks like to the services that score addresses. It rides the same
     // list because it is the same act: one sweep over the group, one column written.
-    {key: 'speed.purity', mode: 4},
+    { key: 'speed.purity', mode: 4 },
 ];
 
 // The same modes said as something in progress rather than as a menu item, keyed by

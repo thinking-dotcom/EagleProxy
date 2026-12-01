@@ -114,8 +114,19 @@ const cardEnter = (id: number) => {
 // keypress both ran the action and switched subscription.
 const onCardKey = (e: KeyboardEvent, id: number) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
+    // While a card is being edited its form owns the press: activating the card
+    // would close the workspace and take the unsaved fields with it.
+    if (props.groupEditGid !== null) return;
     if (e.target instanceof HTMLElement && e.target.closest('.sc-acts, .sub-edit-body, input, textarea, select, button')) return;
     e.preventDefault();
+    emit('openGroup', id);
+};
+
+// A click anywhere on the card opens its subscription and closes the cards —
+// except while one is being edited, where that same click would unmount the form
+// (and its unsaved name/url/interval) without asking.
+const onCardClick = (id: number) => {
+    if (props.groupEditGid !== null) return;
     emit('openGroup', id);
 };
 </script>
@@ -136,7 +147,7 @@ const onCardKey = (e: KeyboardEvent, id: number) => {
                  tabindex="0"
                  :title="c.g.name || t('groups.unnamed')"
                  @mouseenter="cardEnter(c.g.id)"
-                 @click="emit('openGroup', c.g.id)"
+                 @click="onCardClick(c.g.id)"
                  @keydown="onCardKey($event, c.g.id)"
                  @contextmenu.prevent>
             <div class="sc-head">

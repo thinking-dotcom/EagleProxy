@@ -160,10 +160,12 @@ const running = ref<number>(STOPPED);
 const runningIdRef = ref(running.value);
 // The moment this node came up — the Hero's uptime reads from it, not from a mock.
 const runSince = ref(0);
-watch(running, (v, old) => {
+watch(running, v => {
     runningIdRef.value = v;
-    if (v !== STOPPED && old === STOPPED) runSince.value = Date.now();
-    if (v === STOPPED) runSince.value = 0;
+    // Any change of running id starts a new uptime, not only the one that passes
+    // through STOPPED: a hot switch replaces the node under the same core, and the
+    // Hero went on counting the previous node's minutes as the new one's.
+    runSince.value = v === STOPPED ? 0 : Date.now();
 });
 
 // The redesign's window preferences: rail fold, row density and list view live in
@@ -553,7 +555,7 @@ const openRoutingSettings = () => {
 };
 const onWorkspaceKey = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') return;
-    if (document.querySelector('.modal-mask, .ctxmenu, .config-bar-menu, .titlebar-menu')) return;
+    if (document.querySelector('.modal-mask, .ctxmenu, .config-bar-menu, .titlebar-menu, .log-level-menu')) return;
     if (!subsDrop.value && !settingsOpen.value) return;
     closeWorkspace();
 };
@@ -730,7 +732,7 @@ const A = useActions({
     refreshEgress: () => refreshEgress(),
     exitTick, gConfirm, importOpen, importText, scanErr, previewOpen, previewText,
     qrOpen, qrDataUrl, moveOpen, listKey, query, subBusy, subsDrop, connOpen,
-    showLogs, openLogsOnce, editor, notify, loadFileCats,
+    showLogs, openLogsOnce, editor, notify, loadFileCats, profilesEpoch,
     openSubs, closeSubs, hardCloseSubs,
     showSubsView: () => setWorkspaceMode('subs'),
 });
@@ -1569,6 +1571,11 @@ const installUpdate = async () => {
     try {
         notify(tip('update.downloading'));
         await API.DownloadUpdate();
+        // The only road that comes back is "this build is already the newest":
+        // the swap path never returns (the process leaves). Release the button and
+        // the bar, or the card stayed busy over a download that was never started.
+        updateBusy.value = false;
+        updateProgress.value = null;
     } catch (e) {
         notify(errText(e), 'err');
         updateBusy.value = false;
@@ -1645,6 +1652,11 @@ const ctxRow = (e: MouseEvent, id: number) => {
     e.preventDefault();
     e.stopPropagation();
     selected.value = id;
+    // A font menu open over the previous row belongs to that row: it is a layer of
+    // the menu being replaced, and leaving it set drew it again, at its old position,
+    // over this one. Its close timer goes with it.
+    cancelSubClose();
+    sub.value = null;
     ctx.value = {x: e.clientX, y: e.clientY, id};
 };
 
@@ -1910,7 +1922,8 @@ onMounted(() => {
             // took the flag and the panel's rows off screen until the full one landed;
             // the same address is the same reading, so only a moved one starts over.
             const cur = exitIP.value;
-            exitIP.value = cur?.ip === ip ? cur : {ip};
+            if (cur?.ip === ip) return;
+            exitIP.value = {ip};
             exitTick.value++;
         }),
         EventsOn("traffic", (tv: { up: number; down: number; upRate: number; downRate: number; count: number; lanDevices?: number }) => {
@@ -1975,6 +1988,11 @@ onMounted(() => {
         }),
         EventsOn("groups:changed", async (newGid: number) => {
             const seq = ++groupsChangedSeq.current;
+            // The view the reader had when the event arrived. A click on another
+            // group while these reads are in flight is a newer instruction than the
+            // event's, and writing `viewGid` over it put the highlight (and selected
+            // row) back on a group the reader had already left.
+            const gidAtEvent = gid.value;
             stateSeq++;
             // The search list is re-built off the same tick: it holds profiles from
             // every other group, and an update rewrote those as well (see
@@ -2001,6 +2019,14 @@ onMounted(() => {
                 const list = viewGid < 0 ? [] : await API.ListProfiles(viewGid);
                 if (seq !== groupsChangedSeq.current) return;
                 if (loadSeq !== profileLoadSeq.current) return;
+                if (gid.value !== gidAtEvent) {
+                    // The reader moved while this was reading: their group's list is
+                    // the one that should stand, and their own load is already on its
+                    // way. Re-reading here is the one thing left to do — the tree just
+                    // changed under both of them.
+                    void loadProfiles(gid.value);
+                    return;
+                }
                 if (newGid >= 0 || viewGid !== gid.value) {
                     gid.value = viewGid;
                     selected.value = -1;
@@ -2184,7 +2210,7 @@ onBeforeUnmount(() => {
                      :aria-label="t('btn.testGroup')">
                     <button v-for="m in SPEED_MODES" :key="m.key" role="menuitem"
                             :title="t(SPEED_HINTS[m.mode])"
-                            @mousedown.prevent="pickSpeedTest(m.mode)"
+                            @mousedown.left.prevent="pickSpeedTest(m.mode)"
                             @click="pickSpeedTest(m.mode)">
                         <component :is="SPEED_ICONS[m.mode]" class="ic"/>
                         <b>{{ t(m.key) }}</b>
@@ -2411,7 +2437,7 @@ onBeforeUnmount(() => {
                                @update-sub="updateSub" @delete-group="deleteGroup"
                                @showUrlQR="showUrlQR" @copy-url="copySubUrl"
                                @export-config="gid2 => configPick = configPick?.mode === 'export' && configPick.gid === gid2 ? null : {mode: 'export', gid: gid2}"
-                               @toggle-edit="gid2 => groupEditGid = groupEditGid === gid2 ? null : gid2"
+                               @toggle-edit="gid2 => { if (groupEditGid === null || groupEditGid === gid2) groupEditGid = groupEditGid === gid2 ? null : gid2; }"
                                @edit-done="groupEditGid = null" @edit-notify="notify"
                                @close="closeSubs"/>
                     <SettingsDialog v-else

@@ -126,9 +126,12 @@ func (a *App) reload(keepCore bool) error {
 	// hold the same text the file and the live stream do.
 	a.curController().Format = func(line string) string { return formatLogLineFor("core", line) }
 	a.curController().OnExit = func(id, pid int) {
-		if a.curCtx() != nil {
-			runtime.EventsEmit(a.curCtx(), "core:exit", id)
-		}
+		// The event is raised by onCoreExit, and only for an exit that is news:
+		// this closure fires for every exit, including the one of a controller a
+		// reload has just replaced. Emitting here announced that replacement to
+		// the window as "the core died", and a cold switch flashed the dashboard
+		// back to stopped (and said "connected" a second time) for a node that
+		// had never gone away.
 		a.onCoreExit(gen, id, pid)
 	}
 	return nil
@@ -206,6 +209,14 @@ func (a *App) onCoreExit(gen, id, pid int) {
 	// running quietly.
 	now := time.Now()
 	a.coreMu.Unlock()
+
+	// A crash, by the guards above: this is the one core exit the window has to
+	// hear about — a node that really went down, rather than a controller being
+	// swapped out under a running node. Raised here instead of in the OnExit
+	// closure, which cannot tell the two apart.
+	if ctx := a.curCtx(); ctx != nil {
+		runtime.EventsEmit(ctx, "core:exit", id)
+	}
 
 	// Before counting it as one more failure, ask whether the exit named a rule set
 	// the upstream does not publish ("initial rule-set: geoip-private: unexpected
