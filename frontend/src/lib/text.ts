@@ -38,13 +38,19 @@ export function addressInLine(line: string): string {
     return extractFromSegment(line);
 }
 
-export function hostFirstSegment(raw: string): string {
+// The host a subscription is dialled at, as written: "done.overwall.dpdns.org".
+// A bare host is given a scheme so URL() accepts it; anything unparseable is empty.
+export function hostOf(raw: string): string {
     const s = (raw ?? '').trim();
     if (!s) return '';
     try {
         const u = new URL(s.includes('://') ? s : `https://${s}`);
-        return (u.hostname || '').split('.')[0] || '';
+        return u.hostname || '';
     } catch {
         return '';
     }
+}
+
+export function hostFirstSegment(raw: string): string {
+    return hostOf(raw).split('.')[0] || '';
 }

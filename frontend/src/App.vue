@@ -567,7 +567,12 @@ watch([subsDrop, settingsOpen], ([subs, set], _was, onCleanup) => {
     const onDown = (e: MouseEvent) => {
         const target = e.target as HTMLElement | null;
         if (!target) return;
-        if (target.closest('.subs-cards, .appnav, .modal-mask, .ctxmenu, .config-bar-menu, .titlebar')) return;
+        // The titlebar counts as outside now: a press on the window's own strip is the
+        // reader stepping away from the page, and one press puts it back — the page is
+        // a layer over the node list, not a place the strip belongs to. A list opened
+        // from the strip stays its own thing (the press belongs to that list), and the
+        // rail is how the pages themselves are switched.
+        if (target.closest('.subs-cards, .appnav, .modal-mask, .ctxmenu, .config-bar-menu, .titlebar-menu')) return;
         closeWorkspace();
     };
     window.addEventListener('mousedown', onDown, true);

@@ -61,7 +61,8 @@ onMounted(() => {
 onBeforeUnmount(() => window.clearInterval(clockTimer));
 
 // The figures each card carries, worked out once per subscription.
-const cards = computed(() => props.groups.map((g) => {
+const cards = computed(() => {
+    const list = props.groups.map((g) => {
     // The card's own words ("未命名", the allowance figures' caption) are spoken
     // by this computed, so the language change's tick is read here — the same
     // idiom RoutingCard's warnings use for theirs (see langTick in
@@ -99,7 +100,28 @@ const cards = computed(() => props.groups.map((g) => {
     const expiryWarn = !!expireMs
         && (expired || expireMs - Date.now() <= EXPIRY_WARN_DAYS * 86400000);
     return {g, usage, hasQuota, quotaPct, quotaHue, flagISO, name, expireMs, expiryWarn};
-}));
+    });
+    // Two subscriptions can answer with the same name — the automatic one is the
+    // first label of the URL's host, so two links under the same provider collide
+    // exactly when the reader has two of its subscriptions. The cards then say
+    // which is which by numbering the repeat: the first keeps the name, the ones
+    // after it wear "#2", "#3". No URL is shown: the reader asked for the card's
+    // own name to carry the difference, and a second line under it was noise.
+    // A name already taken by another card (a stored "done #2" is a legal name) is
+    // stepped over rather than reused, so the numbering can never collide with one.
+    const used = new Set<string>();
+    for (const c of list) {
+        let name = c.name;
+        if (used.has(name)) {
+            let n = 2;
+            while (used.has(`${c.name} #${n}`)) n++;
+            name = `${c.name} #${n}`;
+        }
+        used.add(name);
+        c.name = name;
+    }
+    return list;
+});
 
 const hueStyle = (id: number) => ({'--tab-hue': hueFor(id)} as CSSProperties);
 
@@ -145,7 +167,7 @@ const onCardClick = (id: number) => {
                  :style="hueStyle(c.g.id)"
                  :data-gid="c.g.id"
                  tabindex="0"
-                 :title="c.g.name || t('groups.unnamed')"
+                 :title="c.name"
                  @mouseenter="cardEnter(c.g.id)"
                  @click="onCardClick(c.g.id)"
                  @keydown="onCardKey($event, c.g.id)"

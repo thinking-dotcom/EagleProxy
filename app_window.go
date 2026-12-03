@@ -26,6 +26,10 @@ func (a *App) ShowWindow() {
 	}
 	runtime.WindowShow(a.curCtx())
 	runtime.WindowUnminimise(a.curCtx())
+	// The taskbar button is made when the window appears, and it reads the icon at
+	// that moment: the one a hidden window was given is not on the button that comes
+	// back (see reapplyWindowIcon).
+	reapplyWindowIcon()
 }
 
 // QuitApp exits the application.

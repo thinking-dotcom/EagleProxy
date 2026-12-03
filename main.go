@@ -69,34 +69,34 @@ func instanceID() string {
 //go:embed all:frontend/dist
 var assets embed.FS
 
-// trayIcon is the tray's icon. It is read from frontend/public/fa/icon so the artwork
-// sits with the rest of the icons, since the tray is the one icon Windows lets an
-// application swap at runtime.
+// The tray's three faces, read from frontend/public/fa/icon so the artwork sits
+// with the rest of the icons, since the tray is the one icon Windows lets an
+// application swap at runtime: blue while nothing is proxied, green while the
+// system proxy is on, purple while TUN is on (see tray.setIconLocked).
 //
 // The window's other icons are not runtime choices: wails build compiles
 // build/windows/icon.ico into the exe as resource ID 3, and Wails loads the
 // title bar, taskbar and desktop icon from that resource (winc.AppIconID) with
-// no way to redirect it.
+// no way to redirect it. That file is made from eagle.ico, which is the same
+// blue bird the tray wears by default (see build/make_icons.py) — one face for
+// the program, and two coloured ones for the two modes.
 //
-// The two icon files hold the same picture but are not the same file. This one
-// keeps its frames as PNGs, which the tray's LoadImage reads and which keep the
-// file small; the one that goes into the executable has its frames uncompressed,
-// because the window framework asks for it with LoadIcon, and LoadIcon reads
-// only that form — a PNG frame read that way comes out as a black square, which
-// is what the taskbar button was showing. The build makes the second file from
-// this one (see tools/mkico and build/release.ps1), so change the artwork here
-// and let the build carry it over.
+// The files keep their frames as PNGs, which the tray's LoadImage reads and
+// which keep them small; the one that goes into the executable has its frames
+// uncompressed, because the window framework asks for it with LoadIcon, and
+// LoadIcon reads only that form — a PNG frame read that way comes out as a
+// black square, which is what the taskbar button was showing. The build makes
+// the second file from this one (see tools/mkico and build/release.ps1), so
+// change the artwork here and let the build carry it over.
 //
-//go:embed frontend/public/fa/icon/eagle.ico
-var trayIcon []byte
+//go:embed frontend/public/fa/icon/eagle_tray_idle.ico
+var trayIconIdle []byte
 
-// trayIconActive is the tray's second face, worn while the machine is actually
-// proxied — system proxy or TUN on (see tray.SetModes). A different drawing in a
-// colour of its own, so a glance at the notification area says whether traffic is
-// going through the node without opening anything.
-//
-//go:embed frontend/public/fa/icon/eagle_active.ico
-var trayIconActive []byte
+//go:embed frontend/public/fa/icon/eagle_tray_proxy.ico
+var trayIconProxy []byte
+
+//go:embed frontend/public/fa/icon/eagle_tray_tun.ico
+var trayIconTun []byte
 
 func main() {
 	defer crashlog.Install("")
@@ -152,10 +152,12 @@ func main() {
 	}
 
 	err := wails.Run(&options.App{
-		// No caption text on purpose: the window is identified by its icon, and a
-		// name repeated in the frame (and on the taskbar button) is chrome the
-		// layout gets nothing from. The tray tooltip still spells the app out.
-		Title:  "",
+		// The window is frameless (the frontend draws its own bar), so this title is
+		// never read as chrome — it is what Windows puts beside the taskbar button and
+		// in its hover card. Leaving it empty left that button nameless, which read as
+		// "the app has no name" rather than as a deliberate omission; the value is the
+		// one the tray tooltip and the page's own <title> already use.
+		Title:  "Eagle",
 		// The window's own size at startup: 1200x600 shows the left feature
 		// rail, the node card and the right subscriptions panel at once,
 		// without claiming a whole screen to do it.
@@ -199,7 +201,7 @@ func main() {
 			// happens, so a failure brings the window back rather than leaving
 			// the click unanswered. The message itself comes from the backend as
 			// an app:message toast.
-			tray.Setup(trayIcon, trayIconActive, tray.Callbacks{
+			tray.Setup(trayIconIdle, trayIconProxy, trayIconTun, tray.Callbacks{
 				OnShow: app.ShowWindow,
 				OnStart: func() {
 					if err := app.StartLastProfile(); err != nil {

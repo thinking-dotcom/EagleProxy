@@ -763,7 +763,15 @@ export function useActions(deps: AppActionsDeps) {
             deps.subBusy.value = true;
             let host = '';
             try { host = new URL(url).hostname; } catch { /* named by fallback */ }
-            const name = hostFirstSegment(url) || host || t('groups.unnamed');
+            // A subscription's automatic name is the first label of its host, which is
+            // what makes two links under one provider both "done". The repeat is
+            // numbered instead of renamed: "done", "done #2", "done #3" — the card
+            // shows exactly what was stored, and a name the reader typed is never
+            // touched.
+            const taken = new Set(deps.groups.value.map(g => g.name));
+            const base = hostFirstSegment(url) || host || t('groups.unnamed');
+            let name = base;
+            for (let n = 2; taken.has(name); n++) name = `${base} #${n}`;
             const newGid = await API.CreateGroup(name);
             try {
                 await API.UpdateGroup(new db.Group({

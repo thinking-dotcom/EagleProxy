@@ -1753,9 +1753,8 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(236px, 100%), 1fr));
     align-content: start;
-    /* 每张卡按自己的内容站住：一张开编辑器的那张会长下去，别的卡不被它
-       拉长——拉长的话，它们那排动作按钮会被顶到卡片的最下面，看上去像是
-       所有的卡都展开了。 */
+    /* 每张卡按自己的内容站住：同一行里没有卡被最高的那张拉长，动作按钮不会被
+       顶到卡片的最下面。 */
     align-items: start;
     gap: 8px;
     padding: 8px;
@@ -1772,6 +1771,8 @@
 /* 一张卡：紧凑些——卡上要说的只有名字、几个日期、一条额度与那几个动作，
    它们各占一行已经够了，卡片不必长得像一块招牌。 */
 .app .sub-card2 {
+    /* 编辑表单的定位基准（见下）：它挂在卡的下方，不参与网格的行高计算。 */
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 5px;
@@ -1781,6 +1782,23 @@
     background: var(--bg-3);
     cursor: pointer;
     transition: border-color .14s, background .14s;
+}
+
+/* 编辑表单不占卡片的位置：它是一张挂在卡下方的浮层。留在文档流里的时候，
+   卡会被表单撑高，网格的行高跟着变，下一排订阅卡就被整体顶下去了——编辑一张
+   卡看上去像是整个列表都在动。绝对定位后卡的高度不变，别的卡一秒都不动。 */
+.app .sub-card2 .sub-edit-body {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: -1px;
+    right: -1px;
+    z-index: 20;
+    padding: 9px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--pt-r-md);
+    background: var(--bg-3);
+    box-shadow: 0 16px 36px rgba(0, 0, 0, .4);
+    cursor: default;
 }
 
 .app .sub-card2:hover {

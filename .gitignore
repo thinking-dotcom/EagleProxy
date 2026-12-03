@@ -25,3 +25,6 @@ build/*.log
 /docs
 /internal
 /preview
+# Python bytecode from the icon generators
+__pycache__/
+*.pyc
