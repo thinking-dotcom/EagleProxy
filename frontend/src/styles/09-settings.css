@@ -2557,13 +2557,17 @@
 
 /* The rule-set card, as cards: each category is one rounded rectangle — its
    name as the card's heading, its count and add under it — and the files it
-   holds unfold inside the same card. Two to a row; the open one takes the
-   whole row so its list keeps the width the ledger had. */
+   holds unfold inside the same card. Two to a row; the open one grows downwards
+   in its own column (see the .rs-group rule below), so the grid keeps its shape
+   and the reader keeps their place in it. */
 /* 每张分类卡的样式不带根级前缀：设置页有嵌入（.settings-page）与浮层
    （.settings-dock）两种形态，挂在某一种上会让另一种退回旧的无框行。 */
 .set-group .rs-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    /* 卡片各自站立：一张展开时，同一行的邻居不被它拉成一样高——拉长的是
+       行高，不是旁边的卡。 */
+    align-items: start;
     gap: 8px;
     margin-bottom: 8px;
 }
@@ -2581,9 +2585,10 @@
     border-color: var(--accent-edge);
 }
 
-/* 展开的那张占满一整行：一列的宽度装不下一条规则集的文件行。 */
+/* 展开的那张留在自己的格子里：宽度不变，只向下长——它不会为了装下
+   文件行而搬去独占一行的位置。 */
 .set-group .rs-group:has(.rs-list) {
-    grid-column: 1 / -1;
+    align-self: start;
 }
 
 .set-group .rs-nav {
@@ -2603,7 +2608,9 @@
 .set-group .rs-nav-meta {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 8px;
+    row-gap: 4px;
 }
 
 .set-group .rs-count {

@@ -39,7 +39,11 @@ const series = computed(() => {
     now.setMinutes(0, 0, 0);
     const out: {key: string; hour: number; direct: number; proxy: number}[] = [];
     for (let i = 23; i >= 0; i--) {
-        const d = new Date(now.getTime() - i * 3600_000);
+        // Stepped on the wall clock rather than by 3 600 000 ms: on the hour a DST
+        // change repeats, a fixed step lands on the same hour twice, and the two bars
+        // then share a key while today's total counts that hour twice.
+        const d = new Date(now);
+        d.setHours(d.getHours() - i);
         const key = keyOf(d);
         const h = map.get(key);
         out.push({key, hour: d.getHours(), direct: Math.max(0, h?.direct ?? 0), proxy: Math.max(0, h?.proxy ?? 0)});

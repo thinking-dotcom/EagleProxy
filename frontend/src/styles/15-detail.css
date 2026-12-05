@@ -1,0 +1,155 @@
+/* --- 15-detail.css ---
+   界面细节层：只收口状态与笔触，不动任何尺寸。
+
+   13-redesign 给了外壳，14-prototype 把原型逐项落了地；这一层处理两者之间
+   剩下的最后一眼：悬停是否连贯、键盘焦点落在哪里、选中字与光标是什么颜色、
+   运行行悬停还亮不亮、弹出的那扇门有没有留在按下的底色上。没有一条规则改
+   宽高、内外边距或字号——布局与密度仍是 13/14 的。 */
+
+/* =====================================================================
+   1. 文本：选中、光标与原生控件
+   ===================================================================== */
+/* 系统蓝是这扇窗里唯一一件不跟主题走的东西：日志里框一段、地址里选一段，
+   蓝色都和强调色对不上。选中底跟 --accent 走，字色不动——日志里的级别色
+   在选中时也该留着，选中只负责说出「选到哪儿」。 */
+::selection {
+    background: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+/* 插入符跟着强调色：输入框聚焦时，这是最靠近「正在这里打字」的一笔。 */
+.app input,
+.app textarea {
+    caret-color: var(--accent);
+}
+
+/* Chromium 认 accent-color：设置页里那些没包成 .toggle 的勾选、单选与滑杆
+   也就不用各自再画一遍选中态。 */
+.app input[type="checkbox"],
+.app input[type="radio"],
+.app input[type="range"],
+.app progress {
+    accent-color: var(--accent);
+}
+
+/* =====================================================================
+   2. 节点表：运行行的悬停与两种过渡
+   ===================================================================== */
+/* 06 给运行中的行留了自己的悬停档（--green-bg-hover），13 把底色从 tr 挪到
+   td 之后这一档丢了：指针停在正在跑的那一行上，颜色和别处一样不动。这里
+   按 13 自己的浓淡把它补回来：运行底色 6%，指针停上去再抬到 10%。 */
+.app .profiles tbody tr.running:hover td {
+    background: color-mix(in srgb, var(--green) 10%, transparent);
+}
+
+/* 底色现在画在 td 上（13），而 06 的过渡仍挂在 tr 上，于是悬停是硬切。把
+   过渡放到真正变色的那一层：指针扫过列表时，行色是淡进去的，不是跳进去的。 */
+.app .profiles td {
+    transition: background-color .12s ease;
+}
+
+/* 可排序表头也在悬停时换字色，给同一段过渡；表头不动位置，只换墨。 */
+.app .profiles th {
+    transition: color .12s ease, background-color .12s ease;
+}
+
+/* =====================================================================
+   3. 栏上的门：开着的那一枚留在按下的底色上
+   ===================================================================== */
+/* 主题、通知、新增与测速的按钮都带 aria-expanded；面板或菜单开着时，按钮若
+   回到静止态，栏上就看不出这扇门是谁打开的。用悬停色而不是强调色：它说的是
+   「这扇门开着」，不是「这一项被选中」。
+   不写成所有 .tb-btn：栏首的折叠键也用 aria-expanded 表示侧栏的展开状态，
+   而那是常驻的形态，不是一扇正开着的门——按那条写，它会在默认布局里一直
+   亮着，像被谁按住没松手。 */
+.app .tb-btn.panel-toggle[aria-expanded="true"],
+.app .titlebar-add .tb-btn[aria-expanded="true"],
+.app .titlebar-test .tb-btn[aria-expanded="true"] {
+    background: var(--hover-bg);
+    color: var(--text);
+}
+
+/* 搜索框聚焦时，放大镜跟边框一起转成强调色：框的两端于是说同一句话。 */
+.app .titlebar-search .search-ic {
+    transition: color .14s ease;
+}
+
+.app .titlebar-search .search-field:focus-within .search-ic {
+    color: var(--accent);
+}
+
+/* =====================================================================
+   4. 悬停的过渡：把硬切收成一次呼吸
+   ===================================================================== */
+/* 这些控件原本只有 :hover 的颜色，没有过渡：指针一走一过，底色是一帧跳过去
+   的。补齐同一段 140ms——与标题栏按钮、开关卡已经在用的时长一致。只写颜色
+   与底色，不碰尺寸，列表不会因为这些规则重新排版。 */
+.app .rd-toggle button,
+.app .rd-egress button,
+.app .rd-nav-link,
+.app .rd-menu button,
+.app .ctx-item,
+.app .ws-tab,
+.app .conn-tab,
+.app .theme-card,
+.app .notif-card,
+.app .titlebar-menu button,
+.app .status-search-x,
+.app .search-file,
+.app .search-pull,
+.app button.node-ip {
+    transition: color .14s ease, background-color .14s ease, border-color .14s ease;
+}
+
+/* 测速菜单的图标自己带一档颜色（它不是继承按钮的墨），悬停时要跟文字一起
+   淡进强调色，而不是等底色到了才跳过去。 */
+.app .titlebar-test .titlebar-menu button .ic {
+    transition: color .14s ease;
+}
+
+/* 出站模式里没选中的两格：悬停时给一层底色，才知道按下去会落在哪一格。选中
+   的那一格是实心强调色，不再叠底。 */
+.app .rd-egress button:not(.on):hover {
+    background: var(--hover-bg);
+}
+
+/* =====================================================================
+   5. 键盘焦点：一圈贴在控件内侧的强调色
+   ===================================================================== */
+/* 鼠标用户看不到这些规则；Tab 走过时才亮。焦点圈画在内侧（outline-offset:
+   -1px），栏里的按钮贴着栏边也不会被裁掉。搜索框里的两枚小键自己用字色回答
+   焦点（见 11-compact），这里不替它们改。 */
+.app :is(
+    .tb-btn,
+    .rd-toggle button,
+    .rd-egress button,
+    .rd-nav-link,
+    .rd-sw-card,
+    .hero-toggle,
+    .rd-menu button,
+    .titlebar-menu button,
+    .ctx-item,
+    .ws-tab,
+    .conn-tab,
+    .theme-card,
+    .notif-card,
+    .sub-card2,
+    .sc-acts .sub-act,
+    .node-ip
+):focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: -1px;
+}
+
+/* 实心强调色上的焦点圈得让开同色：选中的出站格用 --on-fill 画，才看得见。 */
+.app .rd-egress button.on:focus-visible {
+    outline-color: var(--on-fill);
+}
+
+/* =====================================================================
+   6. 状态栏：数字各自对齐
+   ===================================================================== */
+/* 退出地址、局域网端点与速率各自等宽；整条栏一起等宽之后，它们换位数时不会
+   把旁边的分隔线推来推去。 */
+.app .statusbar {
+    font-variant-numeric: tabular-nums;
+}

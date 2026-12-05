@@ -32,6 +32,8 @@ export function parseLogMsg(msg: string): LogEntry | null {
 type LogTpl = {re: RegExp; key: string};
 let logTpls: LogTpl[] = [];
 let logTplsLoading: Promise<void> | null = null;
+let logTplsTries = 0;
+const LOG_TPLS_MAX_TRIES = 3;
 const logTplsRev = ref(0);
 
 // compileLogTpl mirrors the backend's compiler: every {n} becomes a capture
@@ -66,13 +68,31 @@ export function loadLogTemplates(): Promise<void> {
         .catch(() => {
             logTpls = [];
             logTplsLoading = null;
-        });
+        })
+        .finally(() => { logTplsTries++; });
     return logTplsLoading;
 }
 
 const LOG_MARKS = /^(?:<<<<<<<< |>>> |<<< |## |提示: )+/;
 function stripMarks(s: string): string {
     return s.replace(LOG_MARKS, '');
+}
+
+// The type word in front of a line ("[测速] …") is the backend's own (see the
+// logType* words in logformat.go), written in Chinese whatever the window speaks.
+// The dictionary speaks for it here; a word with no entry stays as it was written.
+const LOG_TYPE_KEYS: Record<string, string> = {
+    '启动': 'logtype.start', '退出': 'logtype.exit', '节点': 'logtype.node',
+    'TUN': 'logtype.tun', '系统代理': 'logtype.sp', 'DNS': 'logtype.dns',
+    '订阅': 'logtype.sub', '规则': 'logtype.rule', '测速': 'logtype.speed',
+    '更新': 'logtype.update', '热键': 'logtype.hotkey', '设置': 'logtype.setting',
+    '网络': 'logtype.net', '核心': 'logtype.core', '应用': 'logtype.app',
+};
+function typeWord(tag: string): string {
+    const key = LOG_TYPE_KEYS[tag];
+    if (!key) return tag;
+    const words = t(key);
+    return words === key ? tag : words;
 }
 
 export function renderLogMsg(msg: string): string {
@@ -82,9 +102,16 @@ export function renderLogMsg(msg: string): string {
         const key = `log.${e.k}`;
         const words = t(key, ...(e.p ?? []));
         if (words === key) return msg;
-        return (e.t ? `[${e.t}] ` : '') + stripMarks(words);
+        return (e.t ? `[${typeWord(e.t)}] ` : '') + stripMarks(words);
     }
-    if (getLang() === 'zh' || logTpls.length === 0) return msg;
+    if (getLang() === 'zh') return msg;
+    if (logTpls.length === 0) {
+        // A fetch that failed leaves the table empty for good unless something asks
+        // again, and the startup path only ever asks once — so the next line to be
+        // drawn asks. Bounded: a backend that keeps failing is not asked per line.
+        if (!logTplsLoading && logTplsTries < LOG_TPLS_MAX_TRIES) void loadLogTemplates();
+        return msg;
+    }
     const m = /^\[([^\]]+)\]\s+(.*)$/s.exec(msg);
     if (!m) return msg;
     const [, tag, text] = m;
@@ -94,7 +121,7 @@ export function renderLogMsg(msg: string): string {
         const key = `log.${p.key}`;
         const words = t(key, ...mm.slice(1));
         if (words === key) return msg;
-        return `[${tag}] ${stripMarks(words)}`;
+        return `[${typeWord(tag)}] ${stripMarks(words)}`;
     }
     return msg;
 }
@@ -125,6 +152,7 @@ export const LOG_CATEGORIES = [
     // explained again: {id: 'speedtest-tcp', label: 'logcat.tcp'},
     {id: 'speedtest-full', label: 'logcat.full'},
     {id: 'speedtest-download', label: 'logcat.download'},
+    {id: 'speedtest-purity', label: 'logcat.purity'},
 ];
 
 // One line in the log panel. cat is the backend category that produced the
@@ -148,7 +176,7 @@ export const nowStamp = () => {
 };
 
 // file-backed categories, in no particular order
-export const FILE_CATS = ['speedtest-url', 'speedtest-full', 'speedtest-download'];
+export const FILE_CATS = ['speedtest-url', 'speedtest-full', 'speedtest-download', 'speedtest-purity'];
 
 // The time a line carries, as a sortable key. The store stamps "15:04:05.000",
 // which is what orders a mixed stream; a line without one keeps its place at the
@@ -271,9 +299,14 @@ export const lineLevel = (line: string): string => {
 // through here, so a line's colour and its level cannot drift apart again.
 export const lineLevelOf = (line: string): string => {
     const [, msg] = splitStamp(line);
-    // The level reads off what the panel shows — the translated wording for a
-    // marked line — so a failure is filed as one whatever the language is.
-    return sectionText(msg) === null ? lineLevel(renderLogMsg(msg)) : 'normal';
+    if (sectionText(msg) !== null) return 'normal';
+    // Both readings count: the wording as it was written (which is what the words
+    // in ERROR_WORDS were written for) and the translated one the panel shows. A
+    // language whose wording for a failure carries none of those words would
+    // otherwise file every failure of the app's own under 正常.
+    const written = lineLevel(msg);
+    const shown = lineLevel(renderLogMsg(msg));
+    return LOUDNESS[written] >= LOUDNESS[shown] ? written : shown;
 };
 
 

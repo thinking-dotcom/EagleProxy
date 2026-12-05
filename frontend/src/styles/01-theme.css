@@ -154,6 +154,10 @@
     --cat: #8e24aa;
 }
 
+[data-variant="light"] .cat-speedtest-purity {
+    --cat: #3949ab;
+}
+
 [data-theme="nord"] {
     --bg: #2e3440;
     --bg-2: #3b4252;

@@ -47,12 +47,12 @@ func (a *App) UWPLoopback() bool {
 	return err == nil && strings.TrimSpace(string(data)) == "on"
 }
 
-func (a *App) writeUWPLoopback(on bool) {
+func (a *App) writeUWPLoopback(on bool) error {
 	state := "off"
 	if on {
 		state = "on"
 	}
-	_ = os.WriteFile(a.uwpStatePath(), []byte(state), 0o644)
+	return os.WriteFile(a.uwpStatePath(), []byte(state), 0o644)
 }
 
 // SetUWPLoopback unlocks (on) or re-locks every installed package framework. One
@@ -73,12 +73,17 @@ func (a *App) SetUWPLoopback(on bool) error {
 		"-EncodedCommand", pwshEncoded(fmt.Sprintf(uwpExemptScript, verb)),
 	}, "")
 	if err != nil {
+		// RunElevatedWait reports a non-zero exit as the error itself, and its text
+		// carries the code — CheckNetIsolation refusing a package is that case.
 		return err
 	}
-	if code != 0 {
-		return fmt.Errorf("UWP 回环解锁失败（退出码 %d，CheckNetIsolation 拒绝了部分包）", code)
+	_ = code
+	// The exemption is in place; a state file that could not be written means the
+	// switch would read back as "off" next start while the machine stays unlocked,
+	// so the failure is said rather than swallowed.
+	if err := a.writeUWPLoopback(on); err != nil {
+		return fmt.Errorf("UWP 回环已变更，但状态未能记录（重启后开关会与实际不符）：%w", err)
 	}
-	a.writeUWPLoopback(on)
 	return nil
 }
 

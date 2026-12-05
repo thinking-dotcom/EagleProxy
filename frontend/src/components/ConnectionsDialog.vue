@@ -19,7 +19,7 @@ import {tip} from "../tips";
 import {errText} from "../lib/shared";
 import {fmtBytes} from "../lib/format";
 import {LIGHT_THEMES, THEME_CARDS} from "../lib/theme";
-import {CellphoneFilled, CloseCircleFilled} from '../lib/icons';
+import {CellphoneFilled, CloseFilled} from '../lib/icons';
 import ExitInfo from './ExitInfo.vue';
 import LanShare from './LanShare.vue';
 
@@ -279,7 +279,7 @@ const pickTheme = (id: string) => {
                         <span class="addr" :title="targetOf(c)">{{ targetOf(c) }}</span>
                         <button class="btn tiny danger" :title="t('btn.close')"
                                 @click="closeConn(c.id)">
-                            <CloseCircleFilled class="ic"/>{{ t('btn.close') }}
+                            <CloseFilled class="ic"/>{{ t('btn.close') }}
                         </button>
                     </div>
                     <div class="conn-row-figures">

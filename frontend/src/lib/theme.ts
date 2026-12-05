@@ -325,6 +325,13 @@ export function wearCustom(): boolean {
 export const HOVER_KEY = 'hover-bg';
 export const HOVER_VAR = '--hover-bg';
 
+// The hover surface's preset, worn by any reader who has not moved the dial: a
+// vivid warm amber, so a hover reads as a decided surface rather than as the
+// theme's own raised grey. Bright enough to be a colour the eye names at a glance
+// (#b45309 sat at 87%/37% and read as brown on a dark ground). A stored choice
+// always wins (see wearHover).
+export const HOVER_DEFAULT = '#f59e0b';
+
 export function readHover(): string {
     try {
         return window.localStorage.getItem(HOVER_KEY) || '';
@@ -377,12 +384,16 @@ export function cssHex(css: string, blendBg = ''): string {
 }
 
 export function wearHover(hex: string): void {
+    // No stored choice means the preset, not "remove the variable": the theme's own
+    // --hover-bg is a near-grey, and the preset is a colour the reader can see. The
+    // preset is not written to storage — a later change to it should reach every
+    // reader who never picked one.
+    const v = hex || HOVER_DEFAULT;
     try {
         if (hex) window.localStorage.setItem(HOVER_KEY, hex);
         else window.localStorage.removeItem(HOVER_KEY);
     } catch { /* private mode keeps its silence: this lasts for the run */ }
-    if (hex) document.documentElement.style.setProperty(HOVER_VAR, hex);
-    else document.documentElement.style.removeProperty(HOVER_VAR);
+    document.documentElement.style.setProperty(HOVER_VAR, v);
 }
 
 // ---- the selection colour ----

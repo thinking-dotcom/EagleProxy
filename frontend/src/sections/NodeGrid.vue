@@ -66,6 +66,10 @@ const clean = (p: main.ProfileInfo) => isGoodPurity(p.purity);
                 <span :title="p.up || p.down ? t('traffic.upDown', fmtBytes(p.up), fmtBytes(p.down)) : ''">{{ t('col.traffic') }} {{ trafficCell(p.up, p.down) }}</span>
             </div>
         </div>
-        <div v-if="profiles.length === 0" class="view-empty">{{ t('table.empty') }}</div>
+        <!-- The fallback for a caller that passes no words of its own: with emptyText
+             there is already a line, and two empty states side by side say the same
+             thing twice (or contradict each other when it is a search that matched
+             nothing). -->
+        <div v-if="profiles.length === 0 && !emptyText" class="view-empty">{{ t('table.empty') }}</div>
     </div>
 </template>

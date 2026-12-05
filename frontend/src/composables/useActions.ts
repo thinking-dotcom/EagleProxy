@@ -101,13 +101,17 @@ export function useActions(deps: AppActionsDeps) {
     const reload = async (forceGid?: number) => {
         const seq = ++reloadSeq.current;
         const gs = await API.ListGroups();
-        if (seq !== reloadSeq.current) return gs;
+        // A newer reload owns the tree now, so this one's answer is stale. Hand back what
+        // that one committed rather than this older tree: the callers that decide from the
+        // return value (which group to list after a reset, which to switch to after a
+        // delete) would otherwise act on a tree that has already been replaced.
+        if (seq !== reloadSeq.current) return deps.groups.value;
         deps.groups.value = gs;
         const want = forceGid ?? deps.gid.value;
         if (gs.length > 0 && !gs.some(x => x.id === want)) deps.gid.value = gs[0].id;
         else deps.gid.value = want;
         const rp = await API.RunningProfile();
-        if (seq !== reloadSeq.current) return gs;
+        if (seq !== reloadSeq.current) return deps.groups.value;
         deps.applyRunning(rp);
         return gs;
     };

@@ -55,8 +55,9 @@ func (a *App) RuleSets() ([]RuleSetInfo, error) {
 	countries := a.loadRuleSetCountries()
 	// File any copy an older build left loose at the top of the directory into its
 	// country's folder before reading, so the disk and this list agree on where each
-	// rule set lives.
-	migrateRuleSetFolders(dir, countries)
+	// rule set lives. Once per process: after the first pass there is nothing loose
+	// left, and a rename under a core that is starting would move a file it reads.
+	ruleSetMigrateOnce.Do(func() { migrateRuleSetFolders(dir, countries) })
 	for tag, url := range configbuilder.RuleSets(a.curSetting()) {
 		info := RuleSetInfo{Tag: tag, URL: url, Needed: true, Country: countries[tag]}
 		if fi, ok := ruleSetFile(dir, tag); ok {
@@ -222,6 +223,27 @@ func walkRuleSetFiles(dir string, fn func(tag, folder string, fi os.FileInfo)) {
 		}
 	}
 }
+
+// dropRuleSetCopies removes every other copy of a tag's file, wherever an earlier
+// import or download filed it. The core's locator answers with the first copy it
+// finds, so two copies of one tag mean the file this app deletes is not always the
+// one in use — and the card, which sees one row per tag, says it is gone.
+func dropRuleSetCopies(dir, tag, keep string) {
+	walkRuleSetFiles(dir, func(t, folder string, _ os.FileInfo) {
+		if t != tag {
+			return
+		}
+		p := filepath.Join(dir, folder, t+".srs")
+		if filepath.Clean(p) == filepath.Clean(keep) {
+			return
+		}
+		_ = os.Remove(p)
+	})
+}
+
+// ruleSetMigrateOnce keeps the one-time filing of loose rule sets to the first read
+// of a session.
+var ruleSetMigrateOnce sync.Once
 
 // ruleSetsChanged puts a running core back on the files it reads once, at start-up.
 //
@@ -477,6 +499,10 @@ func (a *App) ImportRuleSets(paths []string, country string) (written int, retEr
 			_ = os.Remove(tmp)
 			return written, err
 		}
+		// A tag may already sit in another country folder from an earlier import:
+		// the locator answers with whichever copy it finds first, so the older one
+		// would go on being the file the core reads.
+		dropRuleSetCopies(dir, tag, dest)
 		if c := strings.TrimSpace(country); c != "" {
 			countries[tag] = c
 		}
@@ -731,6 +757,9 @@ func (a *App) fetchRuleSet(tag string) error {
 	if err != nil {
 		return err
 	}
+	// The same tag may sit in another folder from an earlier import: the locator
+	// answers with whichever copy it finds first.
+	dropRuleSetCopies(a.curSetting().RuleSetDir(), tag, path)
 	// The record of what this source said is a read-modify-write of versions.json like
 	// any other mutation here (see ruleSetMu): two downloads finishing at once used to
 	// leave one of the two records unwritten, and a missing record reads as "same as the

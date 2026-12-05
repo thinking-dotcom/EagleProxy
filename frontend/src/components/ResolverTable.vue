@@ -132,6 +132,10 @@ onBeforeUnmount(() => {
     ro?.disconnect();
     clearTimeout(settle);
     clearTimeout(turnedTimer);
+    // A drag in progress when the card goes away leaves its release listeners on the
+    // window, holding this instance: take them off here rather than waiting for the
+    // next pointerup anywhere to do it.
+    detachRelease();
 });
 
 // The row and heading heights come off the rendered list rather than from constants: the

@@ -154,6 +154,15 @@ export function useColumnWidths(deps: {
         });
     };
 
+    // A measurement asked for from outside — a new list, another group, the table element
+    // replaced, the root font size moved — starts a fresh budget. A retry chain that ran
+    // out while the container was still being laid out used to stay out: the table then
+    // sat at the auto layout's guesses until something else happened to ask again.
+    const measure = () => {
+        remeasureRetries = 0;
+        measureColumns();
+    };
+
     const measureColumns = () => {
         const t = deps.tableRef.value;
         if (!t) return;
@@ -304,7 +313,7 @@ export function useColumnWidths(deps: {
     // switch to a subscription with the same number of nodes is a different table, and
     // its columns — an address column above all — can be wider or narrower than the ones
     // measured. The poll never changes it, so it costs nothing on that path.
-    onMounted(() => measureColumns());
+    onMounted(() => measure());
     // The gid watch runs on the switch itself, when the group's own list is still in
     // flight — what it measures is the previous group's rows, correct for what is on
     // screen. The arrival of the new list re-runs the measurement even when count and
@@ -312,7 +321,7 @@ export function useColumnWidths(deps: {
     // freeze on (measuredForGid is what says the list on screen is the new group's).
     let measuredForGid: number | null = null;
     watch([deps.listKey, () => deps.profiles.value.length, deps.gid], () => {
-        measureColumns();
+        measure();
     }, { flush: 'post' });
 
     // The metric columns live on their cells, not on the headings: a traffic
@@ -343,12 +352,12 @@ export function useColumnWidths(deps: {
         if (measuredForGid !== deps.gid.value) {
             measuredForGid = deps.gid.value;
             metricSig.current = sig;
-            measureColumns();
+            measure();
             return;
         }
         if (sig === metricSig.current) return;
         metricSig.current = sig;
-        measureColumns();
+        measure();
     }, { flush: 'post', immediate: true });
 
     // The addresses are set in the system font (see --font-ui), so there is no face to
@@ -397,11 +406,17 @@ export function useColumnWidths(deps: {
         // which is what put a stop of a fifth of a second between the panel appearing
         // and the columns taking its width.
         const nat = natural.current;
-        if (!nat) return;
+        if (!nat) {
+            // Nothing was ever measured — the retry chain ran out while the container was
+            // still being laid out — so there are no frozen widths for the arithmetic
+            // below to divide: this is the moment to measure rather than to wait.
+            if (deps.tableRef.value) measure();
+            return;
+        }
         const fs = parseFloat(getComputedStyle(document.documentElement).fontSize) || nat.fs;
         if (Math.abs(fs - nat.fs) < 0.01) return;
         clearTimeout(settle);
-        settle = window.setTimeout(measureColumns, RESIZE_SETTLE_MS);
+        settle = window.setTimeout(measure, RESIZE_SETTLE_MS);
     };
     let tableRo: ResizeObserver | null = null;
     // The box to watch is the scroller's, not the table's: once the columns have been
@@ -434,7 +449,7 @@ export function useColumnWidths(deps: {
         tableRo?.disconnect();
         lastWidth = -1;
         tableRo?.observe((el.closest('.table-wrap') as HTMLElement | null) ?? el);
-        measureColumns();
+        measure();
     }, { flush: 'post' });
     onBeforeUnmount(() => {
         window.removeEventListener('resize', onWindowResize);
@@ -444,5 +459,5 @@ export function useColumnWidths(deps: {
         clearTimeout(settle);
     });
 
-    return { writeColumnWidths, measureColumns };
+    return { writeColumnWidths, measureColumns: measure };
 }

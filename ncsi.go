@@ -222,15 +222,15 @@ func systemTakeoverSettled() bool {
 // is taken over on that family alone (see PrependResolvers), and its queries are
 // answered by the forwarder all the same.
 func carriesTakeover(e tunfast.AdapterResolvers) bool {
-	for _, v := range e.V4 {
-		if v == "127.0.0.1" {
-			return true
-		}
+	// "Starts with", not "contains": the forwarder answers only while the takeover
+	// address is the first resolver the system asks, and a list that carries it
+	// further down can still be answered by a physical resolver ahead of it — a
+	// probe warmed from that answer is not the forwarder's.
+	if len(e.V4) > 0 && e.V4[0] == "127.0.0.1" {
+		return true
 	}
-	for _, v := range e.V6 {
-		if v == "::1" {
-			return true
-		}
+	if len(e.V6) > 0 && e.V6[0] == "::1" {
+		return true
 	}
 	return false
 }

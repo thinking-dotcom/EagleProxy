@@ -44,7 +44,7 @@ import JsonForm from "../JsonForm.vue";
 import Modal from "./Modal.vue";
 import {applyRoute, errText} from "../lib/shared";
 import {rsCategoryOf, type Dict} from "../lib/metrics";
-import {buildCustomPalette, computedHex, cssHex, CUSTOM_GROUND, CUSTOM_HUE, CUSTOM_VARS, hexOf, HOVER_VAR, hueHex, hueOf, pickedColor, readAccent, readCustomPalette, readVeil, scaleFromIndex, scaleIndex, THEMES, toneOf, UI_SCALE_CELLS, UI_SCALE_MAX, UI_SCALE_MIN, VEIL_DEFAULT, VEIL_MAX, VEIL_MIN, wearAccent, wearHover, wearVeil} from "../lib/theme";
+import {buildCustomPalette, computedHex, cssHex, CUSTOM_GROUND, CUSTOM_HUE, CUSTOM_VARS, hexOf, HOVER_DEFAULT, HOVER_VAR, hueHex, hueOf, pickedColor, readAccent, readCustomPalette, readVeil, scaleFromIndex, scaleIndex, THEMES, toneOf, UI_SCALE_CELLS, UI_SCALE_MAX, UI_SCALE_MIN, VEIL_DEFAULT, VEIL_MAX, VEIL_MIN, wearAccent, wearHover, wearVeil} from "../lib/theme";
 import Knob from './Knob.vue';
 import {FRAME_KEYS, GROUP_FULL_ROW, GROUP_IN_STARTUP, LANGUAGES, rememberLanguage, ROUTING_SLIDE, SETTING_GROUPS, SETTING_HIDDEN, SETTING_SECTIONS, startLanguage} from "../lib/settings-meta";
 import {canonicalHotkey} from "../lib/jsonform";
@@ -190,7 +190,7 @@ watch(theme, t2 => {
     }
     if (wearingTone) return;
     toneColor.value = storedColor();
-    hoverColor.value = computedHex(HOVER_VAR, '#151518');
+    hoverColor.value = readHoverColor();
     syncHueDials();
 }, {flush: 'post'});
 
@@ -231,7 +231,31 @@ const wearTone = () => {
 // The hover surface, as its own field: the colour a row, a menu item or a button
 // paints under the pointer (see --hover-bg in 01-theme.css). It follows the same
 // shape the theme colour keeps — a field, and it applies while it is being picked.
-const hoverColor = ref(computedHex(HOVER_VAR, '#151518'));
+//
+// The band a hover colour is kept inside. A hover is a surface a row wears under
+// the pointer, so it must stay a surface — but a colour with no saturation or no
+// light left in it is not a colour the eye can name: the old floors (42% / 14%)
+// turned the dial's answer into near-black (#331529), which on a dark ground reads
+// as nothing happening. So both the preset and whatever the dial writes live in a
+// band that is vivid enough to see and dark enough to carry text.
+const HOVER_SAT_FLOOR = 60;
+const HOVER_LIGHT_FLOOR = 24;
+const HOVER_LIGHT_CEIL = 72;
+const vividHover = (hex: string) => {
+    const {h, s, l} = toneOf(hex);
+    return hexOf(h, Math.max(s, HOVER_SAT_FLOOR), Math.min(HOVER_LIGHT_CEIL, Math.max(HOVER_LIGHT_FLOOR, l)));
+};
+// What the field reads: the layer the document is really wearing — a stored choice,
+// or the preset — lifted into the band. A colour stored by an older build is lifted
+// once, here, and worn; otherwise a changed preset would leave the readout sitting
+// on the old near-black for as long as nobody turned the dial.
+const readHoverColor = () => {
+    const hex = computedHex(HOVER_VAR, HOVER_DEFAULT);
+    const vivid = vividHover(hex);
+    if (vivid !== hex) wearHover(vivid);
+    return vivid;
+};
+const hoverColor = ref(readHoverColor());
 
 // ---- the three dials ----
 // Each of these settings is one number between two ends, which is what a needle is
@@ -282,8 +306,8 @@ const setHoverHue = (v: number) => {
     const {s, l} = toneOf(hoverColor.value);
     hoverColor.value = hexOf(
         Math.round(v * 360) % 360,
-        Math.max(s, 42),
-        Math.min(72, Math.max(14, l)),
+        Math.max(s, HOVER_SAT_FLOOR),
+        Math.min(HOVER_LIGHT_CEIL, Math.max(HOVER_LIGHT_FLOOR, l)),
     );
     wearHover(hoverColor.value);
 };

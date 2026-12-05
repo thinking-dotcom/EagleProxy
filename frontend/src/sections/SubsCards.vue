@@ -20,7 +20,7 @@ import {flagISOOf, nameWithoutFlag} from '../components/NodeName.vue';
 import Flag from '../components/Flag.vue';
 import GroupEditorDialog from '../components/GroupEditorDialog.vue';
 import {Edit2Filled, Refresh1Filled, CloseCircleFilled, Delete2Filled, QrcodeFilled, Link3Filled,
-    FileExportFilled, CloseFilled} from '../lib/icons';
+    FileExportFilled, CloseFilled, CheckFilled} from '../lib/icons';
 
 const props = defineProps<{
     groups: main.GroupInfo[];
@@ -29,6 +29,9 @@ const props = defineProps<{
     subBusy: boolean;
     gConfirm: number | null;
     groupEditGid: number | null;
+    // The last pull's answer, worn in the card's corner in place of its count:
+    // {gid, ok} while the flash lasts, null otherwise (see App.vue's onUpdateSub).
+    subFlash: {gid: number; ok: boolean} | null;
     // Handed straight through to the inline group editor, which awaits it.
     editReload: () => Promise<void>;
     // Bumped on a language change so the words here are re-read (see App.vue).
@@ -180,8 +183,18 @@ const onCardClick = (id: number) => {
                     <span class="sc-name-text">{{ c.name }}</span>
                 </span>
                 <!-- The node count, at the card's right end: the figure the
-                     list under the cards is scanned for. -->
-                <span class="sc-count" :title="`${c.g.profileCount} ${t('sub.nodes')}`">{{ c.g.profileCount }}</span>
+                     list under the cards is scanned for. A pull that just
+                     finished replaces it for a moment with its answer — the
+                     corner the press was made next to says whether it worked. -->
+                <span v-if="subFlash && subFlash.gid === c.g.id"
+                      :class="`sc-flash ${subFlash.ok ? 'ok' : 'err'}`"
+                      :title="subFlash.ok ? t('sub.updated') : t('sub.updateFailed')"
+                      :aria-label="subFlash.ok ? t('sub.updated') : t('sub.updateFailed')"
+                      role="status">
+                    <CheckFilled v-if="subFlash.ok" class="ic"/>
+                    <CloseFilled v-else class="ic"/>
+                </span>
+                <span v-else class="sc-count" :title="`${c.g.profileCount} ${t('sub.nodes')}`">{{ c.g.profileCount }}</span>
                 </div>
                 <div class="sc-meta">
                     <span class="sc-meta-item">{{ t('sub.lastUpdate') }} {{ fmtTime(c.g.subLastUpdate) }}</span>

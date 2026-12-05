@@ -560,12 +560,36 @@ func (a *App) finishTunCapturePending(frontCh chan error, settled func(error), r
 // one thing — the main core's inbound port — so it is rewritten here on every start: a
 // front-end that is not running cannot be reading the file, and one that is never
 // reaches this function.
+// tunFrontSeatWait bounds how long a caller waits for the front-end seat. The
+// holder can be sitting behind an administrator prompt nobody has answered (see
+// ensureTunServer), and a TUN switch that waits on it for ever is a switch that
+// never answers: past this it says so instead of hanging.
+const tunFrontSeatWait = 30 * time.Second
+
+// lockTunFront takes the front-end seat, or reports that it could not be had in
+// time. Mutex.TryLock in a short loop rather than a plain Lock, because the wait
+// has to be bounded.
+func (a *App) lockTunFront() bool {
+	deadline := time.Now().Add(tunFrontSeatWait)
+	for {
+		if a.tunFrontMu.TryLock() {
+			return true
+		}
+		if a.quitting.Load() || !time.Now().Before(deadline) {
+			return false
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
 func (a *App) ensureTunFront() error {
 	// One at a time. A mode switch and a node start can arrive together, and the loser
 	// of that race would otherwise launch a second elevated core: it would find no pid
 	// recorded yet — the winner is still sitting behind the UAC prompt — and conclude
 	// that no front-end exists.
-	a.tunFrontMu.Lock()
+	if !a.lockTunFront() {
+		return fmt.Errorf("TUN 前端正等待授权或上一次启动完成，请稍后再试")
+	}
 	defer a.tunFrontMu.Unlock()
 
 	// The exit path does not wait for a front-end build, so a build that has not started
@@ -1107,6 +1131,10 @@ func (a *App) ensureTunServer() bool {
 	// always finishes (its paths all return), and a server the install did
 	// bring up is answered by the re-check inside the loop.
 	if a.tunServerProbe.Load() {
+		// The prober can sit behind an administrator prompt for as long as the
+		// prompt stands, so the wait has a ceiling: past it the service counts as
+		// not ready and the next start asks again.
+		joinDeadline := time.Now().Add(tunFrontSeatWait)
 		for a.tunServerProbe.Load() {
 			if a.quitting.Load() {
 				return false
@@ -1114,6 +1142,10 @@ func (a *App) ensureTunServer() bool {
 			if tunserv.ServerAlive(a.curDataDir()) {
 				a.logf("[tunserv] 常驻服务已就绪（等在途探测时出现）")
 				return true
+			}
+			if !time.Now().Before(joinDeadline) {
+				a.logf("[tunserv] 等待在途探测超时，按未就绪处理")
+				return false
 			}
 			time.Sleep(100 * time.Millisecond)
 		}
@@ -1973,6 +2005,10 @@ func (a *App) stopTunFrontMode(removeAdapter bool) error {
 		}
 		// The record stays: it is the only thing that will tell the next run there may
 		// still be something out there holding the adapter.
+		// The tail was closed before the attempt so that a successful stop leaves
+		// nothing reading a dead process's log; a stop that failed leaves the
+		// front-end alive, and its log has to keep streaming for the rest of the run.
+		a.startTunFrontTail()
 		return err
 	}
 	a.clearFrontRecordIfMine(pid)
@@ -2162,7 +2198,11 @@ func (a *App) takeTunRoutes() error {
 		// way the adapter's address is waited for.
 		if ctrl := a.curController(); ctrl == nil || !ctrl.InboundReady() {
 			lastErr = fmt.Errorf("核心尚未就绪：核心的入站端口还没有开始监听")
-			if !time.Now().Before(softDeadline) {
+			// Bounded by the switch's own ceiling as well as the soft window: this
+			// loop runs inside the seats the switch holds, and a core that never
+			// opens its inbound must not park every hotkey and mode switch behind it
+			// for the longer soft window (see frontWaitDeadline above).
+			if !time.Now().Before(softDeadline) || !time.Now().Before(frontWaitDeadline) {
 				break
 			}
 			time.Sleep(100 * time.Millisecond)
@@ -2211,14 +2251,14 @@ func (a *App) takeTunRoutes() error {
 			// possible UAC prompt and readiness wait — inside that hold, parking
 			// every other mode switch and hotkey behind it. Async, the way
 			// emitRunningState's own reconcile has always run.
-			go func() {
+			go crashlog.Guard("reconcileSystemDNS", func() {
 				// The wake rides beside the reconcile rather than behind it: what
 				// it needs is the adapter's own resolver, which was written a few
 				// lines up, and the reconcile can sit behind the elevated side's
 				// readiness — a wait the probe should not be paying for.
 				go crashlog.Guard("wakeNCSI", a.wakeNCSI)
 				a.reconcileSystemDNS(true)
-			}()
+			})
 			return nil
 		}
 		lastErr = err
@@ -2399,7 +2439,9 @@ func (a *App) handleTunCaptureFailureFromWatcher(err error) error {
 // leave the machine direct. Seat held by the caller in both forms above.
 func (a *App) captureFailureStandDown(err error) {
 	a.releaseTunRoutes()
-	a.curSetting().SetVPNMode(false)
+	if st := a.curSetting(); st != nil {
+		st.SetVPNMode(false)
+	}
 	a.rememberSpmode()
 	a.refreshTrayStatus()
 	a.notifyMessage("TUN 模式已关闭："+err.Error()+"，当前直连", true)

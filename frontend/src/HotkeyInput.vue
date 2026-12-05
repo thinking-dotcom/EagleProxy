@@ -76,6 +76,10 @@ const press = async (e: KeyboardEvent) => {
         accepting = false;
     }
     if (!listening.value || blurredDuringAccept) {
+        // A dialog opened over the field took the focus while the answer was coming
+        // and hands it back when it closes: without this the field would start
+        // recording again the moment it did, and swallow the next key press.
+        suppressNextFocus = blurredDuringAccept;
         listening.value = false;
         status.value = '';
         return;

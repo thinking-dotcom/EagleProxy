@@ -319,15 +319,47 @@ export const dnsTypeResolvesItself = (type: string) => type === 'local' || type 
 // Only the HTTP-shaped ones have a path.
 export const dnsTypeUsesPath = (type: string) => type === 'https' || type === 'h3';
 
+// A port is a port only when it is written as one: digits, 1–65535. Number() on its
+// own takes "0x35" and "1e3" for ports, and a number outside the range is no port at
+// all — folding either into an address hands the core a server it cannot resolve.
+const portOf = (s: unknown) => {
+    const t = String(s ?? '').trim();
+    if (!/^\d+$/.test(t)) return 0;
+    const p = Number(t);
+    return p >= 1 && p <= 65535 ? p : 0;
+};
+
+// Whether an address carries something after its colon that is not a port. The card
+// reads this before it writes a row: an address written whole ("server":
+// "1.2.3.4:99999") is one the core refuses to start on, with nothing on screen to say
+// why. A colon with nothing after it is no port and no problem.
+export function dnsAddrPortBad(addr: string): boolean {
+    const host = addr.trim();
+    if (host.startsWith('[')) {
+        const end = host.indexOf(']');
+        if (end < 0) return false;
+        const rest = host.slice(end + 1);
+        if (rest === '') return false;
+        if (!rest.startsWith(':')) return true;
+        const p = rest.slice(1);
+        return p !== '' && portOf(p) === 0;
+    }
+    if ((host.match(/:/g) ?? []).length !== 1) return false;
+    const suffix = host.slice(host.indexOf(':') + 1);
+    return suffix !== '' && portOf(suffix) === 0;
+}
+
 // A server object as a row. The port rides inside the address, which is how the rest of this
 // card writes one, and an IPv6 host is bracketed on the way in: bracketed is the only way to
-// tell a port from the address's own last group.
+// tell a port from the address's own last group. A server_port that is not a port is left
+// out of the address rather than folded into it — the row shows the host, and nothing here
+// turns a number the core would refuse into part of the address.
 export function dnsServerToRow(server: unknown): DnsServerRow {
     const raw = (server && typeof server === 'object' && !Array.isArray(server))
         ? {...server as Record<string, unknown>} : {};
     const rawHost = typeof raw.server === 'string' ? raw.server.trim() : '';
     const host = rawHost.startsWith('[') && rawHost.endsWith(']') ? rawHost.slice(1, -1) : rawHost;
-    const port = Number(raw.server_port) || 0;
+    const port = portOf(raw.server_port);
     const addr = port > 0 ? (host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`) : host;
     return {
         raw,
@@ -355,10 +387,6 @@ export function dnsRowToServer(row: DnsServerRow): Record<string, unknown> {
     }
     let host = row.addr.trim();
     let port = 0;
-    const validPort = (s: string) => {
-        const p = Number(s);
-        return s.trim() !== '' && Number.isInteger(p) && p >= 1 && p <= 65535 ? p : 0;
-    };
     if (host.startsWith('[')) {
         const end = host.indexOf(']');
         if (end > 0) {
@@ -366,7 +394,7 @@ export function dnsRowToServer(row: DnsServerRow): Record<string, unknown> {
             if (rest === '') {
                 host = host.slice(1, end);
             } else if (rest.startsWith(':')) {
-                const p = validPort(rest.slice(1));
+                const p = portOf(rest.slice(1));
                 if (p > 0) {
                     port = p;
                     host = host.slice(1, end);
@@ -375,7 +403,7 @@ export function dnsRowToServer(row: DnsServerRow): Record<string, unknown> {
         }
     } else if ((host.match(/:/g) ?? []).length === 1) {
         const at = host.indexOf(':');
-        const p = validPort(host.slice(at + 1));
+        const p = portOf(host.slice(at + 1));
         if (p > 0) {
             port = p;
             host = host.slice(0, at);
@@ -412,6 +440,23 @@ export function dnsCandidates(presets: DnsPreset[], encryptedOnly: boolean): str
         seen.add(p.value);
         out.push(p.value);
     }
+    return out;
+}
+
+// The readings a profile may still show: every address its two catalogues can hold, plus
+// the two standing in its fields now. A reading for anything else was taken for a list
+// that has since been changed, and left in the map it went on ranking resolvers that are
+// no longer there for as long as the window lived.
+export function pruneDnsLatency(latency: Record<string, number>, route: any): Record<string, number> {
+    const keep = new Set<string>([
+        ...dnsCandidates(REMOTE_DNS_PRESETS, false),
+        ...dnsCandidates(DIRECT_DNS_PRESETS, false),
+        String(route?.remote_dns ?? ''),
+        String(route?.direct_dns ?? ''),
+    ]);
+    keep.delete('');
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(latency)) if (keep.has(k)) out[k] = v;
     return out;
 }
 

@@ -53,7 +53,12 @@ type MenuItem struct {
 }
 
 func (item *MenuItem) Click(fn func()) {
+	// The tray's message thread reads this field when the item is chosen, and the
+	// item is already in the menu by the time this is called: the write takes the
+	// same lock the read takes.
+	menuItemsLock.Lock()
 	item.click = fn
+	menuItemsLock.Unlock()
 }
 
 func (item *MenuItem) String() string {
@@ -272,12 +277,16 @@ func (item *MenuItem) update() {
 func systrayMenuItemSelected(id uint32) {
 	menuItemsLock.RLock()
 	item, ok := menuItems[id]
+	var click func()
+	if ok {
+		click = item.click
+	}
 	menuItemsLock.RUnlock()
 	if !ok {
 		log.Printf("systray error: no menu item with ID %d\n", id)
 		return
 	}
-	if item.click != nil {
-		item.click()
+	if click != nil {
+		click()
 	}
 }

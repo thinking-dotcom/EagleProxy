@@ -815,8 +815,14 @@ func (t *winTray) ShowMenu() error {
 		flags |= TPM_BOTTOMALIGN
 	}
 
+	// The root menu is written by createMenu and by the submenu conversions while
+	// the tray is live; the read takes the lock those writes take.
+	t.muMenus.RLock()
+	root := t.menus[0]
+	t.muMenus.RUnlock()
+
 	res, _, err = pTrackPopupMenu.Call(
-		uintptr(t.menus[0]),
+		uintptr(root),
 		flags,
 		uintptr(x),
 		uintptr(y),
@@ -1045,7 +1051,24 @@ func iconBytesToFilePath(iconBytes []byte) (string, error) {
 	iconFilePath := filepath.Join(os.TempDir(), "systray_temp_icon_"+dataHash)
 
 	if _, err := os.Stat(iconFilePath); os.IsNotExist(err) {
-		if err := ioutil.WriteFile(iconFilePath, iconBytes, 0644); err != nil {
+		// Written beside the target and renamed into place: a plain write is a
+		// truncate followed by a write, and a second SetIcon racing this one could
+		// load a half-written .ico.
+		tmp, err := ioutil.TempFile(os.TempDir(), "systray_temp_icon_*")
+		if err != nil {
+			return "", err
+		}
+		if _, err := tmp.Write(iconBytes); err != nil {
+			_ = tmp.Close()
+			_ = os.Remove(tmp.Name())
+			return "", err
+		}
+		if err := tmp.Close(); err != nil {
+			_ = os.Remove(tmp.Name())
+			return "", err
+		}
+		if err := os.Rename(tmp.Name(), iconFilePath); err != nil {
+			_ = os.Remove(tmp.Name())
 			return "", err
 		}
 	}

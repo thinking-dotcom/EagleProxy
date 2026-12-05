@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -58,7 +59,16 @@ func migrateAppConfig() {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return
 	}
-	_ = os.WriteFile(path, data, 0o644)
+	// Written the way saveAppConfig writes it: a bare write is a truncate followed
+	// by a write, and a file cut in half loses the one record of where the data
+	// lives — the next start would read it as absent and fall back to the default.
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+	}
 }
 
 // defaultDataDir is the "config" folder beside the executable — where this app keeps its
@@ -122,14 +132,17 @@ func relToExec(abs string) string {
 }
 
 // loadAppConfig reads the data/core paths out of app.json and reports whether
-// there was a usable file to read.
+// there was a usable file to read — and, separately, whether the file was there
+// but could not be read at all (a share conflict, a permission). The second is
+// not corruption: setting such a file aside would move the reader's only record
+// of where their library lives out of the way over a transient failure.
 //
 // A file that is there but will not parse is left exactly where it is: it is
 // the reader's only record of where their library lives, and the startup that
 // follows saves the defaults when this says "nothing was read" — so a torn file
 // stays torn rather than being replaced by a pointer to an empty default
 // folder (see startup).
-func (a *App) loadAppConfig() (read bool) {
+func (a *App) loadAppConfig() (read bool, unreadable bool) {
 	dataDirRaw := defaultDataDir()
 	dataDir := resolveAppPath(dataDirRaw)
 	corePathRaw, corePath := "", ""
@@ -143,11 +156,14 @@ func (a *App) loadAppConfig() (read bool) {
 	defer func() { a.setPaths(dataDir, dataDirRaw, corePath, corePathRaw) }()
 	data, err := os.ReadFile(appConfigPath())
 	if err != nil {
-		return false // no file yet: a first run, and the defaults are the config
+		if !os.IsNotExist(err) {
+			return false, true
+		}
+		return false, false // no file yet: a first run, and the defaults are the config
 	}
 	var c appConfig
 	if json.Unmarshal(data, &c) != nil {
-		return false
+		return false, false
 	}
 	if c.DataDir != "" {
 		dataDirRaw = c.DataDir
@@ -155,7 +171,7 @@ func (a *App) loadAppConfig() (read bool) {
 	}
 	corePathRaw = c.CorePath
 	corePath = resolveAppPath(c.CorePath)
-	return true
+	return true, false
 }
 
 // saveAppConfig writes app.json through a sibling and a rename, the way every
@@ -394,6 +410,10 @@ func (a *App) SetDataDir(dir string) error {
 		// node stays down (the quiesce saw to that), which is honest — the
 		// reader pressed a switch that failed.
 		a.setDataDir(oldDir, oldRaw)
+		// The statistics followed the directory above and left the old one's hours
+		// behind; without this they stay pointed at the folder the switch failed
+		// to take, and the next save writes this session's traffic there.
+		a.stats.setPath(oldDir)
 		a.subMu.Lock()
 		if err2 := a.reload(false); err2 != nil {
 			a.logf("[datadir] 回退到原目录失败: " + err2.Error())
@@ -516,7 +536,15 @@ func (a *App) ListCoreFiles(dir string) []string {
 				continue
 			}
 			// An executable: .exe on Windows, no extension on the other platforms.
-			if ext := strings.ToLower(filepath.Ext(e.Name())); ext != "" && ext != ".exe" {
+			// Windows asks for the .exe: a LICENSE or a README beside the core is
+			// not a core, and offering it makes the reader pick something that
+			// cannot start.
+			ext := strings.ToLower(filepath.Ext(e.Name()))
+			if goruntime.GOOS == "windows" {
+				if ext != ".exe" {
+					continue
+				}
+			} else if ext != "" {
 				continue
 			}
 			p := relToExec(filepath.Join(d, e.Name()))

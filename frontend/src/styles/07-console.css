@@ -598,6 +598,10 @@
     --cat: #ba68c8;
 }
 
+.cat-speedtest-purity {
+    --cat: #9fa8da;
+}
+
 .logline.dim {
     color: var(--text-dim);
 }

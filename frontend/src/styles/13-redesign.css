@@ -989,6 +989,9 @@
 }
 
 .node-card {
+    /* The breathing ring below is an absolutely positioned layer on the card's own
+       edge, so the card has to be its positioning box. */
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -1012,7 +1015,70 @@
 
 .node-card.live {
     border-color: var(--green);
+    /* The same faint green the table's running row wears (see
+       .app .profiles tbody tr.running td): one node, two views, one colour for
+       "this is the one that is on". Mixed onto the card's own ground rather than
+       onto transparent — a row sits on the table's surface, a card is a surface
+       of its own, and 6% of green over nothing would have left the card flatter
+       than the ones beside it. */
+    background: color-mix(in srgb, var(--green) 6%, var(--bg-2));
+    /* The card itself breathes: it shrinks a little and comes back to the size
+       it always has — the pulse is the size the reader asked for rather than a
+       change of shade, and it never grows past the card's own box (a card that
+       swelled would read as being lifted off the grid). Transform is the one
+       property a browser can animate without re-laying the grid out. */
+    transform-origin: center;
+    will-change: transform;
+    animation: nodeLiveCard 2.6s ease-in-out infinite;
 }
+
+@keyframes nodeLiveCard {
+
+    0%,
+    100% {
+        transform: scale(1);
+    }
+
+    50% {
+        transform: scale(.97);
+    }
+}
+
+/* The breath rides a ring of its own rather than the card's frame: an opacity
+   animation on a one-property layer is the cheapest thing a browser draws, and
+   it goes all the way from almost gone to full — the frame itself only had a
+   few percent of green to move between, which read as nothing at all. The ring
+   sits exactly on the card's border box (inset -1px), so the line the reader
+   sees is the line that breathes. */
+.node-card.live::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border: 1px solid var(--green);
+    border-radius: inherit;
+    box-shadow: 0 0 10px color-mix(in srgb, var(--green) 55%, transparent);
+    pointer-events: none;
+    animation: nodeLiveBreath 2.6s ease-in-out infinite;
+}
+
+@keyframes nodeLiveBreath {
+
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: .15;
+    }
+}
+
+/* Deliberately not gated on prefers-reduced-motion, unlike every other animation
+   here. The Windows "animation effects" switch drives that media query, and a
+   machine with it off got a card that never breathed — which is exactly the
+   report this effect kept drawing. The pulse is the reader's own request for this
+   one mark (slow, small, on a single card), so it plays whether the system
+   preference is on or not. */
 
 .node-card-head {
     display: flex;

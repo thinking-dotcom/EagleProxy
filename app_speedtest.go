@@ -307,7 +307,7 @@ loop:
 			// The metric write is funnelled through the manager's locked update
 			// so it cannot interleave with a reader walking the bean maps, and
 			// the saved copy is consistent with it.
-			a.curMgr().UpdateProfile(ent.ID, true, func(e *db.ProxyEntity) {
+			updErr := a.curMgr().UpdateProfile(ent.ID, true, func(e *db.ProxyEntity) {
 				// Each column keeps the newest measurement of its own metric: a
 				// speed test never wipes the latency and vice versa. -1 marks a
 				// failed measurement of that metric, 0 means "never measured", and a
@@ -334,8 +334,16 @@ loop:
 					e.Report = r.Error
 				}
 			})
-			results = append(results, r)
+			if updErr == nil {
+				results = append(results, r)
+			}
 			mu.Unlock()
+			if updErr != nil {
+				// Said rather than swallowed: the window would otherwise show a
+				// measurement the disk does not hold, and the next list would lose it.
+				a.logf("[speedtest] 结果未能写入节点: " + updErr.Error())
+				return
+			}
 			if a.curCtx() != nil {
 				runtime.EventsEmit(a.curCtx(), "speedtest:result", r)
 			}

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, onBeforeUnmount, ref, watch} from 'vue';
 import {t} from '../../i18n';
-import {DIRECT_DNS_PRESETS, DNS_OBJECT_TEMPLATE, DNS_SERVER_TYPES, type DnsServerRow, dnsRowToServer, dnsServerToRow, dnsTypeResolvesItself, dnsTypeUsesPath, pickFastestDNS, REMOTE_DNS_PRESETS, roundChoice, SMART_PICK_MINUTES, type PickWin, type Side} from '../../lib/dns';
+import {DIRECT_DNS_PRESETS, DNS_OBJECT_TEMPLATE, DNS_SERVER_TYPES, type DnsServerRow, dnsAddrPortBad, dnsRowToServer, dnsServerToRow, dnsTypeResolvesItself, dnsTypeUsesPath, pickFastestDNS, pruneDnsLatency, REMOTE_DNS_PRESETS, roundChoice, SMART_PICK_MINUTES, type PickWin, type Side} from '../../lib/dns';
 import EitherSwitch from '../EitherSwitch.vue';
 import ResolverTable from '../ResolverTable.vue';
 import {AddFilled, Delete2Filled} from '../../lib/icons';
@@ -67,11 +67,47 @@ const dnsTestingRef: Record<Side, boolean> = {remote: false, direct: false};
 const jsonDraft = ref<string | null>(null);
 const dnsText = () => jsonDraft.value ?? String(props.form?.dns_object ?? '');
 
-// A form replaced from above is another profile (or another round of answers written
-// into this one): the draft belonged to the object that was on screen, and carrying it
-// over would write one profile's text into another's. Our own commit clears the draft
-// first, so this only ever drops text that would have landed in the wrong place.
-watch(() => props.form, () => { jsonDraft.value = null; });
+// The address fields a row carries while its type has no use for them. dnsRowToServer
+// drops them from the document — the core refuses a `local` server with a `server` key —
+// so once the JSON is rewritten they are gone; switching the type back left an empty
+// address and no way to recover what was typed. They are kept here and put back when a
+// type that takes an address is chosen again. Memory only: this is an editing
+// convenience, not part of the file.
+//
+// Keyed by the row's tag, or by a key of the card's own for a row that has none. The
+// document cannot carry one (the core refuses a server with a key it does not know) and
+// a row's place in the list is not an identity: removing a row above an untagged one
+// used to shift it up and hand it the fields of the row that went away.
+type KeptFields = Pick<DnsServerRow, 'addr' | 'path' | 'detour' | 'resolver'>;
+const keptFields = new Map<string, KeptFields>();
+const rowKeys: string[] = [];
+let rowKeySeq = 0;
+const keptKeyOf = (row: DnsServerRow, index: number) => row.tag.trim() || rowKeys[index] || `#${index}`;
+const resetRowKeys = () => {
+    rowKeys.length = 0;
+    keptFields.clear();
+};
+
+// What this card last wrote into the form, so the watch below can tell its own answer
+// coming back from an object replaced from above.
+let writtenText: string | null = null;
+const writeDnsObject = (v: string) => {
+    writtenText = v;
+    emit('edit', 'dns_object', v);
+};
+
+// An object replaced from above is another profile, or another round of answers
+// written into this one: the draft belonged to the object that was on screen, and
+// carrying it over would write one profile's text into another's. Only a text that
+// actually changed and did not come from here is such a replacement — the form is a new
+// object on every keystroke in another field of this same card (and on every round of
+// answers written into it while the box is being typed in), and dropping the draft for
+// those threw away JSON the reader was still writing.
+watch(() => props.form?.dns_object, (now, was) => {
+    if (now === was || now === writtenText) return;
+    jsonDraft.value = null;
+    resetRowKeys();
+});
 
 const commitDnsObject = () => {
     if (jsonDraft.value === null) return;
@@ -79,7 +115,7 @@ const commitDnsObject = () => {
     jsonDraft.value = null;
     if (!props.form?.use_dns_object) return;
     if (v.trim() === '') {
-        emit('edit', 'dns_object', '');
+        writeDnsObject('');
         return;
     }
     try {
@@ -90,7 +126,7 @@ const commitDnsObject = () => {
         emit('notify', `${t('routing.dnsObjBad')} (${String(e?.message ?? e)})`, 'err');
         return;
     }
-    emit('edit', 'dns_object', v);
+    writeDnsObject(v);
 };
 
 const dnsObjectProblem = computed<{kind: 'shape' | 'missing' | ''; text: string}>(() => {
@@ -162,6 +198,13 @@ const dnsServers = computed<DnsServerRow[]>(() => {
 // is replaced, so a hand-written rule, a key this side has never heard of, or a field a row
 // does not offer is not something editing another row can destroy.
 const setDnsServers = (rows: DnsServerRow[]) => {
+    // A row whose address carries something that is not a port is not written: the
+    // address would go in whole and the core would refuse to start on it, with the
+    // reader none the wiser. The line beside the rows says which one it is.
+    if (rows.some(r => !dnsTypeResolvesItself(r.type) && dnsAddrPortBad(r.addr))) {
+        emit('notify', t('dns.objBadPort'), 'err');
+        return;
+    }
     const v = dnsText().trim();
     let doc: any;
     try {
@@ -172,18 +215,19 @@ const setDnsServers = (rows: DnsServerRow[]) => {
     if (doc === null || typeof doc !== 'object' || Array.isArray(doc)) return;
     doc.servers = rows.map(dnsRowToServer);
     jsonDraft.value = null;
-    emit('edit', 'dns_object', JSON.stringify(doc, null, 2));
+    writeDnsObject(JSON.stringify(doc, null, 2));
 };
 
-// The address fields a row carries while its type has no use for them. dnsRowToServer
-// drops them from the document — the core refuses a `local` server with a `server` key —
-// so once the JSON is rewritten they are gone; switching the type back left an empty
-// address and no way to recover what was typed. They are kept here, keyed by the row's
-// tag (or its place when untagged), and put back when a type that takes an address is
-// chosen again. Memory only: this is an editing convenience, not part of the file.
-type KeptFields = Pick<DnsServerRow, 'addr' | 'path' | 'detour' | 'resolver'>;
-const keptFields = new Map<string, KeptFields>();
-const keptKeyOf = (row: DnsServerRow, index: number) => row.tag.trim() || `#${index}`;
+// The rows and their keys stay the same length: a draft typed straight into the box can
+// add or drop rows without going through the buttons, and a key list that fell behind
+// would start handing one row's remembered fields to another.
+watch(dnsServers, rows => {
+    if (rowKeys.length > rows.length) rowKeys.length = rows.length;
+    while (rowKeys.length < rows.length) rowKeys.push(`row-${++rowKeySeq}`);
+});
+
+const dnsPortBad = computed(() => dnsServers.value.some(
+    r => !dnsTypeResolvesItself(r.type) && dnsAddrPortBad(r.addr)));
 
 const patchDnsServer = (index: number, patch: Partial<DnsServerRow>) => {
     const rows = dnsServers.value.map((row, i) => (i === index ? {...row, ...patch} : row));
@@ -211,14 +255,19 @@ const patchDnsServer = (index: number, patch: Partial<DnsServerRow>) => {
 // row that warning is about: the tag the route's fallback resolver points at. The
 // one press that is the obvious answer to the warning is then the one that answers
 // it; the address is still the reader's to fill in.
-const addDnsServer = () => setDnsServers([...dnsServers.value, {
-    raw: {},
-    tag: dnsObjectProblem.value.kind === 'missing' ? 'dns-direct' : '',
-    type: 'udp', addr: '', path: '', detour: '', resolver: '',
-}]);
+const addDnsServer = () => {
+    rowKeys.push(`row-${++rowKeySeq}`);
+    setDnsServers([...dnsServers.value, {
+        raw: {},
+        tag: dnsObjectProblem.value.kind === 'missing' ? 'dns-direct' : '',
+        type: 'udp', addr: '', path: '', detour: '', resolver: '',
+    }]);
+};
 
-const removeDnsServer = (index: number) =>
+const removeDnsServer = (index: number) => {
+    rowKeys.splice(index, 1);
     setDnsServers(dnsServers.value.filter((_, i) => i !== index));
+};
 
 const formatDnsObject = () => {
     const v = dnsText().trim();
@@ -226,7 +275,7 @@ const formatDnsObject = () => {
     try {
         const out = JSON.stringify(JSON.parse(v), null, 2);
         jsonDraft.value = null;
-        emit('edit', 'dns_object', out);
+        writeDnsObject(out);
     } catch { /* the error line beside the button already says why */ }
 };
 
@@ -237,7 +286,7 @@ const formatDnsObject = () => {
 // not start.
 const fillDnsTemplate = () => {
     jsonDraft.value = null;
-    emit('edit', 'dns_object', DNS_OBJECT_TEMPLATE);
+    writeDnsObject(DNS_OBJECT_TEMPLATE);
 };
 
 // A round made now rather than on the timer (see App). `sides` is what the caller is
@@ -271,7 +320,7 @@ const smartPick = async (sides: Side[], justOn?: 'select' | 'switch') => {
     mark(true);
     try {
         const round = await pickFastestDNS(startAddr, sides);
-        props.publishDnsLatency(prev => ({...prev, ...round.latency}));
+        props.publishDnsLatency(prev => pruneDnsLatency({...prev, ...round.latency}, props.form));
         if (!alive) return;
         if (props.form !== formAtStart) {
             // The sheet moved to another profile while this round was measuring, and
@@ -456,7 +505,7 @@ const onSmartMinutesChange = (e: Event) => {
                                 <AddFilled class="ic"/>{{ t('dns.objAdd') }}
                             </button>
                         </div>
-                        <div v-for="(row, i) in dnsServers" :key="i" class="dns-obj-row">
+                        <div v-for="(row, i) in dnsServers" :key="keptKeyOf(row, i)" class="dns-obj-row">
                             <input class="dns-obj-in obj-tag" :value="row.tag"
                                    placeholder="tag" :title="t('dns.objTag')"
                                    :spellcheck="false"
@@ -494,6 +543,9 @@ const onSmartMinutesChange = (e: Event) => {
                                 <Delete2Filled class="ic"/>
                             </button>
                         </div>
+                        <!-- An address whose port is not one is not written: the row is
+                            held as typed until it is fixed, and this says so. -->
+                        <div v-if="dnsPortBad" class="rt-warn">{{ t('dns.objBadPort') }}</div>
                     </div>
                     <textarea class="rawjson"
                               rows="6"

@@ -1,17 +1,6 @@
-// fmtRate renders a bytes-per-second value, which is what the status bar shows:
-// a lifetime total like "2.1 MB" tells you nothing about what the node is doing
-// right now, while "2.1 MB/s" does.
-export function fmtRate(bytesPerSec: number): string {
-    if (!bytesPerSec || bytesPerSec <= 0) return '0 B/s';
-    const units = ['B/s', 'KB/s', 'MB/s', 'GB/s', 'TB/s'];
-    let i = 0;
-    let v = bytesPerSec;
-    while (v >= 1024 && i < units.length - 1) {
-        v /= 1024;
-        i++;
-    }
-    return `${v.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
-}
+// fmtRate lives in ./format: this file's copy had no importer and lacked the
+// carry-into-the-next-unit fix the one in use has (1023.96 B/s printed as
+// "1024 B/s"), so it was two ways of being wrong.
 
 export function fmtTime(ts: number): string {
     if (!ts || ts <= 0) return '—';

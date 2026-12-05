@@ -15,6 +15,7 @@ import { ru } from './i18n/ru';
 import { fa } from './i18n/fa';
 
 const zh: Record<string, string | string[]> = {
+    'app.sub': 'Go + Wails 重写',
     'sp.systemProxy': '系统代理',
     'sp.tun': 'TUN 模式',
     'sp.needNode': '请先选择并启动一个节点，再开启 TUN 或系统代理',
@@ -134,6 +135,22 @@ const zh: Record<string, string | string[]> = {
     'logcat.tcp': 'TCP',
     'logcat.full': '完整',
     'logcat.download': '测速',
+    'logcat.purity': '净测',
+    'logtype.start': '启动',
+    'logtype.exit': '退出',
+    'logtype.node': '节点',
+    'logtype.tun': 'TUN',
+    'logtype.sp': '系统代理',
+    'logtype.dns': 'DNS',
+    'logtype.sub': '订阅',
+    'logtype.rule': '规则',
+    'logtype.speed': '测速',
+    'logtype.update': '更新',
+    'logtype.hotkey': '热键',
+    'logtype.setting': '设置',
+    'logtype.net': '网络',
+    'logtype.core': '核心',
+    'logtype.app': '应用',
     'logfilter.proxy': '代理',
     'logfilter.direct': '直连',
     'logfilter.block': '屏蔽',
@@ -272,6 +289,7 @@ const zh: Record<string, string | string[]> = {
     'dns.objDetour': 'proxy：经代理查询；留空：直连。',
     'dns.objResolver': '解析服务器自身域名的标签，通常 dns-local。',
     'dns.objNoDirect': '自定义 DNS 至少要有一台带 tag 的服务器，否则兜底解析无指向，核心无法启动。',
+    'dns.objBadPort': '地址里的端口无效（应为 1–65535），这一行未写入。',
     'dns.template': '填入模板',
     'dns.templateHint': '填入最小可用配置（三台服务器 + 一条规则）；已有内容时不可用。',
     'dns.smartTest': '测速',
@@ -675,6 +693,7 @@ const zh: Record<string, string | string[]> = {
     // The first two were being used without ever being defined, so the status bar said
     // "sub.updated" — a key is what tip() falls back to.
     'sub.updated': '订阅已更新',
+    'sub.updateFailed': '订阅更新失败',
     'sub.pull': '拉取订阅',
     'sub.urlCopied': '订阅链接已复制',
     'sub.busy': '有节点操作正在进行，请稍后再更新订阅',
@@ -998,6 +1017,22 @@ const en: Record<string, string | string[]> = {
     'logcat.tcp': 'TCP',
     'logcat.full': 'Full',
     'logcat.download': 'Speed Test',
+    'logcat.purity': 'Purity',
+    'logtype.start': 'Start',
+    'logtype.exit': 'Exit',
+    'logtype.node': 'Node',
+    'logtype.tun': 'TUN',
+    'logtype.sp': 'System Proxy',
+    'logtype.dns': 'DNS',
+    'logtype.sub': 'Subscription',
+    'logtype.rule': 'Rule',
+    'logtype.speed': 'Speed Test',
+    'logtype.update': 'Update',
+    'logtype.hotkey': 'Hotkey',
+    'logtype.setting': 'Settings',
+    'logtype.net': 'Network',
+    'logtype.core': 'Core',
+    'logtype.app': 'App',
     'logfilter.proxy': 'Proxy',
     'logfilter.direct': 'Direct',
     'logfilter.block': 'Block',
@@ -1176,6 +1211,7 @@ const en: Record<string, string | string[]> = {
     'dns.objDetour': 'proxy = via proxy; empty = direct.',
     'dns.objResolver': 'Tag resolving this server’s own domain, usually dns-local.',
     'dns.objNoDirect': 'Custom DNS needs at least one tagged server; without one the fallback resolver has nothing to point at and the core will not start.',
+    'dns.objBadPort': 'The port in an address is not valid (1–65535); that row was not written.',
     'dns.template': 'Insert template',
     'dns.templateHint': 'Inserts a minimal config (three servers + one rule); unavailable while the box has content.',
     'dns.smartTest': 'Test',
@@ -1447,6 +1483,7 @@ const en: Record<string, string | string[]> = {
     'sub.expire': 'Expires',
     'sub.nodes': 'nodes',
     'sub.updated': 'Subscription updated',
+    'sub.updateFailed': 'Subscription update failed',
     'sub.pull': 'Pull subscription',
     'sub.urlCopied': 'Subscription link copied',
     'sub.busy': 'A node action is in progress — try updating the subscription again shortly',
@@ -1698,8 +1735,12 @@ export function t(key: string, ...args: (string | number)[]): string {
 // word; a key that holds a single word answers with an empty list, because a path of
 // one tap is not a path this panel draws.
 export function tList(key: string): string[] {
-    const v = dicts[current.value][key] ?? zh[key];
-    return Array.isArray(v) ? v : [];
+    const v = dicts[current.value][key];
+    if (Array.isArray(v)) return v;
+    // A language that holds a single word where the list belongs has not caught up:
+    // the Chinese list answers, the way t answers with the Chinese word.
+    const base = zh[key];
+    return Array.isArray(base) ? base : [];
 }
 
 // LangFromCode maps the language setting to a language. 0–4 are nekoray's own numbers

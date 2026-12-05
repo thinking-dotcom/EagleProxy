@@ -188,6 +188,11 @@ func (a *App) reconcileSystemDNS(force bool) {
 		a.sysDNSMu.Unlock()
 		return
 	}
+	// Recomputed under the hold it is written under: two reconciles arriving together
+	// used to compute their states in one order and write them in the other, leaving
+	// the file describing a machine the newer decision had already left. Nothing this
+	// reads takes sysDNSMu, so the hold does not close on itself.
+	st = a.tunServiceState()
 	unchanged := a.sysDNSStateSet && a.sysDNSState == st
 	if unchanged {
 		// The file can move without this process. The resident server clears it when it

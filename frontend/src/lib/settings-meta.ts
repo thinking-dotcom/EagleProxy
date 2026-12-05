@@ -172,7 +172,13 @@ export const LANG_FLAG: Record<Lang, string> = LANGUAGES.reduce((m, l) => {
 // app has a dictionary for it, and Chinese otherwise (see SystemLang, which is
 // where the fallback is decided so the two paths agree on it).
 export const startLanguage = (fileCode: unknown): number => {
-    const chosen = localStorage.getItem('lang-chosen');
+    // Storage that cannot be read (a WebView with storage disabled, a profile that is
+    // not writable) answers by throwing: the machine's own language is the fallback, so
+    // the read is guarded rather than allowed to take the start-up down with it.
+    let chosen: string | null = null;
+    try {
+        chosen = localStorage.getItem('lang-chosen');
+    } catch { /* nothing remembered: fall through to the file and the machine */ }
     if (chosen != null) return Number(chosen) || 0;
     // A file written by an older build has no mark — it was the only place a
     // language was ever kept — so a language in it is read as the reader's choice,
@@ -186,8 +192,13 @@ export const startLanguage = (fileCode: unknown): number => {
 // Set when the reader picks a language in the settings card, so the next start-up
 // wears that one instead of asking the machine again. Keyed beside the number rather
 // than inside it, because the number is the file's contract (see LANGUAGES) and this
-// is the front end's own note that it has been given a value on purpose.
-export const rememberLanguage = (code: number) => localStorage.setItem('lang-chosen', String(code));
+// is the front end's own note that it has been given a value on purpose. A store that
+// refuses the write leaves the choice in the file alone — the button must still work.
+export const rememberLanguage = (code: number) => {
+    try {
+        localStorage.setItem('lang-chosen', String(code));
+    } catch { /* not remembered beside the file; the file's own value stands */ }
+};
 
 // The one control in a card of short values that is not short: it keeps the whole row
 // under the cells rather than being squeezed into one of them. A textarea folded into a

@@ -72,7 +72,12 @@ type trafficStats struct {
 	path string
 	// dirty says something has not been written yet.
 	dirty bool
-	// lastSave is when the file was last written.
+	// saving says a write is in flight. The write is spawned from record, which
+	// runs every second: without this a disk that keeps refusing the write (or a
+	// path that is not there) turned one poll a second into one queued full
+	// serialisation a second.
+	saving bool
+	// lastSave is when the file was last written, or last attempted.
 	lastSave time.Time
 }
 
@@ -139,9 +144,13 @@ func (s *trafficStats) save() {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer func() { s.saving = false }()
 	if s.path == "" || !s.dirty {
 		return
 	}
+	// The attempt is this interval's turn whether or not it lands: a disk that
+	// keeps refusing must not turn one poll a second into one write a second.
+	s.lastSave = time.Now()
 	hours := make([]TrafficHour, 0, len(s.hours))
 	for _, h := range s.hours {
 		hours = append(hours, *h)
@@ -164,7 +173,6 @@ func (s *trafficStats) save() {
 		return
 	}
 	s.dirty = false
-	s.lastSave = time.Now()
 }
 
 // prune drops the hours that fell out of the window.
@@ -240,7 +248,8 @@ func (s *trafficStats) record(conns []clash.Connection) {
 	// The file is written on a timer, not on every poll: an hour's worth of
 	// traffic is the same number whether it reached the disk now or in half
 	// a minute.
-	if time.Since(s.lastSave) >= trafficStatsSaveEvery {
+	if !s.saving && time.Since(s.lastSave) >= trafficStatsSaveEvery {
+		s.saving = true
 		go s.save()
 	}
 }

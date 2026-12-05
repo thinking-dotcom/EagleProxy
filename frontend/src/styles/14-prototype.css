@@ -147,6 +147,30 @@
     order: -1;
 }
 
+/* 右端几枚动作图标之间的竖线：测速 | 添加 | 主题 | 通知 | 局域网。
+   线画在“后一枚”的 ::before 上，而不是插 <span>：这几枚的顺序是上面的
+   CSS order 排出来的，插一个真实元素还得跟着 order 维护；写成伪元素，
+   按钮被 v-if 藏掉时线和它一起消失，不会在栏里留一条孤线。
+   4px 栏距里取中线（left:-2px），线的粗细与颜色跟 .tb-sep 一致。 */
+.app .titlebar>.titlebar-add,
+.app .titlebar>.tb-btn.lan-toggle {
+    position: relative;
+}
+
+.app .titlebar>.titlebar-add::before,
+.app .titlebar>.tb-btn.panel-toggle::before,
+.app .titlebar>.tb-btn.lan-toggle::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: -2px;
+    width: 1px;
+    height: 16px;
+    transform: translateY(-50%);
+    background: var(--line);
+    pointer-events: none;
+}
+
 /* The LAN switch wears the bar's live green when sharing is on. */
 .app .titlebar .tb-btn.lan-toggle.on {
     color: var(--green);
@@ -307,6 +331,20 @@
     box-shadow: 0 1px 3px rgba(0, 0, 0, .18);
 }
 
+/* 卡片视图的两个排序按钮：图标加一枚方向箭头（仅在生效时出现）。按钮本身
+   沿用 .rd-toggle 的框，只把内容改成一行居中——图标与箭头是两件东西，
+   行内对齐会在基线上错开。 */
+.app .titlebar-sort button {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+
+.app .titlebar-sort .sort-dir {
+    font-size: 9px;
+    line-height: 1;
+}
+
 /* 下拉菜单：原型是浮在栏下的一只小框，四角 7px。 */
 .app .rd-menu {
     min-width: 168px;
@@ -406,14 +444,13 @@
     color: var(--text-dim);
 }
 
+/* 满色格上的字跟主题的 --on-fill 走：这一色是主题（或自定义强调色）自己
+   算好的、压在这块实心上仍读得清的那一档，深底配黑、浅底配白。写死一档
+   深墨在默认蓝上没问题，自定义强调色一旦偏暗，字就沉进底色里了。 */
 .app .rd-egress button.on {
     background: var(--accent);
-    color: #08101a;
+    color: var(--on-fill);
     font-weight: 650;
-}
-
-[data-variant="light"] .app .rd-egress button.on {
-    color: #fff;
 }
 
 /* 底部的导航：原型里它是一条分隔线之下的一列。 */
@@ -448,7 +485,7 @@
 
 .app .rd-nav-link.on .rd-badge {
     background: var(--accent);
-    color: #08101a;
+    color: var(--on-fill);
 }
 
 /* 折叠后的图标条：折叠时分组名收起，只留图标——并且每颗图标都站在与上面那
@@ -1841,6 +1878,26 @@
     color: var(--text-faint);
 }
 
+/* The corner's answer to a pull: the same seat the count holds, in the two colours
+   the app already uses for yes and no. Sized like the count's line so the header
+   does not move when the number gives way to it. */
+.app .sc-flash {
+    margin-left: auto;
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+}
+
+.app .sc-flash.ok {
+    color: var(--green);
+}
+
+.app .sc-flash.err {
+    color: var(--red);
+}
+
 .app .sc-meta {
     display: flex;
     flex-wrap: wrap;
@@ -1922,7 +1979,7 @@
 
 .app .sc-acts .sub-act.danger.solid {
     background: var(--red);
-    color: #fff;
+    color: var(--on-fill);
 }
 
 /* =====================================================================

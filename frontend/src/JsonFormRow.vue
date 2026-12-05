@@ -23,7 +23,13 @@ const arrDraft = ref<string | null>(null);
 let arrNumeric = Array.isArray(props.v) && props.v.length > 0 && props.v.every(x => typeof x === 'number');
 
 watch(() => props.v, v => {
-    if (Array.isArray(v) && v.length > 0 && v.every(x => typeof x === 'number')) arrNumeric = true;
+    if (Array.isArray(v) && v.length > 0) {
+        // What the list is now decides how the field is read back: a list that holds
+        // anything but numbers is not a numeric one, and reading it as one dropped
+        // every such entry without a word. An emptied list keeps what it was — the
+        // next thing typed into a cleared numeric field is a number.
+        arrNumeric = v.every(x => typeof x === 'number');
+    }
     if (numDraft.value !== null && typeof v === 'number' && Number(numDraft.value) !== v) numDraft.value = null;
     if (arrDraft.value !== null && Array.isArray(v) && arrayToText(v) === arrDraft.value) arrDraft.value = null;
 });
@@ -56,8 +62,10 @@ const onArrInput = (e: Event) => {
         }
         return;
     }
-    const sample = arrNumeric ? [0] : (props.v as Json[]);
-    emit('set', props.k, textToArray(txt, sample));
+    // null: the text is not a list this field can hold (a number where the list wants
+    // one) — the draft stays on screen and the value stays what it was.
+    const next = textToArray(txt, arrNumeric ? [0] : (props.v as Json[]));
+    if (next && next !== props.v) emit('set', props.k, next);
 };
 
 const onArrBlur = () => {
@@ -74,8 +82,8 @@ const onArrBlur = () => {
         }
         return;
     }
-    const sample = arrNumeric ? [0] : (props.v as Json[]);
-    emit('set', props.k, textToArray(txt, sample));
+    const next = textToArray(txt, arrNumeric ? [0] : (props.v as Json[]));
+    if (next && next !== props.v) emit('set', props.k, next);
 };
 </script>
 

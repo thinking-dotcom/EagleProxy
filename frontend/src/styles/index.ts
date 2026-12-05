@@ -8,8 +8,10 @@
 // here is the sequence there.
 //
 // The compact form (11) overrides the rules before it rather than repeating
-// them, and the icon glyphs (12) come last because they are the fallback font
-// the rest of the app asks for.
+// them, and the icon glyphs (12) sit before the redesign layers (13–15): they
+// are the fallback font the rest of the app asks for, while the last three are
+// the shell, the prototype landing and the finishing pass that override what
+// came before them.
 import './01-theme.css';
 import './02-rail.css';
 import './03-drawer.css';
@@ -24,3 +26,4 @@ import './11-compact.css';
 import './12-icons.css';
 import './13-redesign.css';
 import './14-prototype.css';
+import './15-detail.css';

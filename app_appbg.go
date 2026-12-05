@@ -102,20 +102,22 @@ func (a *App) SaveAppBg(dataURL string) error {
 		return err
 	}
 	// Write beside the target first, so a failure halfway through does not leave a
-	// truncated background behind.
+	// truncated background behind; the names of an earlier background go only once
+	// the new one is in place, so a rename that fails leaves the old picture where
+	// it was instead of no picture at all.
 	target := filepath.Join(dir, "bg"+ext)
 	tmp := target + ".tmp"
 	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, target); err != nil {
+		_ = os.Remove(tmp)
 		return err
 	}
 	for _, name := range appBgNames {
 		if p := filepath.Join(dir, name); p != target {
 			_ = os.Remove(p)
 		}
-	}
-	if err := os.Rename(tmp, target); err != nil {
-		_ = os.Remove(tmp)
-		return err
 	}
 	return nil
 }

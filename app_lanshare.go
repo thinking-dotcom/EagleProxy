@@ -47,31 +47,44 @@ type LANState struct {
 // does, and both guards are what keep a settings save or a hotkey from landing
 // between the flag's write and the restart.
 func (a *App) SetLANShare(on bool) (*LANState, error) {
+	if err := a.setLANShareLocked(on); err != nil {
+		return nil, err
+	}
+	// The state is read outside the seat: lanState dials the inbound port to say
+	// whether anything is listening, and its three tries take up to ~2.4s — every
+	// node start, mode switch and hotkey waits behind that while the seat is held.
+	st := a.lanState()
+	// One ASCII line for the file: the notices themselves are the window's, and
+	// this is the record a bug report can be read against.
+	a.logf(fmt.Sprintf("[app] lan_share=%v endpoint=%q listening=%v", st.On, st.Endpoint, st.Listening))
+	return &st, nil
+}
+
+func (a *App) setLANShareLocked(on bool) error {
 	a.startStopMu.Lock()
 	defer a.startStopMu.Unlock()
 	a.applyMu.Lock()
 	cur := a.curSetting()
 	if cur == nil {
 		a.applyMu.Unlock()
-		return nil, fmt.Errorf("settings not loaded")
+		return fmt.Errorf("settings not loaded")
 	}
 	if cur.LANShare == on {
 		a.applyMu.Unlock()
-		st := a.lanState()
-		return &st, nil
+		return nil
 	}
 	// The switch IS a listener on the inbound port. With no usable port the
 	// builder writes no inbound at all, so the flag alone would claim a phone
 	// could dial in while nothing was ever opened — refused rather than stored.
 	if on && !util.IsValidPort(cur.InboundSocksPort) {
 		a.applyMu.Unlock()
-		return nil, fmt.Errorf("lan.err.noPort")
+		return fmt.Errorf("lan.err.noPort")
 	}
 	next := cur.Clone()
 	next.LANShare = on
 	if err := a.applySettingLocked(next); err != nil {
 		a.applyMu.Unlock()
-		return nil, err
+		return err
 	}
 	port := next.InboundSocksPort
 	a.applyMu.Unlock()
@@ -99,24 +112,19 @@ func (a *App) SetLANShare(on bool) (*LANState, error) {
 	// the switch takes effect when it is.
 	id := a.RunningProfile()
 	if id == core.StoppedID {
-		st := a.lanState()
-		return &st, nil
+		return nil
 	}
 	// The locked forms, not RestartProfile: this seat already holds startStopMu,
 	// and the wrapper locks the same non-reentrant mutex — the call that deadlocked
 	// the binding, leaving the window's switch busy for the rest of the session.
 	// The stop+start here is what RestartProfile itself does under the lock.
 	if err := a.stopForSwitchLocked(); err != nil {
-		return nil, fmt.Errorf("lan.err.stop: %s", err)
+		return fmt.Errorf("lan.err.stop: %s", err)
 	}
 	if err := a.startProfileLocked(id); err != nil {
-		return nil, fmt.Errorf("lan.err.start: %s", err)
+		return fmt.Errorf("lan.err.start: %s", err)
 	}
-	st := a.lanState()
-	// One ASCII line for the file: the notices themselves are the window's, and
-	// this is the record a bug report can be read against.
-	a.logf(fmt.Sprintf("[app] lan_share=%v endpoint=%q listening=%v", st.On, st.Endpoint, st.Listening))
-	return &st, nil
+	return nil
 }
 
 var lanFirewallMu sync.Mutex
@@ -135,6 +143,13 @@ func (a *App) ensureLANFirewallRule(port int) {
 	}
 	lanFirewallMu.Lock()
 	defer lanFirewallMu.Unlock()
+	// Sharing may have been switched off, or the port moved, since this was asked
+	// for: the switch and a port change each run in a goroutine of their own and
+	// neither waits for the other, so without this read a rule could be added for a
+	// port nothing serves — and no later path would take it back.
+	if cur := a.curSetting(); cur == nil || !cur.LANShare || cur.InboundSocksPort != port {
+		return
+	}
 	name := lanFirewallRuleName(port)
 	if lanRuleExists(name) {
 		return
@@ -144,7 +159,7 @@ func (a *App) ensureLANFirewallRule(port int) {
 	// failing the add that follows it.
 	script := fmt.Sprintf(`netsh advfirewall firewall delete rule name="%s" >nul 2>&1 & netsh advfirewall firewall add rule name="%s" dir=in action=allow protocol=TCP localport=%d profile=any`,
 		name, name, port)
-	if code, err := vpn.RunElevatedWait("cmd.exe", []string{"/c", script}, ""); err != nil || code != 0 {
+	if _, err := vpn.RunElevatedWait("cmd.exe", []string{"/c", script}, ""); err != nil {
 		a.logf(fmt.Sprintf("[app] 局域网共享端口 %d 未放行，防火墙可能拦截局域网访问", port))
 		return
 	}
@@ -169,12 +184,17 @@ func (a *App) removeLANFirewallRule(port int) {
 	}
 	lanFirewallMu.Lock()
 	defer lanFirewallMu.Unlock()
+	// Sharing may have come back on, or the port moved back to this one, since this
+	// was asked for — the same two goroutines as above, in the other order.
+	if cur := a.curSetting(); cur != nil && cur.LANShare && cur.InboundSocksPort == port {
+		return
+	}
 	name := lanFirewallRuleName(port)
 	if !lanRuleExists(name) {
 		return
 	}
 	script := fmt.Sprintf(`netsh advfirewall firewall delete rule name="%s"`, name)
-	if code, err := vpn.RunElevatedWait("cmd.exe", []string{"/c", script}, ""); err != nil || code != 0 {
+	if _, err := vpn.RunElevatedWait("cmd.exe", []string{"/c", script}, ""); err != nil {
 		a.logf(fmt.Sprintf("[app] 局域网共享端口 %d 的防火墙放行未能撤除，可手动删除规则「%s」", port, name))
 		return
 	}

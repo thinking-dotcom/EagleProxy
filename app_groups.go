@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"eagle/internal/core"
 	"eagle/internal/db"
 	"eagle/internal/format"
@@ -10,6 +11,8 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 )
 
 // GroupInfo is the frontend-facing summary of a group.
@@ -572,29 +575,50 @@ func (a *App) ResolveGroupDomains(gid int) (int, error) {
 	if len(targets) == 0 {
 		return 0, nil
 	}
+	// Resolved concurrently, each with a ceiling of its own: a hundred nodes were a
+	// hundred serial lookups inside one binding call, and one name the system
+	// resolver keeps retrying held the whole walk — and the window — for as long as
+	// it liked.
+	const lookupTimeout = 3 * time.Second
+	const lookupWorkers = 8
+	var resolvedMu sync.Mutex
 	resolved := make(map[int]string, len(targets))
+	sem := make(chan struct{}, lookupWorkers)
+	var wg sync.WaitGroup
 	for _, t := range targets {
-		ips, err := net.LookupHost(t.addr)
-		if err != nil || len(ips) == 0 {
-			continue
-		}
-		var pick string
-		for _, ip := range ips {
-			if isFakeDNSIP(ip) {
-				continue
+		wg.Add(1)
+		go func(t target) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			ctx, cancel := context.WithTimeout(context.Background(), lookupTimeout)
+			defer cancel()
+			ips, err := net.DefaultResolver.LookupHost(ctx, t.addr)
+			if err != nil || len(ips) == 0 {
+				return
+			}
+			var pick string
+			for _, ip := range ips {
+				if isFakeDNSIP(ip) {
+					continue
+				}
+				if pick == "" {
+					pick = ip
+				}
+				if strings.Contains(ip, ".") {
+					pick = ip
+					break
+				}
 			}
 			if pick == "" {
-				pick = ip
+				return
 			}
-			if strings.Contains(ip, ".") {
-				pick = ip
-				break
-			}
-		}
-		if pick != "" {
+			resolvedMu.Lock()
 			resolved[t.id] = pick
-		}
+			resolvedMu.Unlock()
+		}(t)
 	}
+	wg.Wait()
 	if len(resolved) == 0 {
 		return 0, nil
 	}

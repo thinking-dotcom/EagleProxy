@@ -280,7 +280,16 @@ func (a *App) trafficLoop() {
 		// under the hour it happened in (see app_traffic_stats.go).
 		a.stats.record(resp.Connections)
 
-		if dUp < 0 || dDown < 0 || (dUp == 0 && dDown == 0) {
+		// Each direction is judged on its own here as well: a core restart makes one
+		// counter start from zero — that direction is no traffic — while the other is
+		// still a real measurement. Skipping the whole poll threw those bytes away.
+		if dUp < 0 {
+			dUp = 0
+		}
+		if dDown < 0 {
+			dDown = 0
+		}
+		if dUp == 0 && dDown == 0 {
 			continue
 		}
 		// Attribution: the main core carries every byte in both shapes — under TUN the

@@ -7,6 +7,7 @@ import (
 	"eagle/internal/netx"
 	"eagle/internal/setting"
 	"eagle/internal/sysproxy"
+	"eagle/internal/util"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -673,6 +674,14 @@ func (a *App) applySystemProxy(on bool) error {
 			return nil
 		}
 		port := a.curSetting().InboundSocksPort
+		if !util.IsValidPort(port) {
+			// The core writes no mixed inbound for a port it cannot listen on, so
+			// pointing Windows at it hands the whole machine a proxy that answers
+			// nothing. Refused here, where there is a reader to tell.
+			err := fmt.Errorf("本地入站端口 %d 不可用：系统代理就是往它转发，请先在设置里改成有效端口（1-65535）", port)
+			a.logf("[system proxy] " + err.Error())
+			return err
+		}
 		if err := sysproxy.Set(a.curSetting().SystemProxyFormat, a.curSetting().InboundAddress, port, port,
 			a.curSetting().SystemProxyBypass); err != nil {
 			a.logf("[system proxy] " + err.Error())
@@ -740,6 +749,13 @@ func (a *App) rememberSpmode() {
 func (a *App) applyRememberedSpmode() {
 	s := a.curSetting()
 	if s == nil || !s.RememberSpmodeOn || len(s.RememberSpmode) == 0 {
+		return
+	}
+	// A pending TUN request from an older build is already being consumed (see
+	// applyPendingTun): it starts the same remembered node and writes the same
+	// flag, and two restores at once started the node twice.
+	if startupRestoreBusy.Load() {
+		a.logf("[vpn] 启动恢复已在进行，跳过记忆模式恢复")
 		return
 	}
 	wantProxy, wantVPN := false, false

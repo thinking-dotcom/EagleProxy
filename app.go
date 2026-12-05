@@ -584,7 +584,7 @@ func (a *App) startup(ctx context.Context) {
 	a.setCtx(ctx)
 	// The window's caption icon is dealt with in domReady rather than here: at this
 	// point the window does not exist yet, so there would be nothing to talk to.
-	cfgRead := a.loadAppConfig()
+	cfgRead, cfgUnreadable := a.loadAppConfig()
 	// The log folder is decided and created before anything writes: the log
 	// store, the core's own log and the crash record all name it, and a folder
 	// that appears later is a folder the first lines went missing from.
@@ -595,7 +595,7 @@ func (a *App) startup(ctx context.Context) {
 	// empty default folder with the real one still on disk and nothing naming it.
 	// Renamed rather than left in place so that the save below can do its job
 	// (the log folder is recorded here for the resident server).
-	if !cfgRead {
+	if !cfgRead && !cfgUnreadable {
 		if _, err := os.Stat(appConfigPath()); err == nil {
 			corrupt := appConfigPath() + ".corrupt"
 			if err := os.Rename(appConfigPath(), corrupt); err != nil {
@@ -606,8 +606,14 @@ func (a *App) startup(ctx context.Context) {
 		}
 	}
 	// And written down, so the resident server writes its log in the same folder
-	// this process does.
-	a.saveAppConfig()
+	// this process does — unless the file could not be read at all this time (a
+	// share conflict, a permission): writing the defaults over it would destroy the
+	// reader's only record of where their library lives, over a transient failure.
+	if cfgUnreadable {
+		println("app.json could not be read just now; left as it is")
+	} else {
+		a.saveAppConfig()
+	}
 	// The external cores' configs from previous sessions, out of the way before
 	// anything can start a core: written per start, read once at that core's own
 	// start-up, and left alone they only grew (see cleanExternalTemps).
@@ -692,10 +698,19 @@ func (a *App) startup(ctx context.Context) {
 // path — which saved this request before relaunching itself through UAC — is gone, but a
 // settings file from that era can still carry the flag set; consuming it here is what
 // keeps such a file from raising a surprise prompt on every launch.
+// startupRestoreBusy says one of the two start-up restores is already bringing the
+// node up: a pending TUN request left by an older build (applyPendingTun) or the
+// remembered mode (applyRememberedSpmode). Both start the remembered node and both
+// write the mode flag, and two of them at once started it twice and let one path's
+// failure roll the other's flag back.
+var startupRestoreBusy atomic.Bool
+
 func (a *App) applyPendingTun() {
 	if a.curSetting() == nil || !a.curSetting().PendingTun {
 		return
 	}
+	startupRestoreBusy.Store(true)
+	defer startupRestoreBusy.Store(false)
 	// Consume the request whatever happens next: leaving it set would retry on
 	// every launch, and each retry that lacks the token would raise a UAC prompt
 	// of its own.
@@ -884,6 +899,28 @@ func (a *App) shutdown() {
 // runShutdown mirrors nekoray's on_menu_exit_triggered: hand the system proxy back and
 // stop the core before the process goes away, otherwise Windows would be left pointing
 // at a local port with no listener.
+// shutdownStepWait bounds one shutdown stage that can raise an administrator
+// prompt. ShellExecuteEx does not return until the prompt is answered, so a stage
+// without a ceiling is an exit that never reaches the stages after it — and those
+// are the ones that put the machine's resolvers back.
+const shutdownStepWait = 15 * time.Second
+
+// stepWithDeadline runs one stage and stops waiting on it after d. The stage keeps
+// running in its goroutine; the exit moves on, which is the whole point: what it
+// could not finish is what the next start's own sweep is for.
+func (a *App) stepWithDeadline(name string, d time.Duration, fn func()) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		fn()
+	}()
+	select {
+	case <-done:
+	case <-time.After(d):
+		a.logf("[shutdown] 阶段超时未返回，继续退出: " + name)
+	}
+}
+
 func (a *App) runShutdown() {
 	// Set before anything slow, so that a warm-up still sitting behind its administrator
 	// prompt knows to stop rather than finish (see ensureTunFront and launchTunFront).
@@ -932,7 +969,7 @@ func (a *App) runShutdown() {
 			a.setVPNState(0, 0)
 			a.logf("[shutdown] stage: tun front-end kept (下下次启动复用)")
 		} else {
-			_ = a.stopTunFront()
+			a.stepWithDeadline("tun front-end stop", shutdownStepWait, func() { _ = a.stopTunFront() })
 			a.logf("[shutdown] stage: tun front-end stopped")
 		}
 	} else if a.curController() != nil {
@@ -954,7 +991,7 @@ func (a *App) runShutdown() {
 	// this, and an untracked front-end still cannot outlive the app.
 	if !keptFront && a.tunFrontWasLeftBehind() {
 		a.logf("[shutdown] stage: sweeping leftovers")
-		a.sweepTunLeftovers()
+		a.stepWithDeadline("sweep leftovers", shutdownStepWait, func() { a.sweepTunLeftovers() })
 	}
 	// The server this run prewarmed or borrowed goes with the app — unless a
 	// front-end was kept above, because a kept front-end is server-owned: the

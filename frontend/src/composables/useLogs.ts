@@ -200,6 +200,11 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
             logTimer = undefined;
         }
         clearCatLive();
+        // The snapshot a pause holds is of the stream as it was: cleared means
+        // cleared, so the frozen list goes with the lines it was taken from.
+        // Without this the panel keeps drawing the old rows until the reader
+        // resumes, while the buffer behind them is already empty.
+        frozenLogs = null;
         void Promise.all([
             API.ClearLogs(),
             ...FILE_CATS.map(c => API.ClearCategoryLogs(c)),
@@ -292,6 +297,11 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
 
     const logRef = ref<HTMLDivElement | null>(null);
     let logReload = false;
+    // A stream that is being replaced is not a run of arrivals: the view goes to its
+    // end at once rather than being glided through the whole of it. Not while the
+    // stream is held still, though — a reader's place in a paused panel is theirs,
+    // and resuming must not throw it away for a reload that happened behind the freeze.
+    const markReload = () => { if (!logPaused.value) logReload = true; };
     // Whether the panel is still following the end of the log — which it stops doing the
     // moment the reader takes the box somewhere else, and takes up again when they come back
     // — and the position the panel's own rolling last wrote, which is how a scroll is known
@@ -373,7 +383,12 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
     watch([shownLogs, logPaused], () => {
         const el = logRef.value;
         if (!el) return;
-        if (logPaused.value) return;
+        if (logPaused.value) {
+            // A reload marked before the pause is spent here rather than kept:
+            // it would otherwise fire on resume and drag the reader to the end.
+            logReload = false;
+            return;
+        }
         const fresh = logReload;
         logReload = false;
         if (fresh) {
@@ -468,8 +483,8 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
     // a moment ago has to be able to replace the output of the one before it.
     const loadFileCats = async () => {
         // A stream that is being replaced is not a run of arrivals: the view goes to its
-        // end at once rather than being glided through the whole of it. See logReloadRef.
-        logReload = true;
+        // end at once rather than being glided through the whole of it. See markReload.
+        markReload();
         const seq = ++catLoadSeq;
         try {
             const all = await Promise.all(FILE_CATS.map(async c =>
@@ -495,19 +510,26 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
     // Opening the panel re-reads the core buffer as well, so coming back to it
     // never presents a stale snapshot of the part that does not stream.
     const loadAllLogs = async () => {
-        logReload = true;
+        markReload();
         const seq = ++coreLoadSeq;
         const beforeLen = logs.value.length;
         const tail = logs.value[beforeLen - 1];
         try {
-            const fresh = ((await API.GetLogs()) ?? []).map(l => ({ line: l, cat: 'core' }));
+            // The buffer carries the app's own lines as well as the core's, and the
+            // console is for the core's: the live path files them under the notice
+            // centre (see drainLogs), so a re-read must not walk them back in.
+            const fresh = ((await API.GetLogs()) ?? [])
+                .filter(l => !isAppLogLine(l))
+                .map(l => ({ line: l, cat: 'core' }));
             if (seq !== coreLoadSeq) return; // a newer load owns the output now
             if (logs.value[logs.value.length - 1] === tail) {
                 logs.value = fresh;
             } else {
                 // Append any live lines that arrived after `tail` that aren't already in `fresh`.
                 const tailIdx = tail ? logs.value.lastIndexOf(tail) : -1;
-                const arrived = tailIdx >= 0 ? logs.value.slice(tailIdx + 1) : [];
+                // Nothing to anchor on — the buffer was empty when the read began, or the
+                // anchor line is gone: everything past where it stood arrived during the read.
+                const arrived = tailIdx >= 0 ? logs.value.slice(tailIdx + 1) : logs.value.slice(beforeLen);
                 const freshSet = new Set(fresh.map(x => x.line));
                 const extras = arrived.filter(x => !freshSet.has(x.line));
                 logs.value = [...fresh, ...extras].slice(-1000);
@@ -516,6 +538,14 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
             // the live stream is still arriving, so there is nothing to report
         }
         await loadFileCats();
+    };
+
+    // The startup read of the core buffer: the same filtering a re-read does, and the
+    // same sequencing, so it cannot land on top of a load that came after it.
+    const bootLogs = (lines: string[]) => {
+        if (logs.value.length) return;
+        coreLoadSeq++;
+        logs.value = lines.filter(l => !isAppLogLine(l)).map(l => ({ line: l, cat: 'core' }));
     };
 
     // Opening the log panel re-reads it, so coming back never presents a stale
@@ -585,7 +615,7 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
         logRef, onLogScroll, rollToEnd,
         clearLogs, copyLogs, addLogLineToRoute, exportLogs,
         queueLogLine, drainLogs, flushPendingLogs,
-        loadFileCats, loadAllLogs, toggleLogs, openLogsOnce,
+        loadFileCats, loadAllLogs, bootLogs, toggleLogs, openLogsOnce,
         // logCtx is shared with App.vue's context-menu plumbing (see below).
         logCtx,
     };

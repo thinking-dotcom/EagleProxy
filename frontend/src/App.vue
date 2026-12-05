@@ -16,7 +16,7 @@ import {FILTER_ICONS, loadLogTemplates, nowStamp} from "./lib/logfilter";
 import {hueFor, metricGroup, MODE_HAS_LATENCY, MODE_HAS_PURITY, MODE_HAS_SPEED, SPEED_MODES, PROTOCOLS, setRegionLocale} from "./lib/metrics";
 import {clampScale, cssHex, CUSTOM_VARS, LIGHT_THEMES, readAccent, readHover, readVeil, THEMES, THEME_REMAP, UI_SCALE_MAX, UI_SCALE_MIN, wearAccent, wearCustom, wearHover, wearVeil} from "./lib/theme";
 import {startLanguage} from "./lib/settings-meta";
-import {SMART_PICK_MINUTES, SMART_TICK_MS, pickFastestDNS, roundChoice} from "./lib/dns";
+import {SMART_PICK_MINUTES, SMART_TICK_MS, pickFastestDNS, pruneDnsLatency, roundChoice} from "./lib/dns";
 import {warmSettingsCache} from "./components/SettingsDialog.vue";
 import SettingsDialog from "./components/SettingsDialog.vue";
 import Modal from "./components/Modal.vue";
@@ -30,7 +30,7 @@ import {FolderFilled, FolderOpenFilled, AddFilled, RightFilled, PlayFilled, Stop
     Link3Filled, CodeFilled, QrcodeFilled, Delete2Filled,
     CloseFilled, Download3Filled, WifiFilled, EraserFilled, ShuffleFilled,
     ArrowRightFilled, ServerFilled, ClockFilled, SparklesFilled, BadgeCheckFilled,
-    LayoutRightbarCloseFilled, LayoutRightbarOpenFilled} from "./lib/icons";
+    LayoutRightbarCloseFilled, LayoutRightbarOpenFilled, FlashFilled} from "./lib/icons";
 import {STOPPED} from "./composables/shared-consts";
 import {useLogs} from "./composables/useLogs";
 import {useConsoleDrag} from "./composables/useConsoleDrag";
@@ -217,7 +217,7 @@ const {
     logRef, onLogScroll,
     clearLogs, copyLogs, addLogLineToRoute, exportLogs,
     queueLogLine, drainLogs, flushPendingLogs,
-    loadFileCats, loadAllLogs, toggleLogs, openLogsOnce,
+    loadFileCats, loadAllLogs, bootLogs, toggleLogs, openLogsOnce,
 } = L;
 
 const C = useConsoleDrag(showLogs);
@@ -541,8 +541,7 @@ const setWorkspaceMode = (m: 'subs' | 'settings') => {
 const closeWorkspace = () => {
     settingsOpen.value = null;
     subsDrop.value = false;
-};
-const toggleWorkspace = (m: 'subs' | 'settings') => {
+};const toggleWorkspace = (m: 'subs' | 'settings') => {
     if (workspaceMode.value === m && (subsDrop.value || settingsOpen.value)) {
         closeWorkspace();
         return;
@@ -719,6 +718,18 @@ const toggleSort = (key: 'latency' | 'downSpeed' | 'upSpeed') => {
     else sort.value = null;
 };
 
+// The grid view's two sort buttons (see the titlebar): pressing one sorts by that
+// reading descending — the fast or the quick nodes first, which is what a reader
+// scanning a grid of cards is looking for. The second press flips to ascending,
+// the third puts the list back in its own order: the same three states the table's
+// column headers carry, so the two views never disagree about what is sorted.
+const sortBy = (key: 'downSpeed' | 'latency') => {
+    const cur = sort.value;
+    if (!cur || cur.key !== key) sort.value = {key, dir: -1};
+    else if (cur.dir === -1) sort.value = {key, dir: 1};
+    else sort.value = null;
+};
+
 // What the search box above the table holds. A search is a way of looking at the
 // list, not a change to it: the group, the sort and the running node are left alone,
 // and a row still stands for the node it names — the group column says which
@@ -749,6 +760,24 @@ const {
     doImport, importConfigFile, importFromClipboard, doPreview, addSubFromSearch, moveTo,
     showQR, showUrlQR, exportGroupConfig, copySubUrl, scanImage,
 } = A;
+
+// The card's own answer to a pull: the node count in its corner gives way to a
+// tick or a cross for a moment (see SubsCards), so the press is answered where it
+// was made rather than only in a toast at the window's foot. Success clears after
+// two seconds; a failure stays twice as long, because "it did not work" is worth
+// reading twice. One timer at a time — the flash belongs to the last press.
+const subFlash = ref<{gid: number; ok: boolean} | null>(null);
+let subFlashTimer = 0;
+const onUpdateSub = async (id: number) => {
+    const ok = await updateSub(id);
+    if (subFlashTimer) window.clearTimeout(subFlashTimer);
+    subFlash.value = {gid: id, ok};
+    subFlashTimer = window.setTimeout(() => {
+        subFlashTimer = 0;
+        subFlash.value = null;
+    }, ok ? 2000 : 4000);
+};
+onBeforeUnmount(() => { if (subFlashTimer) window.clearTimeout(subFlashTimer); });
 
 // The DNS card's smart pick, on a timer.
 //
@@ -788,7 +817,7 @@ const runSmartPick = async (force: boolean) => {
             if (Date.now() - lastSmart.current < minutes * 60 * 1000) return;
         }
         const round = await pickFastestDNS({remote: route.remote_dns, direct: route.direct_dns});
-        dnsLatency.value = {...dnsLatency.value, ...round.latency};
+        dnsLatency.value = pruneDnsLatency({...dnsLatency.value, ...round.latency}, route);
         lastSmart.current = Date.now();
         const currentActive = (await API.GetActiveRouting()) ?? '';
         if (currentActive !== name) return;
@@ -1820,8 +1849,7 @@ onMounted(() => {
             if (seq0 === stateSeq) {
                 applyRunning(rp);
             }
-            const bootLogs = ((await API.GetLogs()) ?? []).map(l => ({line: l, cat: 'core'}));
-            if (logs.value.length === 0) logs.value = bootLogs;
+            bootLogs((await API.GetLogs()) ?? []);
             const logDir = await API.GetLogDir();
             if (logDir) notify(`${t('log.dirLine')}: ${logDir}`);
             spMode.value = await API.GetSPMode() as { vpn: boolean; systemProxy: boolean };
@@ -2264,6 +2292,25 @@ onBeforeUnmount(() => {
                     <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>
                 </button>
             </div>
+            <!-- The grid's sorting: the table sorts from its column headers, and the
+                 cards have no headers — these two carry the same two readings. Shown
+                 only while the cards are (a table sorted twice is one state written in
+                 two places, and the headers are already the right place there). -->
+            <div v-if="listView === 'grid'" class="rd-toggle titlebar-sort" role="group"
+                 :aria-label="`${t('col.speedDown')} / ${t('col.latency')}`">
+                <button :class="{on: sort?.key === 'downSpeed'}"
+                        :title="t('col.speedDown')" :aria-label="t('col.speedDown')"
+                        @click="sortBy('downSpeed')">
+                    <FlashFilled class="ic"/>
+                    <span v-if="sort?.key === 'downSpeed'" class="sort-dir">{{ sort.dir < 0 ? '↓' : '↑' }}</span>
+                </button>
+                <button :class="{on: sort?.key === 'latency'}"
+                        :title="t('col.latency')" :aria-label="t('col.latency')"
+                        @click="sortBy('latency')">
+                    <ClockFilled class="ic"/>
+                    <span v-if="sort?.key === 'latency'" class="sort-dir">{{ sort.dir < 0 ? '↓' : '↑' }}</span>
+                </button>
+            </div>
             <!-- The theme and the notifications are two views of the side panel now
                 (see ConnectionsDialog), not two dropdowns of their own: each of
                 these doors opens that window on its own view, and pressing it
@@ -2437,9 +2484,10 @@ onBeforeUnmount(() => {
                     <SubsCards v-if="!settingsOpen"
                                :groups="groups" :gid="gid" :busy="busy" :sub-busy="subBusy"
                                :g-confirm="gConfirm" :group-edit-gid="groupEditGid"
+                               :sub-flash="subFlash"
                                :edit-reload="onGroupEditReload" :lang-tick="langTick"
                                @open-group="openGroup" @hover-switch="hoverSwitch"
-                               @update-sub="updateSub" @delete-group="deleteGroup"
+                               @update-sub="onUpdateSub" @delete-group="deleteGroup"
                                @showUrlQR="showUrlQR" @copy-url="copySubUrl"
                                @export-config="gid2 => configPick = configPick?.mode === 'export' && configPick.gid === gid2 ? null : {mode: 'export', gid: gid2}"
                                @toggle-edit="gid2 => { if (groupEditGid === null || groupEditGid === gid2) groupEditGid = groupEditGid === gid2 ? null : gid2; }"
@@ -2741,7 +2789,7 @@ onBeforeUnmount(() => {
                             links out of the card, this one opens a folder on the
                             machine, so it reads as a different kind of action and
                             takes the full width of its own row. -->
-                        <button class="btn ghost wide" @click="() => { void API.OpenDataDir(); }">
+                        <button class="btn ghost wide" @click="() => { API.OpenDataDir().catch(() => { /* the folder is more decoration than a promise */ }); }">
                             {{ t('about.openDataDir') }}
                         </button>
                     </div>

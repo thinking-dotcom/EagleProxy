@@ -8,18 +8,27 @@
 // they are asking about. File extensions are excluded, because a line about the core
 // ("starting sing-box.exe") would otherwise read as a domain — the dot in a filename
 // is not a domain's dot.
-export const IP_IN_LINE = /\b\d{1,3}(?:\.\d{1,3}){3}\b/;
+// Four dotted groups, and nothing on either side that would make them part of a
+// longer run of numbers: "1.2.3.4.5" is not the address "1.2.3.4" followed by
+// something, and "192.168.1.1000" is not "192.168.1.100". A trailing dot at the end
+// of a sentence is still fine — it is not followed by a digit.
+const IP_GROUPS = String.raw`\d{1,3}(?:\.\d{1,3}){3}`;
+export const IP_IN_LINE = new RegExp(String.raw`(?<![\d.])${IP_GROUPS}(?!\.?\d)`);
+const IP_IN_LINE_ALL = new RegExp(String.raw`(?<![\d.])${IP_GROUPS}(?!\.?\d)`, 'g');
 export const DOMAIN_IN_LINE = /\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}\b/i;
 export const NOT_A_DOMAIN = /\.(exe|dll|log|json|txt|conf|dat|db|srs|yaml|yml|js|ts|tsx|css|html|go|md|png|jpg)$/i;
 
 const isValidIPv4 = (ip: string) => ip.split('.').every(p => {
+    // "010" is not 10: some resolvers read a leading zero as octal, so an address
+    // written that way is not one this may hand to a rule.
+    if (p.length > 1 && p.startsWith('0')) return false;
     const n = Number(p);
     return n >= 0 && n <= 255;
 });
 const isLoopback = (ip: string) => ip.startsWith('127.') || ip === '0.0.0.0';
 
 function extractFromSegment(seg: string): string {
-    const ips = (seg.match(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g) ?? []).filter(isValidIPv4);
+    const ips = (seg.match(IP_IN_LINE_ALL) ?? []).filter(isValidIPv4);
     const publicIp = ips.find(ip => !isLoopback(ip));
     if (publicIp) return publicIp;
     const domains = seg.match(/\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}\b/gi) ?? [];

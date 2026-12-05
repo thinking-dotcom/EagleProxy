@@ -106,10 +106,14 @@ func (a *App) ExitIP() map[string]string {
 	// The next poll is the same question: let it have this answer rather than opening a
 	// second set of connections through the node for it. Only when the node that
 	// answered is still the one up — a switch already cleared this and stored its own.
-	if !a.exitProbeStore(gen, info) {
+	if stored, ok := a.exitProbeStore(gen, info); !ok {
 		return nil
+	} else {
+		// What was stored, not what came in: a second probe of the same address is
+		// merged over the fields the first one filled, and handing out the bare
+		// answer showed the panel fewer fields than the cache holds.
+		return stored
 	}
-	return info
 }
 
 // ExitAddress reports only the two things the status bar draws — the address the world
@@ -171,10 +175,11 @@ func (a *App) ExitAddress() map[string]string {
 	}
 	a.noteExitSuccess()
 	r := map[string]string{"ip": ip, "cc": a.ipCountry(client, ip)}
-	if !a.exitProbeStore(gen, r) {
+	if stored, ok := a.exitProbeStore(gen, r); !ok {
 		return nil
+	} else {
+		return stored
 	}
-	return r
 }
 
 // exitProbeFresh is how long an answer is handed out as the current one.
@@ -199,9 +204,10 @@ func (a *App) exitProbeCached() map[string]string {
 
 // exitProbeStore remembers an answer, unless the node has been switched since it was
 // asked for — then it is about a node that is gone, and the switch has stored its own.
-// It says whether it wrote. The map is handed out as it was stored and is never
-// mutated afterwards, so a reader cannot be shown a half-written one.
-func (a *App) exitProbeStore(gen uint64, r map[string]string) bool {
+// It says whether it wrote, and hands back the map as it was stored (the merged one
+// when the address is unchanged). The map is never mutated afterwards, so a reader
+// cannot be shown a half-written one.
+func (a *App) exitProbeStore(gen uint64, r map[string]string) (map[string]string, bool) {
 	a.exitProbeMu.Lock()
 	wrote := gen == a.exitGen
 	if wrote {
@@ -220,7 +226,7 @@ func (a *App) exitProbeStore(gen uint64, r map[string]string) bool {
 		a.exitProbeLast, a.exitProbeAt = r, time.Now()
 	}
 	a.exitProbeMu.Unlock()
-	return wrote
+	return r, wrote
 }
 
 // exitProbeGen is the generation a flight started in; see exitProbeStore.
@@ -436,7 +442,7 @@ func (a *App) warmExitProbe() {
 	}
 	// Address only: the country is a flag the corner can draw a beat later, and asking
 	// it here would keep three more connections busy while the first real poll arrives.
-	if !a.exitProbeStore(gen, map[string]string{"ip": ip}) {
+	if _, ok := a.exitProbeStore(gen, map[string]string{"ip": ip}); !ok {
 		return
 	}
 	// The node answered: whatever the previous one left in the failure streak is
@@ -490,12 +496,17 @@ func (a *App) exitClient() (*http.Client, bool) {
 	// proxy or TUN to be switched on only hid the answer until after the decision it
 	// informs. Nothing to ask only when there is no port to ask through.
 	host := s.InboundAddress
-	// A wildcard is where the inbound listens, not an address to dial.
-	if host == "" || host == "0.0.0.0" || host == "::" {
+	// A wildcard is where the inbound listens, not an address to dial. The bracketed
+	// IPv6 wildcard is the same address spelled for a URL, and JoinHostPort would
+	// bracket it a second time (see warmExitProbe above, which normalises the same
+	// four spellings).
+	if host == "" || host == "0.0.0.0" || host == "::" || host == "[::]" {
 		host = "127.0.0.1"
 	}
 	port := s.InboundSocksPort
-	if port <= 0 {
+	// A port outside the range is no port: dialing it fails for ever, and the corner
+	// would sit empty with nothing to say why.
+	if port <= 0 || port > 65535 {
 		return nil, false
 	}
 	// The mixed inbound speaks HTTP as well as SOCKS, so its address can be handed

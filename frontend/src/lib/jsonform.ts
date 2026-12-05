@@ -181,7 +181,7 @@ export function arrayToText(arr: Json[]): string {
     return JSON.stringify(arr);
 }
 
-export function textToArray(text: string, sample: Json[] | undefined): Json[] {
+export function textToArray(text: string, sample: Json[] | undefined): Json[] | null {
     // The JSON form arrayToText falls back to. Parsed first, so a JSON literal
     // is never split on the commas a nested object or a string may carry.
     const body = text.trim();
@@ -196,7 +196,18 @@ export function textToArray(text: string, sample: Json[] | undefined): Json[] {
     const parts = text.split(',').map(s => s.trim()).filter(s => s.length > 0);
     const numeric = sample && sample.length > 0 && sample.every(x => typeof x === 'number');
     if (numeric) {
-        return parts.map(p => Number(p)).filter(n => !Number.isNaN(n));
+        // A numeric list with an entry that is not a number is not written at all:
+        // dropping the entry used to shrink the list without a word, so "8, abc"
+        // saved as [8]. null tells the caller to keep what it had.
+        const nums = parts.map(p => Number(p));
+        return nums.some(n => Number.isNaN(n)) ? null : nums;
+    }
+    // A list whose elements carry spaces of their own (" a ") must not lose them to a
+    // keystroke somewhere else in the field: entries that match the ones they stand in
+    // for, apart from those spaces, are written back exactly as they were.
+    if (sample && sample.length === parts.length
+        && sample.every((x, i) => typeof x === 'string' && String(x).trim() === parts[i])) {
+        return sample;
     }
     return parts;
 }
