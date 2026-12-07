@@ -18,8 +18,8 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
     // 程序自身日志的类型标签（对应 backend logformat.go 的 logType*）：核心日志
     // 只带 [核心]，其余都是程序自己说的话，进通知中心而不是控制台。
     const APP_LOG_TYPES = new Set([
-        '应用', 'TUN', '系统代理', 'DNS', '订阅', '路由', '测速',
-        '更新', '热键', '设置', '网络', '启动', '退出', '节点', 'app',
+        '应用', 'TUN', '系统代理', 'DNS', '订阅', '规则', '测速',
+        '更新', '热键', '设置', '网络', '启动', '退出', '节点',
     ]);
     const isAppLogLine = (line: string) => {
         const [, msg] = splitStamp(line);
@@ -110,14 +110,18 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
     // the stream, and which part of it is on show is still the reader's to choose. Lines
     // that arrive while paused are not lost — logs and catLogs keep filling up behind this —
     // so resuming shows all of them at once.
-    let frozenLogs: ShownLine[] | null = null;
+    //
+    // The snapshot is a `ref` and is taken on the pause itself rather than inside the
+    // computed: a computed that starts returning the frozen list drops `mergedLogs`
+    // from its dependencies, so a plain variable set from clearLogs could never make
+    // it recompute — the panel kept drawing the lines that had just been cleared.
+    const frozenLogs = ref<ShownLine[] | null>(null);
+    watch(logPaused, paused => {
+        frozenLogs.value = paused ? mergedLogs.value.slice() : null;
+    });
     const visibleLogs = computed<ShownLine[]>(() => {
-        if (!logPaused.value) {
-            frozenLogs = null;
-            return mergedLogs.value;
-        }
-        if (!frozenLogs) frozenLogs = mergedLogs.value;
-        return frozenLogs;
+        if (!logPaused.value) return mergedLogs.value;
+        return frozenLogs.value ?? mergedLogs.value;
     });
 
     // What the panel shows: the whole stream, narrowed by the class of line it is and by
@@ -204,7 +208,11 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
         // cleared, so the frozen list goes with the lines it was taken from.
         // Without this the panel keeps drawing the old rows until the reader
         // resumes, while the buffer behind them is already empty.
-        frozenLogs = null;
+        // Held still at empty rather than released to the live stream: the reader is
+        // still paused, and a live list would start moving again under them.
+        frozenLogs.value = [];
+        // A reload marked before the clear has nothing left to jump to.
+        logReload = false;
         void Promise.all([
             API.ClearLogs(),
             ...FILE_CATS.map(c => API.ClearCategoryLogs(c)),
@@ -545,7 +553,9 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
     const bootLogs = (lines: string[]) => {
         if (logs.value.length) return;
         coreLoadSeq++;
-        logs.value = lines.filter(l => !isAppLogLine(l)).map(l => ({ line: l, cat: 'core' }));
+        // The same ceiling the live stream and a re-read keep: a buffer the reader has
+        // grown past a thousand lines is still one panel's worth on screen.
+        logs.value = lines.filter(l => !isAppLogLine(l)).map(l => ({ line: l, cat: 'core' })).slice(-1000);
     };
 
     // Opening the log panel re-reads it, so coming back never presents a stale

@@ -3,7 +3,7 @@ import {t} from '../../i18n';
 import {tip} from '../../tips';
 import {rsCategoryOf} from '../../lib/metrics';
 import {fmtBytes} from '../../lib/format';
-import {AddFilled} from '../../lib/icons';
+import {AddFilled, FolderOpenFilled} from '../../lib/icons';
 
 // The rule sets card's body: one bar per category, each with its own list and
 // its own add button, and the card-level actions under them. The slide div
@@ -41,18 +41,23 @@ const props = defineProps<{
 // read the same answer, so the two can never disagree about what the bar holds.
 const ruleSetsIn = (key: string) => props.ruleSets.filter(rs => rsCategoryOf(rs).key === key);
 const rsCount = (key: string) => ruleSetsIn(key).length;
-// A category with everything on disk (and no newer copy upstream) has nothing
-// for its 下载 to do — the button is not drawn at all.
-const rsNeeds = (key: string) => ruleSetsIn(key).some(rs => !rs.local || props.rsUpdates[rs.tag]);
+// The two reasons a category has something to do, kept apart so the bar can say
+// which one it is: files that are not on disk yet (下载) and files whose copy is
+// older than the one upstream (更新). They were one button, so a card with only a
+// stale copy offered "download" — a word that says the file is missing.
+const rsMissing = (key: string) => ruleSetsIn(key).some(rs => !rs.local);
+const rsUpdateCount = (key: string) =>
+    ruleSetsIn(key).filter(rs => rs.local && props.rsUpdates[rs.tag]).length;
 
 const emit = defineEmits<{
     toggle: [key: string];
     add: [code: string];
-    download: [tag?: string];
-    downloadCat: [key: string];
+    download: [tag: string];
+    downloadCat: [key: string, mode: 'missing' | 'update'];
     remove: [tag: string];
-    downloadAll: [];
-    openDir: [];
+    // The folder one category's files are filed in, by its country code (empty for
+    // the rules that bite everywhere — the backend files those under misc).
+    openCat: [code: string];
     addCat: [];
     'update:rsCountry': [value: string];
     cancelAdd: [];
@@ -94,10 +99,18 @@ const emit = defineEmits<{
                 <!-- How many files this card holds, so a folded card still says
                     something about what is behind it. -->
                 <span class="rs-count">{{ rsCount(cat.key) }}</span>
-                <!-- 一键下载：这张卡里未下载的、以及上游有新版本的规则集，
-                   各拉一次。国家/地区就是分类本身，不用再选。 -->
-                <button v-if="rsNeeds(cat.key)" type="button" class="btn tiny" :disabled="rsBusy"
-                        @click="emit('downloadCat', cat.key)">
+                <!-- 一键更新：这张卡里有上游新版本的规则集，按下就把它们各拉一次，
+                   按钮上带着要更新的份数。它排在下载前面，是因为"手上的旧了"比
+                   "这里还缺"更值得先看一眼。 -->
+                <button v-if="rsUpdateCount(cat.key) > 0" type="button" class="btn tiny primary"
+                        :title="t('ruleset.updateHint')" :disabled="rsBusy"
+                        @click="emit('downloadCat', cat.key, 'update')">
+                    {{ t('ruleset.update') }} {{ rsUpdateCount(cat.key) }}
+                </button>
+                <!-- 一键下载：这张卡里未下载的规则集，各拉一次。国家/地区就是分类
+                   本身，不用再选。 -->
+                <button v-if="rsMissing(cat.key)" type="button" class="btn tiny" :disabled="rsBusy"
+                        @click="emit('downloadCat', cat.key, 'missing')">
                     {{ t('ruleset.download') }}
                 </button>
                 <!-- The category's own add. The country the files are filed under
@@ -105,6 +118,14 @@ const emit = defineEmits<{
                 <button type="button" class="btn tiny"
                         @click="emit('add', cat.code || (cat.key ? cat.label : ''))">
                     {{ t('ruleset.add') }}
+                </button>
+                <!-- 这一格的目录：点开就是系统文件管理器里这张卡的规则集所在的文件夹
+                     （国家卡是 CN/US…，其它规则是 misc）。放在一行末尾，是这张卡自己
+                     的一枚小图标，不再占卡片页脚的一行。 -->
+                <button type="button" class="rs-dir" :disabled="rsBusy"
+                        :title="t('ruleset.openFolder')" :aria-label="t('ruleset.openFolder')"
+                        @click="emit('openCat', cat.code)">
+                    <FolderOpenFilled class="ic"/>
                 </button>
             </div>
         </div>
@@ -142,6 +163,14 @@ const emit = defineEmits<{
             </div>
         </div>
     </div>
+    <!-- 新类目：和上面的国家卡排在同一张网格里，落在最后一张之后。加一个类目
+         是这面墙上的一个格子，不是卡片底下的一行动作——虚线边框说的是"这里还
+         没有东西"，实线卡都是有内容的。 -->
+    <button type="button" class="rs-group rs-group-new" :disabled="rsBusy"
+            :title="t('ruleset.addCat')" @click="emit('addCat')">
+        <AddFilled class="ic"/>
+        <span>{{ t('ruleset.addCat') }}</span>
+    </button>
     </div>
     <div v-if="ruleSets.length === 0 && rsCatsOpen['']" class="rs-empty">{{ t('ruleset.empty') }}</div>
     <!-- 添加文件的内嵌面板：选完文件后在卡片底部问一次“适用于哪个国家”，
@@ -165,22 +194,5 @@ const emit = defineEmits<{
             <button class="btn primary" :disabled="rsBusy"
                     @click="emit('confirmAdd')">{{ t('ruleset.add') }}</button>
         </div>
-    </div>
-    <div class="input-row">
-        <button class="btn" :disabled="rsBusy" @click="emit('downloadAll')">
-            {{ t('ruleset.downloadAll') }}
-        </button>
-        <button class="btn ghost" @click="emit('openDir')">
-            {{ t('ruleset.openDir') }}
-        </button>
-        <!-- The card's own add, at the row's far end: a new category, not one
-            of the bars' — its country is not known until the reader names it
-            in the dialog the picked files end at, so the field opens empty
-            and the answer is typed rather than carried in from a bar. -->
-        <button type="button" class="btn tiny ghost rs-addcat"
-                :title="t('ruleset.addCat')"
-                @click="emit('addCat')">
-            <AddFilled class="ic"/>{{ t('ruleset.addCat') }}
-        </button>
     </div>
 </template>

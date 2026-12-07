@@ -201,18 +201,19 @@ func (a *App) mutateSetting(fn func(*setting.Setting) error) error {
 // applySettingLocked persists next and makes it the live settings object. The
 // caller holds applyMu.
 func (a *App) applySettingLocked(next *setting.Setting) error {
-	// The two runtime mode flags live on the setting object, and the object is
-	// replaced right here. The copy next was made of can already be stale: a
-	// tray or hotkey toggle writes the flag on whichever object is live at that
-	// moment, and if that lands between the copy and the swap the flag is
-	// dropped — the machine is in TUN mode while the app believes it is not, and
-	// the exit path, the DNS takeover and the tray all read that belief. So
-	// the flags are taken from the object that is live at the swap, not from
-	// the copy.
+	// The two runtime mode flags live on the setting object, and the object is replaced
+	// right here. The copy next was made of can already be stale: a tray or hotkey
+	// toggle writes the flag on whichever object is live at that moment, and a switch
+	// never holds applyMu (it can prompt for elevation, so it cannot), which leaves two
+	// windows to cover. The flag is taken before Save so the file carries it, and taken
+	// again after the write so the object that goes live carries a flip that landed
+	// while the file was being written — a flag dropped here is a machine left in TUN
+	// mode while the exit path, the DNS takeover and the tray all believe it is not.
 	next.InheritRuntime(a.curSetting())
 	if err := next.Save(); err != nil {
 		return err
 	}
+	next.InheritRuntime(a.curSetting())
 	a.setSetting(next)
 	if a.curController() != nil {
 		a.curController().SetSetting(next)

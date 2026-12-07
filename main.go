@@ -257,7 +257,7 @@ func main() {
 							app.notifyMessage("当前已是最新版本，无需更新")
 							return
 						}
-						app.notifyMessage("发现新版本 "+rel.TagName+"，详情见主窗口", true)
+						app.notifyMessage("发现新版本 "+rel.TagName+"，可在主窗口查看更新", true)
 					}()
 				},
 			})

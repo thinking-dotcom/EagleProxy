@@ -61,7 +61,7 @@ func (a *App) applyHotkeys() {
 	bind(s.HotkeyLogs, "日志面板", func() { a.emitHotkeyToWindow("logs") })
 	bind(s.HotkeyDataDir, "打开数据目录", func() { _ = a.OpenDataDir() })
 	if len(clashes) > 0 {
-		a.notifyMessage("热键冲突：以下组合被两个动作共用，仅后者生效："+strings.Join(clashes, "、"), true)
+		a.notifyMessage("热键冲突：同一组合被两个动作占用，仅后注册的动作生效："+strings.Join(clashes, "、"), true)
 	}
 	if refused := hotkey.Apply(b); len(refused) > 0 {
 		// Said rather than swallowed. A combination Windows would not take is
@@ -231,14 +231,14 @@ func (a *App) setEgressLocked(mode string) {
 		// nothing else below would refresh them, and the hotkey left the menu on the
 		// previous answer while the status bar showed the new one.
 		a.refreshTrayStatus()
-		a.notifyMessage("出站模式已设为" + egressName(mode))
+		a.notifyMessage("出站模式已切换为" + egressName(mode))
 		return
 	}
 	if err := a.RestartProfile(); err != nil {
 		a.notifyMessage("切换出站模式失败："+err.Error(), true)
 		return
 	}
-	a.notifyMessage("出站模式已设为" + egressName(mode))
+	a.notifyMessage("出站模式已切换为" + egressName(mode))
 }
 
 // egressName is a mode as the reader knows it. The strings in the settings file are a

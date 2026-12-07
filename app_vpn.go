@@ -235,7 +235,7 @@ func (a *App) SetVPNMode(on bool) error {
 			}
 			a.notifyMessage("TUN 开启失败："+ferr.Error(), true)
 		}
-		a.notifyMessage("正在启动节点…")
+		a.notifyMessage("正在启动节点")
 		if err := a.startCapture(settled); err != nil {
 			// The capture did not come up (a declined prompt, a missing
 			// wintun.dll, a broken adapter). The flag goes back off, and the
@@ -257,7 +257,7 @@ func (a *App) SetVPNMode(on bool) error {
 		// it is, and the completion's own message follows when the reader
 		// answers.
 		if a.tunFrontAwaiting.Swap(false) {
-			a.notifyMessage("正在等待管理员授权，确认后自动接管 TUN…")
+			a.notifyMessage("正在等待管理员授权，确认后将自动接管 TUN")
 			return nil
 		}
 		a.notifyMessage("TUN 模式已开启")
@@ -299,7 +299,7 @@ func (a *App) SetVPNMode(on bool) error {
 	// capture came up, and the rollback below when it was not.
 	settled := func(ferr error) {
 		if ferr == nil {
-			a.notifyMessage("TUN 模式已开启，节点已重启生效")
+			a.notifyMessage("TUN 已开启，节点已重启并应用新配置")
 			return
 		}
 		a.rollbackTunSwitchOn(running, hadSystemProxy)
@@ -312,10 +312,10 @@ func (a *App) SetVPNMode(on bool) error {
 		// anything yet: said as the wait it is, and the completion's own
 		// message follows when the reader answers the dialog.
 		if a.tunFrontAwaiting.Swap(false) {
-			a.notifyMessage("正在等待管理员授权，确认后自动接管 TUN…")
+			a.notifyMessage("正在等待管理员授权，确认后将自动接管 TUN")
 			return nil
 		}
-		a.notifyMessage("TUN 模式已开启，节点已重启生效")
+		a.notifyMessage("TUN 已开启，节点已重启并应用新配置")
 		return nil
 	}
 	// The start failed after everything was already torn down — the Windows
@@ -474,7 +474,7 @@ func (a *App) SetSystemProxyMode(on bool) error {
 		// puts the Windows proxy in place as well.
 		err := a.startProfileLocked(running)
 		if err == nil {
-			a.notifyMessage("系统代理已开启，节点已重启生效")
+			a.notifyMessage("系统代理已开启，节点已重启并应用新配置")
 			// TUN 已转为系统代理，适配器不再承载任何捕获 —— 当场把前端与网卡拆下，
 			// EagleTun 不留在系统里。拆下后下一次切回 TUN 会重新授权并重建。
 			if err2 := a.stopTunFrontAndAdapter(); err2 != nil {
@@ -496,7 +496,7 @@ func (a *App) SetSystemProxyMode(on bool) error {
 		if err2 := a.stopTunFront(); err2 != nil {
 			a.logf("TUN 网卡拆除未完成（直连态）: " + err2.Error())
 		}
-		a.notifyMessage("系统代理开启失败：节点未能重启，当前直连", true)
+		a.notifyMessage("系统代理开启失败：节点未能重启，当前为直连", true)
 		return err
 	}
 	// Announced from here rather than by the frontend, for the reason written on
@@ -780,7 +780,7 @@ func (a *App) applyRememberedSpmode() {
 				a.notifyMessage("上次的模式未恢复：请先选择并启动一个节点", true)
 				return
 			}
-			a.notifyMessage("正在恢复上次的节点…")
+			a.notifyMessage("正在恢复上次使用的节点")
 			if wantVPN {
 				// The flag goes down BEFORE the node comes up, so the profile
 				// starts straight into its tun config — one core start, no live
@@ -831,7 +831,7 @@ func (a *App) applyRememberedSpmode() {
 			}
 			// The node was already running when the restore ran: it came up in
 			// the plain config, and the switch is what puts it under TUN.
-			a.notifyMessage("正在恢复上次的 TUN 模式…")
+			a.notifyMessage("正在恢复上次的 TUN 模式")
 			if err := a.SetVPNMode(true); err != nil {
 				a.notifyMessage("恢复 TUN 模式失败："+err.Error(), true)
 			}

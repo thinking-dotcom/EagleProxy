@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -133,15 +134,14 @@ func relToExec(abs string) string {
 
 // loadAppConfig reads the data/core paths out of app.json and reports whether
 // there was a usable file to read — and, separately, whether the file was there
-// but could not be read at all (a share conflict, a permission). The second is
-// not corruption: setting such a file aside would move the reader's only record
-// of where their library lives out of the way over a transient failure.
+// but could not be read at all (a share conflict, a permission).
 //
-// A file that is there but will not parse is left exactly where it is: it is
-// the reader's only record of where their library lives, and the startup that
-// follows saves the defaults when this says "nothing was read" — so a torn file
-// stays torn rather than being replaced by a pointer to an empty default
-// folder (see startup).
+// The two failures are not the same and are answered differently by the start-up:
+// a file that will not parse is a torn write, so it is set aside as app.json.corrupt
+// and the defaults are written; a file that could not be read is left where it is
+// (the first save after this moves it to app.json.unreadable-<time> instead of
+// overwriting it), because a lock that clears on its own must not cost the reader
+// the only record of where their library lives.
 func (a *App) loadAppConfig() (read bool, unreadable bool) {
 	dataDirRaw := defaultDataDir()
 	dataDir := resolveAppPath(dataDirRaw)
@@ -174,42 +174,75 @@ func (a *App) loadAppConfig() (read bool, unreadable bool) {
 	return true, false
 }
 
-// saveAppConfig writes app.json through a sibling and a rename, the way every
-// other state file in this project is written. A bare WriteFile is a truncate
-// followed by a write, and this file is the only record of where the reader's
-// data lives: a write that fails half-way leaves nothing to read, and the next
-// launch then answers "default folder" — an empty library, with the real one
-// still on disk and nothing left pointing at it.
 // appConfigMu serialises the writers of app.json (the startup save, the path
 // setters and the settings dialog all reach it from their own goroutines), so
 // that the temp file below cannot be half-written by one and published by the
 // other.
 var appConfigMu sync.Mutex
 
-func (a *App) saveAppConfig() {
+// saveAppConfig writes app.json through a sibling and a rename, the way every
+// other state file in this project is written. A bare WriteFile is a truncate
+// followed by a write, and this file is the only record of where the reader's
+// data lives: a write that fails half-way leaves nothing to read, and the next
+// launch then answers "default folder" — an empty library, with the real one
+// still on disk and nothing left pointing at it.
+//
+// When start-up could not read the file (a.cfgUnreadable), the old one is renamed
+// to app.json.unreadable-<time> before anything is written: it may only have been
+// locked, and this write is about to replace it. A write that cannot set it aside
+// does not happen at all, and one that fails afterwards puts it back.
+func (a *App) saveAppConfig() error {
 	// As written, not as resolved: a path saved as an absolute one stops meaning
 	// anything the moment the folder moves (see resolveAppPath).
 	c := appConfig{DataDir: a.curDataDirRaw(), CorePath: a.curCorePathRaw(), LogDir: a.curLogDirPath()}
 	data, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
-		return
+		return err
 	}
 	path := appConfigPath()
 	appConfigMu.Lock()
 	defer appConfigMu.Unlock()
+	// The file was there but could not be read at start-up. It may only be locked
+	// rather than lost, and it is the only record of where the library lives: set it
+	// aside under a name that says what it is before the first write replaces it, and
+	// write nothing at all when even that is refused. The rename is undone if the write
+	// that follows fails, so the session never ends with neither the old pointer nor a
+	// new one.
+	aside := ""
+	if a.cfgUnreadable.Load() {
+		aside = fmt.Sprintf("%s.unreadable-%s", path, time.Now().Format("20060102-150405"))
+		if err := os.Rename(path, aside); err != nil {
+			return fmt.Errorf("app.json 读取失败且无法另存（%s）：%w", aside, err)
+		}
+		a.cfgUnreadable.Store(false)
+		a.logf("[路径] 读不出的 app.json 已另存为 " + aside)
+	}
+	restoreAside := func() {
+		if aside == "" {
+			return
+		}
+		if err := os.Rename(aside, path); err == nil {
+			a.cfgUnreadable.Store(true) // still unreadable: the next attempt asks again
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return
+		restoreAside()
+		return err
 	}
 	// Unique name as well as the lock: a second process (the resident server
 	// does not write this file, but a second instance may) must not share it.
 	tmp := fmt.Sprintf("%s.tmp.%d", path, os.Getpid())
 	if err := os.WriteFile(tmp, data, 0o644); err != nil {
 		_ = os.Remove(tmp)
-		return
+		restoreAside()
+		return err
 	}
 	if err := os.Rename(tmp, path); err != nil {
 		_ = os.Remove(tmp)
+		restoreAside()
+		return err
 	}
+	return nil
 }
 
 // logDirName is the folder every log this app writes goes into.
@@ -363,6 +396,11 @@ func (a *App) GetDataDir() string { return a.curDataDirRaw() }
 // reporting and drops the runtime mode flags. Saving a setting has to cost the
 // setting and nothing else, so the no-op is caught here rather than left to the
 // caller to remember.
+//
+// A real switch writes app.json as its last step, and a failure there is reported:
+// this session already runs on the new directory, but the next start has to find the
+// same one, and a switch that saved nothing is a library that looks lost on the next
+// launch (see saveAppConfig).
 func (a *App) SetDataDir(dir string) error {
 	a.startStopMu.Lock()
 	defer a.startStopMu.Unlock()
@@ -380,7 +418,12 @@ func (a *App) SetDataDir(dir string) error {
 		// it (see appConfig).
 		if raw != a.curDataDirRaw() {
 			a.setDataDirRaw(raw)
-			a.saveAppConfig()
+			// Said, not swallowed: app.json is the only record of where the library
+			// lives, and a session that ran on the new folder while the file still
+			// names the old one is the "my data is gone" report this exists to stop.
+			if err := a.saveAppConfig(); err != nil {
+				return fmt.Errorf("路径未能写入 app.json：%w", err)
+			}
 		}
 		return nil
 	}
@@ -419,10 +462,16 @@ func (a *App) SetDataDir(dir string) error {
 			a.logf("[datadir] 回退到原目录失败: " + err2.Error())
 		}
 		a.subMu.Unlock()
-		a.saveAppConfig()
+		if saveErr := a.saveAppConfig(); saveErr != nil {
+			a.logf("[datadir] 回退后未能写入 app.json: " + saveErr.Error())
+		}
 		return fmt.Errorf("切换数据目录失败（已回退到原目录）: %w", err)
 	}
-	a.saveAppConfig()
+	if saveErr := a.saveAppConfig(); saveErr != nil {
+		// The session is already on the new directory: this says the next start will
+		// not be, rather than pretending the switch was complete.
+		return fmt.Errorf("数据目录已切换，但未能写入 app.json（下次启动仍在原目录）：%w", saveErr)
+	}
 	return nil
 }
 
@@ -494,7 +543,11 @@ func (a *App) SetCorePath(path string) {
 	if a.curController() != nil {
 		a.curController().SetCorePath(abs)
 	}
-	a.saveAppConfig()
+	// The setter has no error channel: the log is where the reader (and a bug report)
+	// can see that the choice did not reach the file.
+	if err := a.saveAppConfig(); err != nil {
+		a.logf("[core] 核心路径未能写入 app.json: " + err.Error())
+	}
 }
 
 // ListCoreFiles lists the executables a core can be picked from: the folder beside the

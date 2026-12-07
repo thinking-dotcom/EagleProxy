@@ -20,6 +20,7 @@
     "ruleset.downloaded": "Downloaded {0}",
     "ruleset.downloadedAll": "Downloaded {0} rule sets",
     "ruleset.nothingMissing": "Nothing missing",
+    "ruleset.noUpdates": "Nothing to update",
     "ruleset.removed": "Removed the local copy of {0}",
     "ruleset.imported": "Imported {0} rule sets",
     "dlg.rsAdd.files": "{0} files selected",

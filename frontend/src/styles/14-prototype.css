@@ -148,7 +148,7 @@
 }
 
 /* 右端几枚动作图标之间的竖线：测速 | 添加 | 主题 | 通知 | 局域网。
-   线画在“后一枚”的 ::before 上，而不是插 <span>：这几枚的顺序是上面的
+   线画在"后一枚"的 ::before 上，而不是插 <span>：这几枚的顺序是上面的
    CSS order 排出来的，插一个真实元素还得跟着 order 维护；写成伪元素，
    按钮被 v-if 藏掉时线和它一起消失，不会在栏里留一条孤线。
    4px 栏距里取中线（left:-2px），线的粗细与颜色跟 .tb-sep 一致。 */
@@ -1603,8 +1603,9 @@
 /* 头部右侧的关闭键撤了：这扇窗和活跃连接那一扇一样，靠"点外面"与 Escape
    收起，页签条于是从头排到尾。 */
 
-/* 测速菜单：按钮下方的 2×2 方形卡片，一张一个模式；点一张就收回并
-   开始（见 App.vue 的 pickSpeedTest）。 */
+/* 测速菜单：按钮下方的 2×2 卡片，一张一个模式；点一张就收回并开始（见
+   App.vue 的 pickSpeedTest）。卡片里只有名字——不带图标（图标与标题栏上那几枚
+   重复），所以不再是一寸见方的方块，而是刚好托住一行字的高度。 */
 .app .titlebar-test .titlebar-menu {
     display: grid;
     grid-template-columns: repeat(2, 66px);
@@ -1615,13 +1616,10 @@
 
 .app .titlebar-test .titlebar-menu button {
     height: auto;
-    aspect-ratio: 1;
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    padding: 0;
+    padding: 9px 6px;
     border: 1px solid var(--line);
     border-radius: 8px;
     background: var(--bg-3);
@@ -1633,15 +1631,6 @@
     border-color: var(--accent-edge);
     background: var(--accent-soft);
     color: var(--text);
-}
-
-.app .titlebar-test .titlebar-menu button .ic {
-    font-size: 15px;
-    color: var(--text-dim);
-}
-
-.app .titlebar-test .titlebar-menu button:hover .ic {
-    color: var(--accent);
 }
 
 .app .titlebar-test .titlebar-menu button b {
@@ -1718,16 +1707,23 @@
     grid-template-columns: clamp(300px, 38%, 420px) minmax(0, 1fr);
 }
 
-/* 左栏的选项：一方一方的卡，横着排，数字在上、名字在下，像一副编号的
-   抽屉。固定五列而不是自动填满：入口本来就是两组各五个，中间那条分隔
-   条要正好落在两排之间——自动列数会在一行只放下四张时，把第二组的第一
-   张留在上一排末尾，中间空出一片。 */
+/* 左栏的入口：一张表格，不是一个一个浮着的方卡。格子之间是 1px 的分割线
+   （网格的 gap 透出容器的底色），外圈一条线收口；每格仍是那个入口——图标在上、
+   名字在下，悬停与选中换底色。固定五列：入口本来就是两组各五个，自动列数会在
+   一行只放得下四张时把第二组的头一张留在上一排末尾，表格就歪了。 */
 .app .settings-page .set-nav-list {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     align-content: start;
-    gap: 8px;
-    overflow: visible;
+    /* 分割线：格子之间留 1px，透出的就是这一层底色 */
+    gap: 1px;
+    background: var(--line);
+    border: 1px solid var(--line);
+    border-radius: var(--rd-r);
+    /* 表格占满整栏高度，底下那半截由占位格填满；超出的行在这里裁掉，最后一行
+       正好落在表格的下边框上。 */
+    height: 100%;
+    overflow: hidden;
 }
 
 .app .settings-page .set-nav-item {
@@ -1736,20 +1732,21 @@
     align-items: center;
     justify-content: center;
     gap: 4px;
-    aspect-ratio: 1;
-    padding: 8px 6px;
-    border: 1px solid var(--line);
-    border-radius: var(--rd-r);
+    min-height: 62px;
+    padding: 9px 6px;
+    /* 表格的单元格：边框交给外框与分割线，自己不再画一圈 */
+    border: 0;
+    border-radius: 0;
     background: var(--bg-3);
     font-size: 11.5px;
     line-height: 1.25;
     text-align: center;
-    /* 长名字（TUN 网卡 / DNS 解析）在方格里折行，不撑破卡片。 */
+    /* 长名字（TUN 网卡 / DNS 解析）在格子里折行，不撑破表格。 */
     white-space: normal;
     overflow: hidden;
 }
 
-/* 图标：从行首那一列搬到卡片顶端，替下原来的 01…10 序号。 */
+/* 图标：从行首那一列搬到格子顶端，替下原来的 01…10 序号。 */
 .app .settings-page .set-nav-ic {
     grid-column: auto;
     font-size: 14px;
@@ -1757,29 +1754,31 @@
 }
 
 .app .settings-page .set-nav-item:hover {
-    border-color: var(--line-strong);
     background: var(--bg-4);
+    color: var(--text);
 }
 
 .app .settings-page .set-nav-item.active {
-    border-color: var(--accent-edge);
     background: var(--accent-soft);
     color: var(--accent);
-    /* 方卡上没有"左边那条竖线"的位置：整块边框就是它的选中标记。 */
-    box-shadow: none;
+    /* 选中的标记用内描边而不是 border：边框会把格子撑大 1px，把分割线挤歪。 */
+    box-shadow: inset 0 0 0 1px var(--accent-edge);
 }
 
 .app .settings-page .set-nav-item.active .set-nav-ic {
     opacity: 1;
 }
 
-/* 两个半区之间只留一排空档，不画线：一排方卡之间本来就靠间距分开，再横一
-   条线，这条线就成了这面墙里唯一一条横线。 */
+/* 表格里不再需要"两半之间"那条分隔：行与行之间本来就有线，再多一条是重复。 */
 .app .settings-page .set-nav-sep {
-    grid-column: 1 / -1;
-    height: 0;
-    margin: 0;
-    border: 0;
+    display: none;
+}
+
+/* 占位格：和入口同高同宽，只是不装东西——它让表格的线一直画到底。网格会把
+   同一行的格子拉到同样高，所以换行较多的入口长高时，占位格跟着长。 */
+.app .settings-page .set-nav-fill {
+    min-height: 62px;
+    background: var(--bg-3);
 }
 
 .app .subs-cards-grid {
@@ -2163,7 +2162,7 @@
     padding: 8px 10px;
 }
 
-/* 连接行里的“来自局域网”徽标：只有一枚手机图标。它不该继承整页 LAN 指引的
+/* 连接行里的"来自局域网"徽标：只有一枚手机图标。它不该继承整页 LAN 指引的
    flex/背景，否则会抢走地址列的宽度（.conn-lan 曾同时被两处使用）。 */
 .app .conn-panel .conn-lan-tag {
     display: inline-flex;
@@ -2734,4 +2733,161 @@
 
 [data-density="compact"] .ctx-sep {
     margin: 4px 0;
+}
+/* =====================================================================
+   设置页：配置行（H）
+   每张卡片是一张配置表——分组名写成 `## 名称` 的等宽注释，一条设置占一行：
+   左边等宽字段名（带 `›` 指引），右边是值，行与行之间 1px 细线。控件仍用
+   原来的，只把行高压紧、把标签换成等宽字，所以 DNS 的行表格、规则集的卡片
+   网格这些自带结构的控件不受影响。
+   ===================================================================== */
+/* .set-group 同时是"这一页"和它的滚动容器（.set-slide 靠 overflow-y:auto 滚动），
+   所以这里只去掉内边距、让行通到边框，绝不能动 overflow：一改就把整页的滚动掐了，
+   内容比一屏高时就只剩截断的半页。 */
+.app .set-group {
+    padding: 0 0 10px;
+}
+
+/* The looks box's rows have no label of their own (the frame's legend names them), so
+   they keep a single column instead of the 31%/1fr the generated rows use. */
+.app .set-group .look-box .jf-field {
+    grid-template-columns: minmax(0, 1fr);
+}
+/* 自带整行结构的行（行列表、长文本、嵌套块）不能落进 104–180px 的名字列：它们自己
+   就是整行，名字写在边框上。少了这条，User-Agent 那种卡片列表只剩 150px 宽，卡片
+   全竖着堆成一列，右边一整片空白。 */
+.app .set-group .jf-field.jf-object,
+.app .set-group .jf-field.jf-long,
+.app .set-group .jf-field.jf-full {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+/* 卡片里的框不再自成一格：它只是这张表上半区的名字 */
+.app .set-group .look-box,
+.app .set-group .kind-box {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+}
+
+.app .set-group .look-box-title {
+    font-family: var(--font-ui);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    color: var(--text-dim);
+    background: var(--bg-2);
+    border-bottom: 1px solid var(--line);
+    padding: 7px 12px;
+    gap: 0;
+}
+
+/* 原来那是一根 3px 的强调短条；这里换成配置文件的注释号 */
+.app .set-group .look-box-title::before {
+    content: '##';
+    width: auto;
+    height: auto;
+    margin-right: 6px;
+    border-radius: 0;
+    background: none;
+    color: var(--text-faint);
+    opacity: .75;
+    font: inherit;
+}
+
+.app .set-group .kind-box + .kind-box {
+    border-top: 1px solid var(--line);
+}
+
+.app .set-group .jf-field {
+    /* 名字列给一个上下限而不是百分比：面板只有 360px 时它是 104px，整页宽到 900px
+       时也只到 180px，字段名不会在一片空白里飘到中间。 */
+    grid-template-columns: minmax(104px, 180px) minmax(0, 1fr);
+    gap: 12px;
+    padding: 6px 12px;
+    min-height: 34px;
+    border-top: 1px solid var(--line);
+    margin: 0;
+}
+
+/* 第一行不画线：上面就是分组名的那条底边（分组名与首行是兄弟，不是父子） */
+.app .set-group .look-box-title + .jf-field,
+.app .set-group .look-box-title + .jsonform > .jf-field:first-child {
+    border-top: 0;
+}
+
+.app .set-group .jf-field > label {
+    font-size: 0.6875rem;
+    color: var(--text-dim);
+}
+
+.app .set-group .jf-field > label::before {
+    content: '› ';
+    color: var(--text-faint);
+}
+
+.app .set-group .jf-field input,
+.app .set-group .jf-field select,
+.app .set-group .jf-field textarea {
+    background: var(--bg-2);
+}
+
+.app .set-group .jf-field input[type="number"] {
+    text-align: right;
+}
+
+.app .set-group .jf-hint {
+    color: var(--text-faint);
+    font-size: 10.5px;
+}
+
+/* 嵌套块（长文本、行列表）自己的名字也按注释写 */
+.app .set-group .jf-nested::before {
+    font-size: 0.625rem;
+    color: var(--text-faint);
+    letter-spacing: .02em;
+}
+
+/* 手写卡片里的行（路由、DNS 用的 .rt-row）和表单行同一副样子：等宽字段名 +
+   行距压紧。分段开关与行表格保持各自的形状——它们不是"名字 + 值"。 */
+.app .set-group .rt-fields .rt-row > label,
+.app .set-group .rt-row > label {
+    font-size: 0.6875rem;
+    color: var(--text-dim);
+    letter-spacing: .01em;
+}
+
+.app .set-group .rt-fields .rt-row > label::before,
+.app .set-group .rt-row > label::before {
+    content: '› ';
+    color: var(--text-faint);
+}
+
+/* 手写卡片里那些"卡片中的小框"（路由/DNS 的 .rt-fields、规则集的分类网格）：
+   面板已经没有内边距了，它们自己带上左右留白，框线撤掉——一张表里不再套小框。 */
+.app .set-group .rt-fields {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    padding: 0;
+}
+
+.app .set-group .rt-fields .rt-row {
+    padding: 6px 12px;
+}
+
+.app .set-group .rt-fields .rt-row + .rt-row {
+    border-top: 1px solid var(--line);
+}
+
+.app .set-group .rs-grid,
+.app .set-group .rs-addbox,
+.app .set-group .rs-empty {
+    margin-left: 12px;
+    margin-right: 12px;
+}
+
+.app .set-group .rs-grid {
+    margin-top: 10px;
 }

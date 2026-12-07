@@ -28,3 +28,4 @@ build/*.log
 # Python bytecode from the icon generators
 __pycache__/
 *.pyc
+/design

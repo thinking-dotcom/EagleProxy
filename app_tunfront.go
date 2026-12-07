@@ -152,7 +152,7 @@ func (a *App) startVPNExternal(id int, frontSettled func(error)) error {
 		frontCh <- a.ensureTunFront()
 	}()
 
-	a.notifyMessage("正在启动节点…")
+	a.notifyMessage("正在启动节点")
 	// The main core runs a plain config — mixed inbound, the node selector, the routing
 	// rules. Nothing in it needs administrator rights; elevation belongs to the
 	// front-end alone, which is the second half of the bargain.
@@ -458,8 +458,10 @@ func (a *App) startCapture(settled func(error)) error {
 // The rules are the ones the in-window path keeps, reached the way every
 // background actor here reaches them: a capture that fails goes through the
 // watcher form (which takes the seats itself when it must stand the mode
-// down), and a front-end that never came up is answered through the caller's
-// own hook — the switch that asked for the capture carries its own undo.
+// down). A front-end that is not up yet is not a failure: the answer is handed
+// to retryTunRoutes, which keeps after it in the background — without that, a
+// start whose window ran out during a first wintun build read as "waiting" for
+// ever and the machine stayed direct with the mode on.
 //
 // routesTaken says whether the capture's routes are already up: the answer
 // that comes with them up needs only the front-end's confirmation, while the
@@ -659,7 +661,7 @@ func (a *App) ensureTunFront() error {
 			return nil
 		}
 	}
-	a.notifyMessage("正在请求管理员授权以启动 TUN 网卡…")
+	a.notifyMessage("正在请求管理员授权，以创建 TUN 网卡")
 	path, err := a.writeTunFrontConfig()
 	if err != nil {
 		return err
@@ -731,7 +733,7 @@ func (a *App) launchTunFront(exe, cfgPath string) (int, error) {
 	pid, err := vpn.RunElevated(exe, []string{"run", "-c", cfgPath}, a.curDataDir())
 	if err != nil {
 		// a declined UAC lands here: TUN is off, which is honest
-		a.notifyMessage("TUN 网卡未启动：授权被拒绝或启动失败", true)
+		a.notifyMessage("TUN 网卡未创建：授权被拒绝或创建失败", true)
 		return 0, err
 	}
 	// Recorded before it is confirmed, so a stop arriving inside the confirmation
@@ -2310,7 +2312,9 @@ func (a *App) tunFrontNotUp() bool {
 // own log says so: "open interface take too much time to finish"). The retry ends the moment
 // the reason for a capture does — the mode was switched off, the node stopped, the
 // front-end died — and only a run that finishes with the front-end still alive and nothing
-// captured stands the mode down.
+// captured stands the mode down. A run that ends while the start is still waiting for its
+// administrator prompt does not: the reader is about to answer it, and their answer is what
+// decides.
 func (a *App) retryTunRoutes() {
 	if !a.tunRouteRetry.CompareAndSwap(false, true) {
 		return
@@ -2359,6 +2363,14 @@ func (a *App) retryTunRoutes() {
 			a.logf("[vpn] 路由接管重试停止：TUN 前端已由守护重启，交由其完成接管")
 			return
 		}
+		// The prompt the "waiting" flag stands for may still be open: the reader is
+		// about to answer it, and standing the mode down here would answer for them.
+		// Their answer takes the ordinary route (the front comes up and the capture is
+		// finished by the start that asked for it), so nothing is left hanging.
+		if a.tunFrontAwaiting.Load() {
+			a.logf("[vpn] 路由接管重试结束：TUN 前端仍在等待授权")
+			return
+		}
 		// Through standDownTUN: this runs on the retry's own goroutine with no
 		// lock held, and the bare flag flip used to race a mode switch in flight
 		// for the seat — the flag could say off while the switch was putting it
@@ -2383,7 +2395,12 @@ func (a *App) handleTunCaptureFailure(err error) error {
 		return nil
 	}
 	if errors.Is(err, errTunCapturePending) && a.tunFrontAwaiting.Load() {
-		a.logf("[vpn] TUN 接管仍在等待前端就绪（不计为失败）")
+		// "Still waiting" is not "nothing to do": the answer came from inside the window
+		// the switch left behind, so no one else owns the capture. The retry is what
+		// finishes it once the front-end (and the adapter it builds) finally answers —
+		// without this the mode read on while the machine stayed direct.
+		a.logf("[vpn] TUN 接管仍在等待前端就绪，转入后台补接管")
+		a.retryTunRoutes()
 		return nil
 	}
 	if pid, _ := a.vpnState(); pid > 0 && vpn.IsRunning(pid) {
@@ -2408,7 +2425,8 @@ func (a *App) handleTunCaptureFailureFromWatcher(err error) error {
 		return nil
 	}
 	if errors.Is(err, errTunCapturePending) && a.tunFrontAwaiting.Load() {
-		a.logf("[vpn] TUN 接管仍在等待前端就绪（不计为失败）")
+		a.logf("[vpn] TUN 接管仍在等待前端就绪，转入后台补接管")
+		a.retryTunRoutes()
 		return nil
 	}
 	if pid, _ := a.vpnState(); pid > 0 && vpn.IsRunning(pid) {

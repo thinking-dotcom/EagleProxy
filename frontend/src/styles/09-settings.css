@@ -1648,6 +1648,16 @@
     grid-area: 2 / 3;
 }
 
+/* fakeip 的两格：地址那一格给 IPv4 网段，第二行给可选的 IPv6 网段。 */
+.dns-obj-in.obj-range {
+    grid-area: 1 / 3;
+    font-family: var(--font-ui);
+}
+
+.dns-obj-in.obj-range6 {
+    grid-area: 2 / 3;
+}
+
 .dns-obj-row+.dns-obj-row {
     border-top: 1px solid var(--line);
 }
@@ -2585,6 +2595,42 @@
     border-color: var(--accent-edge);
 }
 
+/* 新类目那一格：同一张网格里的一张卡，虚线边框说的是"这里还没有东西"——
+   实线卡都是有内容的。高度按折叠的国家卡取，排在它们最后一张之后。 */
+.set-group .rs-group-new {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 72px;
+    padding: 9px 11px;
+    border-style: dashed;
+    background: var(--bg-3);
+    color: var(--text-dim);
+    font: inherit;
+    font-size: 0.8125rem;
+    line-height: 1.25;
+    text-align: center;
+    cursor: pointer;
+}
+
+.set-group .rs-group-new:hover:not(:disabled) {
+    border-color: var(--accent-edge);
+    background: var(--bg-4);
+    color: var(--text);
+}
+
+.set-group .rs-group-new:disabled {
+    opacity: .5;
+    cursor: default;
+}
+
+.set-group .rs-group-new .ic {
+    font-size: 13px;
+    opacity: .85;
+}
+
 /* 展开的那张留在自己的格子里：宽度不变，只向下长——它不会为了装下
    文件行而搬去独占一行的位置。 */
 .set-group .rs-group:has(.rs-list) {
@@ -2623,6 +2669,33 @@
 
 .set-group .rs-nav-meta .btn {
     margin-left: auto;
+}
+
+/* 每张卡自己的目录图标：要和一行按钮排在一起，又不抢"下载/更新"的位置，所以
+   是行末的一枚纯图标——没有底、没有边框，悬停才亮。 */
+.set-group .rs-dir {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--text-dim);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.set-group .rs-dir:hover:not(:disabled) {
+    background: var(--hover-bg);
+    color: var(--text);
+}
+
+.set-group .rs-dir:disabled {
+    opacity: .5;
+    cursor: default;
 }
 
 .set-group .rs-list {
@@ -2666,4 +2739,128 @@
     background: transparent;
     padding: 2px 0;
     text-align: left;
+}
+/* DNS 规则的一行：匹配键 / 值 / 去向 / 删除，与服务器的行同一副尺子。 */
+.dns-rule-row {
+    display: grid;
+    grid-template-columns: 116px minmax(0, 1fr) 116px 24px;
+    align-items: center;
+    gap: 4px 6px;
+    padding: 5px 8px;
+}
+
+.dns-rule-row + .dns-rule-row {
+    border-top: 1px solid var(--line);
+}
+
+.dns-rule-keep {
+    grid-column: 1 / 4;
+    color: var(--text-dim);
+    font-size: 0.6875rem;
+}
+
+
+/* 自定义 DNS 的服务器与规则：一张配置表。一组（一台服务器 / 一条规则）是一块，
+   块里每一行是"名字 + 值"，与设置页其它页的行同一个读法；块与块之间隔 8px，块内
+   行与行之间 1px。原来一条一张小卡横着排，窄面板里地址栏被挤得只剩几个字符。 */
+.dns-card-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+}
+
+.dns-card {
+    display: block;
+    width: 100%;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg-2);
+    overflow: hidden;
+}
+
+.dns-card:hover {
+    border-color: var(--line-strong);
+}
+
+/* 块头：tag + 类型 + 删除，读作这张表的第一行，带底色以示它是这一块的名字。 */
+.dns-card-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    background: var(--bg-3);
+    border-bottom: 1px solid var(--line);
+}
+
+.dns-card-head .dns-obj-in {
+    min-width: 0;
+}
+
+.dns-card-head .dns-obj-in:first-child {
+    flex: 1 1 auto;
+}
+
+.dns-card-head select {
+    flex: 0 0 104px;
+}
+
+/* 一行一个字段：62px 的名字列 + 值，行间一条细线，与设置页的配置行一致。 */
+.dns-card-f {
+    display: grid;
+    /* 名字列按内容取宽（最短 56px），不再固定 74px：短标签各占各的宽度，长说明
+       不进这一列，改挂在 title 上。 */
+    grid-template-columns: minmax(56px, max-content) minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    border-top: 1px solid var(--line);
+}
+
+.dns-card-f:first-of-type {
+    border-top: 0;
+}
+
+.dns-card-f > span {
+    font-size: 0.6875rem;
+    color: var(--text-dim);
+    white-space: nowrap;
+}
+
+.dns-card-f > span::before {
+    content: '› ';
+    color: var(--text-faint);
+}
+
+.dns-card-f .dns-obj-in {
+    width: 100%;
+    min-width: 0;
+}
+
+.dns-panel.standalone {
+    position: static;
+    inset: auto;
+    z-index: auto;
+    transform: none;
+    visibility: visible;
+    grid-column: auto;
+    grid-row: auto;
+    margin: 8px 0 0;
+    max-height: none;
+    overflow: visible;
+    background: var(--bg-2);
+}
+
+/* 自定义 DNS 页上 .rt-dns 里只剩面板一个格子：两列解析器不画了，容器也就该退回
+   单列块级布局，而不是把面板塞进原本属于左边那台解析器的半宽里。 */
+.rt-dns.solo {
+    display: block;
+}
+
+/* 规则卡里的一行提示：查询类型写错的词被略过时说明是哪几个。 */
+.dns-card-warn {
+    padding: 4px 8px 5px;
+    font-size: 0.6875rem;
+    color: var(--amber);
+    border-top: 1px solid var(--line);
 }

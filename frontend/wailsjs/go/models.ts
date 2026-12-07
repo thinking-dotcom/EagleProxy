@@ -404,6 +404,8 @@ export namespace setting {
 	    use_dns_object: boolean;
 	    dns_object?: string;
 	    dns_final_out?: string;
+	    dns_fakeip: boolean;
+	    dns_fakeip_range?: string;
 	    dns_smart_select: boolean;
 	    dns_smart_minutes: number;
 	    dns_smart_switch: boolean;
@@ -434,6 +436,8 @@ export namespace setting {
 	        this.use_dns_object = source["use_dns_object"];
 	        this.dns_object = source["dns_object"];
 	        this.dns_final_out = source["dns_final_out"];
+	        this.dns_fakeip = source["dns_fakeip"];
+	        this.dns_fakeip_range = source["dns_fakeip_range"];
 	        this.dns_smart_select = source["dns_smart_select"];
 	        this.dns_smart_minutes = source["dns_smart_minutes"];
 	        this.dns_smart_switch = source["dns_smart_switch"];

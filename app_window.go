@@ -16,7 +16,7 @@ import (
 // words into the console's stream, where the "core" log file is written at the
 // moment the line is raised, listener or no listener.
 func (a *App) notifySecondInstance() {
-	a.notifyMessage("已有实例在运行，本次启动已交还该实例")
+	a.notifyMessage("已有实例正在运行，本次启动已转交该实例")
 }
 
 // ShowWindow shows and focuses the main window.
@@ -96,7 +96,7 @@ func (a *App) nextProfile() {
 	defer a.hotkeyMu.Unlock()
 	ps := a.curMgr().ProfilesWithOrder(a.curSetting().CurrentGroup)
 	if len(ps) == 0 {
-		a.notifyMessage("当前分组没有节点", true)
+		a.notifyMessage("当前分组内没有可用节点", true)
 		a.ShowWindow()
 		return
 	}

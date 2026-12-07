@@ -220,6 +220,7 @@ export const SETTING_SECTIONS = [
     'settings.group.tun',
     'settings.group.routing',
     'settings.group.dns',
+    'settings.group.customdns',
     'settings.group.rulesets',
 ];
 

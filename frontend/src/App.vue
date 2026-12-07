@@ -4,7 +4,7 @@
 // the logic is split into composables (src/composables) and template sections
 // (src/sections), each named after the block of App.tsx it came from. The
 // original comments are kept at their corresponding positions.
-import {computed, onBeforeUnmount, onMounted, ref, watch, type Component, type CSSProperties, type Ref} from 'vue';
+import {computed, onBeforeUnmount, onMounted, ref, watch, type CSSProperties, type Ref} from 'vue';
 import './styles/index.ts';
 import * as API from "../wailsjs/go/main/App";
 import {main, setting} from "../wailsjs/go/models";
@@ -26,10 +26,10 @@ import {type Dict} from "./lib/metrics";
 import {EGRESS_MODES} from "./lib/layout";
 import {CONFIG_KINDS} from "./lib/format";
 import {FolderFilled, FolderOpenFilled, AddFilled, RightFilled, PlayFilled, StopFilled, TransferHorizontalFilled,
-    DashboardFilled, GaugeFilled, FileImportFilled, Edit2Filled, CopyFilled, Link2Filled,
+    DashboardFilled, FileImportFilled, Edit2Filled, CopyFilled, Link2Filled,
     Link3Filled, CodeFilled, QrcodeFilled, Delete2Filled,
     CloseFilled, Download3Filled, WifiFilled, EraserFilled, ShuffleFilled,
-    ArrowRightFilled, ServerFilled, ClockFilled, SparklesFilled, BadgeCheckFilled,
+    ArrowRightFilled, ServerFilled,
     LayoutRightbarCloseFilled, LayoutRightbarOpenFilled, FlashFilled} from "./lib/icons";
 import {STOPPED} from "./composables/shared-consts";
 import {useLogs} from "./composables/useLogs";
@@ -1342,10 +1342,8 @@ const pickSpeedTest = (mode: number) => {
     titleTestOpen.value = false;
     speedTest(mode, true);
 };
-// 测速菜单的四张方卡：图标、名字和它到底测什么。
-const SPEED_ICONS: Record<number, Component> = {
-    0: ClockFilled, 2: SparklesFilled, 3: Download3Filled, 4: BadgeCheckFilled,
-};
+// 测速菜单的四张卡：名字和它到底测什么。四枚图标撤掉了——同一排的标题栏上
+// 已经各有各的记号，卡里再放一遍只是重复。
 const SPEED_HINTS: Record<number, string> = {
     0: 'speed.latencyHint', 2: 'speed.fullHint', 3: 'speed.downloadHint', 4: 'speed.purityHint',
 };
@@ -2236,7 +2234,9 @@ onBeforeUnmount(() => {
                         :title="t('btn.testGroup')"
                         :aria-label="t('btn.testGroup')"
                         @click="titleTestOpen = !titleTestOpen">
-                    <GaugeFilled class="ic"/>
+                    <!-- 测速用闪电，仪表盘留给网格视图里的「延迟」排序：两枚表盘并排
+                         在同一行时，按错的那一下会真的跑一次测速。 -->
+                    <FlashFilled class="ic"/>
                 </button>
                 <div v-if="titleTestOpen" class="egress-menu titlebar-menu" role="menu"
                      ref="titleTestMenuEl"
@@ -2245,7 +2245,6 @@ onBeforeUnmount(() => {
                             :title="t(SPEED_HINTS[m.mode])"
                             @mousedown.left.prevent="pickSpeedTest(m.mode)"
                             @click="pickSpeedTest(m.mode)">
-                        <component :is="SPEED_ICONS[m.mode]" class="ic"/>
                         <b>{{ t(m.key) }}</b>
                     </button>
                 </div>
@@ -2298,16 +2297,19 @@ onBeforeUnmount(() => {
                  two places, and the headers are already the right place there). -->
             <div v-if="listView === 'grid'" class="rd-toggle titlebar-sort" role="group"
                  :aria-label="`${t('col.speedDown')} / ${t('col.latency')}`">
+                <!-- 两格写词不写图：同一排里已经有闪电（测速）、向下箭头（拉取订阅）
+                     与表盘（测速菜单里的延迟），再挑任何"速度/延迟"类图标都会撞形，
+                     按错一下真的会去排序或测速。写词与旁边的"舒适/紧凑"同组同风格。 -->
                 <button :class="{on: sort?.key === 'downSpeed'}"
                         :title="t('col.speedDown')" :aria-label="t('col.speedDown')"
                         @click="sortBy('downSpeed')">
-                    <FlashFilled class="ic"/>
+                    {{ t('rd.sortSpeed') }}
                     <span v-if="sort?.key === 'downSpeed'" class="sort-dir">{{ sort.dir < 0 ? '↓' : '↑' }}</span>
                 </button>
                 <button :class="{on: sort?.key === 'latency'}"
                         :title="t('col.latency')" :aria-label="t('col.latency')"
                         @click="sortBy('latency')">
-                    <ClockFilled class="ic"/>
+                    {{ t('rd.sortLatency') }}
                     <span v-if="sort?.key === 'latency'" class="sort-dir">{{ sort.dir < 0 ? '↓' : '↑' }}</span>
                 </button>
             </div>

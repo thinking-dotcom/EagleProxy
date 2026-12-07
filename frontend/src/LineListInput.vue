@@ -4,13 +4,13 @@ import {t} from "./i18n";
 import {fieldLabel} from "./lib/jsonform";
 import {AddFilled, CloseFilled} from './lib/icons';
 
-// A value that is a list of lines, edited as a table of rows.
+// A value that is a list of lines, edited as a grid of cards.
 //
 // Two things the textarea this replaces could not say. Where one identifier ended and the
-// next began was a newline in a block of text, and the row number — which is what the
-// order means, because the fetcher tries these in order until one is accepted (see
-// netx.UserAgents) — was something to be counted. So the number is a column, and a line
-// separates the rows.
+// next began was a newline in a block of text, and the number — which is what the order
+// means, because the fetcher tries these in order until one is accepted (see
+// netx.UserAgents) — was something to be counted. So each card carries its number, and
+// the grid is what separates one entry from the next.
 //
 // The rows are held as local state rather than read back off the string every time: a
 // trailing blank line is dropped when a value is first read (a file that ended in a
@@ -63,7 +63,10 @@ const delRow = (i: number) => {
 
 <template>
     <div class="ltable">
-        <div class="ltable-row" v-for="(row, i) in rows" :key="row.id">
+        <!-- 一条一张卡：编号仍是顺序（取用时按这个顺序试），值在卡里直接改，✕ 在卡的
+             右端。卡比行表格多占了高度，却能让长 UA 各自成块——一列窄行里它们只能被
+             截断，而这里换行或悬停看全都能交代清楚。 -->
+        <div class="ltable-card" v-for="(row, i) in rows" :key="row.id">
             <span class="ltable-n">{{ i + 1 }}</span>
             <input :value="row.text"
                    :aria-label="`${fieldLabel(props.fieldKey)} ${i + 1}`"
@@ -74,8 +77,7 @@ const delRow = (i: number) => {
                 <CloseFilled class="ic"/>
             </button>
         </div>
-        <!-- The row that is not there yet. A button rather than a blank last row, so the
-             count of identifiers on screen is the count in the file. -->
+        <!-- 还没写的那一张。按钮而不是空卡，屏幕上的张数就是文件里的条数。 -->
         <button type="button" class="ltable-add" @click="addRow">
             <AddFilled class="ic"/>{{ t('btn.add') }}
         </button>

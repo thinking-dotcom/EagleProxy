@@ -20,6 +20,7 @@
     "ruleset.downloaded": "{0} بارگیری شد",
     "ruleset.downloadedAll": "{0} مجموعه قانون بارگیری شد",
     "ruleset.nothingMissing": "چیزی غایب نیست",
+    "ruleset.noUpdates": "چیزی برای به‌روزرسانی نیست",
     "ruleset.removed": "نسخه محلی {0} برداشته شد",
     "ruleset.imported": "{0} مجموعه قانون درون‌ریزی شد",
     "dlg.rsAdd.files": "{0} پرونده برگزیده شد",

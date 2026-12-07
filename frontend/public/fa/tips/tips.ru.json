@@ -20,6 +20,7 @@
     "ruleset.downloaded": "Загружен {0}",
     "ruleset.downloadedAll": "Загружено наборов правил: {0}",
     "ruleset.nothingMissing": "Недостающих нет",
+    "ruleset.noUpdates": "Обновлять нечего",
     "ruleset.removed": "Убрана местная копия {0}",
     "ruleset.imported": "Импортировано наборов правил: {0}",
     "dlg.rsAdd.files": "Выбрано файлов: {0}",

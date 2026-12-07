@@ -53,7 +53,7 @@ import TunCard from "./settings/TunCard.vue";
 import RoutingCard from "./settings/RoutingCard.vue";
 import DnsCard from "./settings/DnsCard.vue";
 import RuleSetsCard from "./settings/RuleSetsCard.vue";
-import {BookmarksFilled, EarthFilled, FolderOpenFilled, GaugeFilled, KeyboardFilled, LayersFilled, NetworkFilled, PluginFilled, RouteFilled, Settings3Filled, TerminalBoxFilled} from '../lib/icons';
+import {BookmarksFilled, CodeFilled, EarthFilled, FolderOpenFilled, GaugeFilled, KeyboardFilled, LayersFilled, NetworkFilled, PluginFilled, RouteFilled, Settings3Filled, TerminalBoxFilled} from '../lib/icons';
 
 // React -> Vue 迁移说明：
 // - onClose/notify/onLanguage 改为事件（close/notify/language）；
@@ -415,17 +415,14 @@ const refreshRuleSets = async () => {
     }
 };
 
-const downloadRuleSet = async (tag?: string) => {
+// One tag at a time: the card-level "download everything missing" row is gone, and
+// every entry that used to feed it (a category bar, a row) names its own tag.
+const downloadRuleSet = async (tag: string) => {
     if (rsBusy.value) return;
     rsBusy.value = true;
     try {
-        if (tag) {
-            await API.DownloadRuleSet(tag);
-            emit('notify', tip('ruleset.downloaded', tag));
-        } else {
-            const n = await API.DownloadMissingRuleSets();
-            emit('notify', n > 0 ? tip('ruleset.downloadedAll', n) : tip('ruleset.nothingMissing'));
-        }
+        await API.DownloadRuleSet(tag);
+        emit('notify', tip('ruleset.downloaded', tag));
         await refreshRuleSets();
     } catch (e) {
         emit('notify', errText(e), 'err');
@@ -434,16 +431,17 @@ const downloadRuleSet = async (tag?: string) => {
     }
 };
 
-// 一个分类的一键下载：该分类里未下载的、以及上游有新版本的，逐个下载；
-// 都齐备时说一声“没有缺失”。
-const downloadRuleSetCat = async (key: string) => {
+// 一个分类的一键动作：missing 只拉没下载的，update 只拉上游有新版本的。
+// 两件事分开，按钮上写的字才和按下之后发生的事一致——原来一个"下载"按钮
+// 同时干这两件事，手上只有旧版本时它也在说"下载"，读起来像文件不存在。
+const downloadRuleSetCat = async (key: string, mode: 'missing' | 'update' = 'missing') => {
     if (rsBusy.value) return;
     const tags = ruleSets.value
         .filter(rs => rsCategoryOf(rs).key === key)
-        .filter(rs => !rs.local || rsUpdates.value[rs.tag])
+        .filter(rs => mode === 'update' ? (rs.local && rsUpdates.value[rs.tag]) : !rs.local)
         .map(rs => rs.tag);
     if (tags.length === 0) {
-        emit('notify', tip('ruleset.nothingMissing'));
+        emit('notify', tip(mode === 'update' ? 'ruleset.noUpdates' : 'ruleset.nothingMissing'));
         return;
     }
     rsBusy.value = true;
@@ -1115,6 +1113,7 @@ const NAV_ICONS: Record<string, Component> = {
     'settings.group.tun': NetworkFilled,
     'settings.group.routing': RouteFilled,
     'settings.group.dns': EarthFilled,
+    'settings.group.customdns': CodeFilled,
     'settings.group.rulesets': LayersFilled,
     'settings.group.inbound': PluginFilled,
     'settings.group.subs': BookmarksFilled,
@@ -1122,6 +1121,11 @@ const NAV_ICONS: Record<string, Component> = {
     'settings.group.test': GaugeFilled,
     'settings.group.hotkeys': KeyboardFilled,
 };
+
+// Placeholder cells under the last real entry: enough to reach the bottom of the
+// tallest dock this panel opens at (20 rows of ~62px), clipped by the list when the
+// window is shorter.
+const NAV_FILLERS = 100;
 
 let slideRestored = false;
 watch([obj, navTitles, () => props.focus], () => {
@@ -1274,6 +1278,11 @@ const onDataDirKey = (e: KeyboardEvent) => {
     if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
 };
 const openDataDir = () => { void API.OpenDataDir(); };
+// 一张卡自己的目录：国家卡是它自己的文件夹（CN/US…），"其它规则"是 misc。
+// 后端会先建目录再打开——没下载过任何规则的国家还没有这个文件夹。
+const openRuleSetFolder = (code: string) => {
+    void API.OpenRuleSetFolder(code ?? '').catch((e: unknown) => emit('notify', errText(e), 'err'));
+};
 const setExtraCore = (k: string, e: Event) => {
     extraCores.value = {...extraCores.value, [k]: (e.target as HTMLInputElement).value};
 };
@@ -1471,6 +1480,10 @@ const onPortInput = (e: Event) => {
                             {{ t(title) }}
                         </button>
                     </template>
+                    <!-- 表格的剩余单元：入口只有两排，底下的空白也画成格子，表格就不会在
+                         半腰断掉。数量固定，多出来的由列表自己的 overflow 裁掉（见
+                         .set-nav-fill）——按高度动态算，就要在每次窗口改变时重排一遍。 -->
+                    <div v-for="n in NAV_FILLERS" :key="`fill-${n}`" class="set-nav-fill" aria-hidden="true"/>
                 </div>
             </nav>
             <div class="set-cards">
@@ -1734,6 +1747,18 @@ const onPortInput = (e: Event) => {
                     <div v-else class="hint">{{ t('common.loading') }}</div>
                 </div>
 
+                <!-- 自定义 DNS：单独一页。同一个卡片组件，custom 模式只画面板本身
+                     （常开），解析器目录与开关留在 DNS 解析页。 -->
+                <div v-bind="slideOf('settings.group.customdns')">
+                    <DnsCard v-if="routeForm" mode="custom"
+                             :form="routeForm" :latency="dnsLatency" :node-on="nodeOn" :scale="uiScale"
+                             :lang-tick="langTick"
+                             :publish-dns-latency="onDnsLatency"
+                             @edit="editRoute" @edit-flag="editRouteFlag"
+                             @notify="(msg, kind) => emit('notify', msg, kind)"/>
+                    <div v-else class="hint">{{ t('common.loading') }}</div>
+                </div>
+
                 <!-- Rule sets: what the routing profile refers to, and what is on disk. A card
                     of its own because this is the one part of routing whose failure is
                     silent — a .srs that never downloads is a rule that never matches, and
@@ -1747,7 +1772,7 @@ const onPortInput = (e: Event) => {
                                   :rs-add="rsAdd" :rs-country="rsCountry"
                                   @update:rs-country="rsCountry = $event"
                                   @cancel-add="rsAdd = null" @confirm-add="importRuleSets"
-                                  @download-all="downloadRuleSet()" @open-dir="openDataDir"
+                                  @open-cat="openRuleSetFolder"
                                   @add-cat="pickRuleSetFiles('')"/>
                 </div>
                 <!-- The raw settings object, split into the subjects it contains rather than

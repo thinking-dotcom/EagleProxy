@@ -32,8 +32,9 @@ type LANState struct {
 }
 
 // SetLANShare toggles LAN sharing: with it on, the mixed inbound listens on every
-// interface (0.0.0.0) instead of the loopback only, so a phone on the same Wi-Fi can
-// be pointed at this machine's LAN address and the inbound port.
+// interface ("::", which every platform this ships on binds dual-stack) instead of the
+// loopback only, so a phone on the same Wi-Fi can be pointed at this machine's LAN
+// address and the inbound port.
 //
 // The flag lives on the setting and the listen address is read by the config builder
 // at build time, so a change reaches the port only through a rebuilt config: the
@@ -42,10 +43,12 @@ type LANState struct {
 // failed restart leaves the flag on with the error to answer for it (the next start
 // picks it up either way).
 //
-// Taken in the same order the mode switches keep (startStopMu outermost, applyMu
-// inside — see SetVPNMode): the restart walks the same stop+start path a mode switch
-// does, and both guards are what keep a settings save or a hotkey from landing
-// between the flag's write and the restart.
+// The work is done under setLANShareLocked, in the same order the mode switches keep
+// (startStopMu outermost, applyMu inside — see SetVPNMode): the restart walks the same
+// stop+start path a mode switch does, and both guards are what keep a settings save or
+// a hotkey from landing between the flag's write and the restart. The state that comes
+// back is read after both are released: lanState dials the port, and a dial is not
+// something a switch seat should be held across.
 func (a *App) SetLANShare(on bool) (*LANState, error) {
 	if err := a.setLANShareLocked(on); err != nil {
 		return nil, err

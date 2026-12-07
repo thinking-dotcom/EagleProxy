@@ -214,6 +214,10 @@ export function OpenDataDir() {
   return window['go']['main']['App']['OpenDataDir']();
 }
 
+export function OpenRuleSetFolder(arg1) {
+  return window['go']['main']['App']['OpenRuleSetFolder'](arg1);
+}
+
 export function OpenURL(arg1) {
   return window['go']['main']['App']['OpenURL'](arg1);
 }

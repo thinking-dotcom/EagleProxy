@@ -3,6 +3,7 @@ package main
 import (
 	"eagle/internal/configbuilder"
 	"eagle/internal/core"
+	"eagle/internal/util"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -142,6 +143,26 @@ func ruleSetFolder(tag, note string) string {
 		return strings.ToUpper(m[1])
 	}
 	return "misc"
+}
+
+// OpenRuleSetFolder opens the folder one category's files are filed in: the country
+// folder for a country (CN, US…), and misc for the rules that bite everywhere. The
+// folder is created first — a country nothing has been downloaded for yet has none,
+// and a file manager opening a path that is not there is an error box with nothing in
+// it to explain itself.
+func (a *App) OpenRuleSetFolder(country string) error {
+	if a.curSetting() == nil {
+		return fmt.Errorf("backend not initialised")
+	}
+	folder := "misc"
+	if c := strings.TrimSpace(country); ruleSetCountryCode.MatchString(c) {
+		folder = strings.ToUpper(c)
+	}
+	dir := filepath.Join(a.curSetting().RuleSetDir(), folder)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	return util.OpenPath(dir)
 }
 
 // ruleSetFile stats a tag's local copy wherever it is filed — the flat seat or a

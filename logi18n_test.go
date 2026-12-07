@@ -13,7 +13,7 @@ func TestMatchLogT(t *testing.T) {
 		params []string
 	}{
 		{"[hotkey] 未注册: Ctrl+Alt+T", "hotkey.refused", []string{"Ctrl+Alt+T"}},
-		{"核心意外退出，正在自动重启…", "core.crashRestart", nil},
+		{"核心意外退出，正在自动重启", "core.crashRestart", nil},
 		{"[dns] 系统 侧解析路径已预热", "dns.warmed", []string{"系统"}},
 		{">>> 定时更新订阅: 一毛机场", "sub.autoUpdate", []string{"一毛机场"}},
 		{"定时更新失败 (一毛机场): Get \"https://x\": dial tcp: refused", "sub.autoUpdateFail",

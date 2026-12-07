@@ -192,6 +192,11 @@ type App struct {
 	// tray's own quit has already been through it (see QuitApp), and the second pass
 	// would stop what is already stopped and sweep the front-ends again for nothing.
 	shutdownOnce sync.Once
+	// cfgUnreadable says app.json was there but could not be read this session — a share
+	// conflict, a scanner holding it, a permission. It is the reader's only record of
+	// where their library lives, so the first write sets it aside under a timestamped
+	// name instead of writing the defaults over it (see saveAppConfig).
+	cfgUnreadable atomic.Bool
 	// tunFrontMu serialises bringing the front-end up. Two things can ask for it at the
 	// same time now — the capture a mode switch brings up, and the start of a node — and
 	// without this the second would find no pid, conclude that nothing is running, and
@@ -585,16 +590,20 @@ func (a *App) startup(ctx context.Context) {
 	// The window's caption icon is dealt with in domReady rather than here: at this
 	// point the window does not exist yet, so there would be nothing to talk to.
 	cfgRead, cfgUnreadable := a.loadAppConfig()
+	// Carried on the app, not just in this function: the path setters can ask to save
+	// app.json much later, and they are the ones that would write the defaults over a
+	// file that was only locked rather than lost.
+	a.cfgUnreadable.Store(cfgUnreadable)
 	// The log folder is decided and created before anything writes: the log
 	// store, the core's own log and the crash record all name it, and a folder
 	// that appears later is a folder the first lines went missing from.
 	a.setupLogDir()
-	// A file that was there but could not be read is kept under its own name
-	// before the defaults are written: it is the reader's only record of where
-	// the library lives, and one torn write used to leave the app pointing at an
-	// empty default folder with the real one still on disk and nothing naming it.
-	// Renamed rather than left in place so that the save below can do its job
-	// (the log folder is recorded here for the resident server).
+	// A file that is there but will not parse is a torn write: it is set aside as
+	// .corrupt before the defaults are written, so the reader's only record of where
+	// the library lives is still on disk in a form someone can look into, while the
+	// save below can do its job (the log folder is recorded here for the resident
+	// server). A file that could not be read at all is a different case and is left
+	// alone — see cfgUnreadable above and saveAppConfig.
 	if !cfgRead && !cfgUnreadable {
 		if _, err := os.Stat(appConfigPath()); err == nil {
 			corrupt := appConfigPath() + ".corrupt"
@@ -611,8 +620,8 @@ func (a *App) startup(ctx context.Context) {
 	// reader's only record of where their library lives, over a transient failure.
 	if cfgUnreadable {
 		println("app.json could not be read just now; left as it is")
-	} else {
-		a.saveAppConfig()
+	} else if err := a.saveAppConfig(); err != nil {
+		println("app.json could not be written:", err.Error())
 	}
 	// The external cores' configs from previous sessions, out of the way before
 	// anything can start a core: written per start, read once at that core's own
@@ -743,7 +752,7 @@ func (a *App) applyPendingTun() {
 		a.logf("[vpn] 已取消待处理的 TUN 请求：本次运行没有管理员权限")
 		// Worth saying out loud: the user asked for TUN one consent dialog ago and
 		// this launch came back without the token, so nothing was enabled.
-		a.notifyMessage("TUN 模式开启失败：需要管理员权限，当前直连", true)
+		a.notifyMessage("TUN 开启失败：未获得管理员权限，当前为直连", true)
 		return
 	}
 	if profile != core.StoppedID && a.curMgr().GetProfile(profile) != nil {
@@ -759,7 +768,7 @@ func (a *App) applyPendingTun() {
 		a.startStopMu.Lock()
 		settled := func(ferr error) {
 			if ferr == nil {
-				a.notifyMessage("TUN 模式已开启，节点已重启生效")
+				a.notifyMessage("TUN 已开启，节点已重启并应用新配置")
 				return
 			}
 			// The same undo the failure branch below keeps, minus the log
@@ -791,16 +800,16 @@ func (a *App) applyPendingTun() {
 		// UAC prompt has not captured anything yet; the completion that follows
 		// says the rest.
 		if a.tunFrontAwaiting.Swap(false) {
-			a.notifyMessage("正在等待管理员授权，确认后自动接管 TUN…")
+			a.notifyMessage("正在等待管理员授权，确认后将自动接管 TUN")
 			return
 		}
-		a.notifyMessage("TUN 模式已开启，节点已重启生效")
+		a.notifyMessage("TUN 已开启，节点已重启并应用新配置")
 		return
 	}
 	// The profile the request was made for is gone, and 节点先行 has no
 	// capture to offer without one. Said in the handover's own words, which
 	// is the message this path exists to deliver across the restart.
-	a.notifyMessage("请先选择并启动一个节点，再开启 TUN 模式", true)
+	a.notifyMessage("请先启动一个节点，再开启 TUN", true)
 }
 
 // subUpdateLoop is the app's subscription timer, and the only one: it auto-updates a

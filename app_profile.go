@@ -463,7 +463,7 @@ func (a *App) stopVPN() error {
 		// reader who is in the middle of starting one is worse than saying nothing.
 		a.logf("<<< stopped main core (tun front-end kept)")
 		if a.curSetting() != nil && a.curSetting().VPNMode() {
-			a.notifyMessage("节点已停止，TUN 网卡保持")
+			a.notifyMessage("节点已停止，TUN 网卡保持开启")
 		} else {
 			// A mode switch to system proxy tears its own adapter down right after
 			// the restart lands (see SetSystemProxyMode) — from this line's point

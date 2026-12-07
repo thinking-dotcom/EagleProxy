@@ -55,9 +55,11 @@ function compileLogTpl(tpl: string): RegExp {
     return new RegExp(src + '$', 's');
 }
 
-// loadLogTemplates fetches the table once. Until it lands (or if it fails) a
-// line is shown as it was written, which is the Chinese text — readable, if
-// untranslated.
+// loadLogTemplates fetches the table, at most LOG_TPLS_MAX_TRIES times per session.
+// Until it lands (or while every attempt fails) a line is shown as it was written,
+// which is the Chinese text — readable, if untranslated. A failed fetch is asked
+// again by the next line to be drawn (see renderLogMsg), which is what keeps one
+// early failure from leaving the panel in Chinese for the rest of the run.
 export function loadLogTemplates(): Promise<void> {
     if (logTplsLoading) return logTplsLoading;
     logTplsLoading = API.LogTemplates()

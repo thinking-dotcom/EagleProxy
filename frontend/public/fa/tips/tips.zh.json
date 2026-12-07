@@ -20,6 +20,7 @@
     "ruleset.downloaded": "已下载 {0}",
     "ruleset.downloadedAll": "已下载 {0} 个规则集",
     "ruleset.nothingMissing": "没有缺失的规则集",
+    "ruleset.noUpdates": "没有可更新的规则集",
     "ruleset.removed": "已删除 {0} 的本地副本",
     "ruleset.imported": "已导入 {0} 个规则集",
     "dlg.rsAdd.files": "已选择 {0} 个文件",

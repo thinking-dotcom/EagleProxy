@@ -114,6 +114,8 @@ export function MoveProfile(arg1:number,arg2:number):Promise<void>;
 
 export function OpenDataDir():Promise<void>;
 
+export function OpenRuleSetFolder(arg1:string):Promise<void>;
+
 export function OpenURL(arg1:string):Promise<void>;
 
 export function PickCoreFile():Promise<string>;

@@ -202,12 +202,8 @@ export function textToArray(text: string, sample: Json[] | undefined): Json[] | 
         const nums = parts.map(p => Number(p));
         return nums.some(n => Number.isNaN(n)) ? null : nums;
     }
-    // A list whose elements carry spaces of their own (" a ") must not lose them to a
-    // keystroke somewhere else in the field: entries that match the ones they stand in
-    // for, apart from those spaces, are written back exactly as they were.
-    if (sample && sample.length === parts.length
-        && sample.every((x, i) => typeof x === 'string' && String(x).trim() === parts[i])) {
-        return sample;
-    }
+    // Entries are trimmed as they are typed, and nothing is written back from the sample:
+    // handing the old entries back made trimming an entry impossible (the text reverted
+    // on blur), so a list that lost its surrounding spaces stays as the reader wrote it.
     return parts;
 }

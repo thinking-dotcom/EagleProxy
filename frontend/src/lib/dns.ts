@@ -246,44 +246,6 @@ export const DIRECT_DNS_PRESETS: DnsPreset[] = [
     ...addressPresets(DNS_CN_SECURE, 'routing.dnsGroup.secure'),
 ];
 
-// What the 自定义 DNS 配置 box is filled with when the reader asks for a starting point.
-//
-// Not an illustration but the shape the builder itself produces for the three fields above it
-// (see buildDNS in the Go side), with everything that cannot be left out kept in. `dns-direct`
-// is the tag the route's own fallback resolver points at, so a hand-written section without
-// it is a config the core will not start on. `dns-local` is the one the other two resolve
-// their own hostnames through. There is no `final` key: this core reads the *order* of
-// `servers`, the first being the default for names no rule matched, which is how 兜底解析 is
-// expressed — and an unknown key here is a startup failure rather than a warning.
-export const DNS_OBJECT_TEMPLATE = `{
-  "servers": [
-    {
-      "tag": "dns-remote",
-      "type": "https",
-      "server": "dns.google",
-      "path": "/dns-query",
-      "detour": "proxy",
-      "domain_resolver": "dns-local"
-    },
-    {
-      "tag": "dns-direct",
-      "type": "https",
-      "server": "doh.pub",
-      "path": "/dns-query",
-      "domain_resolver": "dns-local"
-    },
-    {
-      "tag": "dns-local",
-      "type": "local"
-    }
-  ],
-  "rules": [
-    {
-      "domain_suffix": ["cn"],
-      "server": "dns-direct"
-    }
-  ]
-}`;
 
 // The visual half of that box: its `servers`, as rows that can be added, changed and removed
 // without knowing what the keys are called. The rules are deliberately not here — a rule's
@@ -303,6 +265,10 @@ export type DnsServerRow = {
     path: string;
     detour: string;
     resolver: string;
+    // fakeip 自己造地址，靠这两个网段；没有它们核心直接拒绝启动（"at least one of
+    // inet4_range or inet6_range must be set"）。空串表示"用默认网段"。
+    range4: string;
+    range6: string;
 };
 
 // The types a dns server can be, in the vocabulary the config builder reads addresses in (see
@@ -312,6 +278,105 @@ export type DnsServerRow = {
 // address, the builder fell back to writing the reader's own, and `{"type":"h2"}` took the
 // whole profile down with it.
 export const DNS_SERVER_TYPES = ['https', 'h3', 'tls', 'quic', 'udp', 'tcp', 'local', 'fakeip'];
+
+// fakeip 的默认网段：sing-box 要求 inet4_range 与 inet6_range 至少写一个，而一个不
+// 带网段的 fakeip 服务器会让整份配置起不来。
+export const DNS_FAKEIP_RANGE = '198.18.0.0/15';
+
+// --- DNS 规则 ---------------------------------------------------------------
+// 一条规则在配置里长这样：{"domain_suffix": ["x.com"], "server": "dns-remote"} 或
+// {"query_type": [32, 33], "action": "reject"}。行编辑器只认这几种匹配键与两种去向
+// （某个服务器、reject）；带别的字段的规则原样保留——看不懂的东西不替读者改写。
+export type DnsRuleRow = {
+    raw: Record<string, unknown>;
+    // 匹配键；'' 表示这条规则不是这里能编辑的形状，整条原样保留。
+    kind: string;
+    // 值按空白或逗号分开书写，写回时成为数组（query_type 变成数字）。
+    values: string;
+    // 服务器 tag，或 'reject'。
+    target: string;
+};
+
+export const DNS_RULE_KINDS = ['domain_suffix', 'domain_keyword', 'domain', 'rule_set', 'query_type'];
+
+const ruleKindOf = (raw: Record<string, unknown>): string =>
+    DNS_RULE_KINDS.find(k => k in raw) ?? '';
+
+const ruleValuesText = (v: unknown): string => {
+    if (Array.isArray(v)) return v.map(x => String(x)).join(' ');
+    if (v === undefined || v === null) return '';
+    return String(v);
+};
+
+export function dnsRuleToRow(rule: unknown): DnsRuleRow {
+    const raw = (rule && typeof rule === 'object' && !Array.isArray(rule))
+        ? {...rule as Record<string, unknown>} : {};
+    const kind = ruleKindOf(raw);
+    if (kind === '') return {raw, kind, values: '', target: ''};
+    return {
+        raw,
+        kind,
+        values: ruleValuesText(raw[kind]),
+        target: raw.action === 'reject' ? 'reject' : String(raw.server ?? ''),
+    };
+}
+
+// query_type 的两种写法：IANA 的数字编号，与它的助记符（A / AAAA / SRV…）。sing-box
+// 都认，而读者手里抄来的片段两种都有，所以这一格两种都收，写进 JSON 时统一成数字。
+export const DNS_QTYPE_CODES: Record<string, number> = {
+    A: 1, NS: 2, CNAME: 5, SOA: 6, PTR: 12, HINFO: 13, MX: 15, TXT: 16,
+    AAAA: 28, SRV: 33, NAPTR: 35, OPT: 41, DS: 43, RRSIG: 46, NSEC: 47,
+    DNSKEY: 48, SVCB: 64, HTTPS: 65, ANY: 255,
+};
+
+// 一格里可以写 "1 28"、"A AAAA" 或两者混写。认不出的词不写进规则——宁可让这一行
+// 少匹配一种类型，也不要把一个 NaN 或一个空数组写进配置（空数组的规则什么都不匹配，
+// 而且没有任何提示）。
+export function parseQueryTypes(text: string): {values: number[]; unknown: string[]} {
+    const values: number[] = [];
+    const unknown: string[] = [];
+    for (const raw of text.split(/[\s,]+/)) {
+        const token = raw.trim();
+        if (token === '') continue;
+        if (/^[0-9]+$/.test(token)) {
+            const n = Number(token);
+            // 0–65535 是核心认的范围：更大的值会让整份配置在 decode 阶段失败
+            // （实测 99999 → "unknown DNS query type"），所以按"认不出"处理。
+            if (n > 65535) {
+                if (!unknown.includes(token)) unknown.push(token);
+                continue;
+            }
+            if (!values.includes(n)) values.push(n);
+            continue;
+        }
+        const code = DNS_QTYPE_CODES[token.toUpperCase()];
+        if (code === undefined) {
+            if (!unknown.includes(token)) unknown.push(token);
+            continue;
+        }
+        if (!values.includes(code)) values.push(code);
+    }
+    return {values, unknown};
+}
+
+// 只动这条规则自己认识的那几个键；其余键（inbound、策略、logical …）不动。
+export function dnsRowToRule(row: DnsRuleRow): Record<string, unknown> {
+    if (row.kind === '') return {...row.raw};
+    const out: Record<string, unknown> = {...row.raw};
+    DNS_RULE_KINDS.forEach(k => delete out[k]);
+    delete out.action;
+    delete out.server;
+    const parts = row.values.split(/[\s,]+/).map(x => x.trim()).filter(x => x !== '');
+    if (row.kind === 'query_type') {
+        const {values} = parseQueryTypes(row.values);
+        out[row.kind] = values.length === 1 ? values[0] : values;
+    } else {
+        out[row.kind] = parts;
+    }
+    if (row.target === 'reject') out.action = 'reject';
+    else if (row.target !== '') out.server = row.target;
+    return out;
+}
 
 // The two that answer by themselves: they take no address, no path, no detour and nothing to
 // resolve their own name with.
@@ -329,24 +394,24 @@ const portOf = (s: unknown) => {
     return p >= 1 && p <= 65535 ? p : 0;
 };
 
-// Whether an address carries something after its colon that is not a port. The card
-// reads this before it writes a row: an address written whole ("server":
+// Whether an address carries something after its colon that is not a port — the shape
+// the card warns about beside the rows. An address written whole ("server":
 // "1.2.3.4:99999") is one the core refuses to start on, with nothing on screen to say
-// why. A colon with nothing after it is no port and no problem.
+// why. A colon with nothing after it counts as bad too: "1.2.3.4:" is not an address
+// either, and dnsRowToServer would write it whole. A URL is not an address at all.
 export function dnsAddrPortBad(addr: string): boolean {
     const host = addr.trim();
+    if (host.includes('://')) return true;      // a URL is not a server address
     if (host.startsWith('[')) {
         const end = host.indexOf(']');
         if (end < 0) return false;
         const rest = host.slice(end + 1);
         if (rest === '') return false;
         if (!rest.startsWith(':')) return true;
-        const p = rest.slice(1);
-        return p !== '' && portOf(p) === 0;
+        return portOf(rest.slice(1)) === 0;
     }
     if ((host.match(/:/g) ?? []).length !== 1) return false;
-    const suffix = host.slice(host.indexOf(':') + 1);
-    return suffix !== '' && portOf(suffix) === 0;
+    return portOf(host.slice(host.indexOf(':') + 1)) === 0;
 }
 
 // A server object as a row. The port rides inside the address, which is how the rest of this
@@ -369,6 +434,8 @@ export function dnsServerToRow(server: unknown): DnsServerRow {
         path: String(raw.path ?? ''),
         detour: String(raw.detour ?? ''),
         resolver: String(raw.domain_resolver ?? ''),
+        range4: String(raw.inet4_range ?? ''),
+        range6: String(raw.inet6_range ?? ''),
     };
 }
 
@@ -378,11 +445,20 @@ export function dnsServerToRow(server: unknown): DnsServerRow {
 export function dnsRowToServer(row: DnsServerRow): Record<string, unknown> {
     const out: Record<string, unknown> = {...row.raw, type: row.type};
     const drop = (...keys: string[]) => keys.forEach(k => delete out[k]);
+    // 网段只属于 fakeip：换了类型还留着它，就是给别的服务器一个它读不懂的字段。
+    if (row.type !== 'fakeip') drop('inet4_range', 'inet6_range');
     // An empty tag is dropped for the same reason as an empty address: a tag is a name, and a
     // name of nothing is not one. A server nothing refers to may have none at all.
     if (row.tag.trim() === '') drop('tag'); else out.tag = row.tag.trim();
     if (dnsTypeResolvesItself(row.type)) {
         drop('server', 'server_port', 'path', 'detour', 'domain_resolver');
+        if (row.type === 'fakeip') {
+            const r4 = row.range4.trim() || DNS_FAKEIP_RANGE;
+            out.inet4_range = r4;
+            const r6 = row.range6.trim();
+            if (r6 === '') delete out.inet6_range;
+            else out.inet6_range = r6;
+        }
         return out;
     }
     let host = row.addr.trim();
