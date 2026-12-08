@@ -1,6 +1,7 @@
 package main
 
 import (
+	"eagle/internal/netproxy"
 	"eagle/internal/tunserv"
 	"eagle/internal/update"
 	"eagle/internal/util"
@@ -420,14 +421,12 @@ func (a *App) DownloadUpdate() error {
 			runtime.EventsEmit(a.curCtx(), "update:progress", done, total)
 		})
 	}
-	// Two roads, tried in order: the acceleration mirror first — from this side
-	// of the CDN the direct link is throttled to a trickle or refused outright,
-	// and waiting out its connect timeout before trying the mirror was the
-	// slowest part of an update that was going to end on the mirror anyway. The
-	// mirror speaks the same Range protocol, so the segmented download works
-	// over it identically. The direct link is the fallback, for a mirror that
-	// rots or throttles in its turn; a failure of both is reported with both
-	// words, and the release page remains, which always works.
+	// Three roads, in the order that matches where the reader is: the project's
+	// Worker relay first (a mainland network can reach it when github.com is
+	// throttled or refused), the direct asset link next, and the old public
+	// mirror last. All of them speak Range, so the segmented download works the
+	// same over each. The relay URL is built here rather than kept from the
+	// release JSON, so the original address stays available for the fallbacks.
 	//
 	// The bytes are checked against the release's own sha256 when the API supplies
 	// one, so a mirror can only serve the file the release names. An older answer
@@ -435,18 +434,23 @@ func (a *App) DownloadUpdate() error {
 	// address alone, so it is skipped rather than used unverified.
 	hasDigest := strings.TrimSpace(asset.Digest) != ""
 	if !hasDigest {
-		a.logf("[update] 发布信息未提供 sha256 摘要，本次不使用镜像，仅从官方源下载")
+		a.logf("[update] 发布信息未提供 sha256 摘要，本次不使用第三方镜像")
 	}
-	err = dl(asset.URL)
+	downloadURL, relayed := netproxy.Wrap(asset.URL)
+	err = dl(downloadURL)
+	if err != nil && relayed {
+		a.logf("[update] Worker 中转下载失败，改走直连: " + err.Error())
+		err = dl(asset.URL)
+	}
 	if err != nil {
 		if !hasDigest {
 			runtime.EventsEmit(a.curCtx(), "update:progress", int64(-1), int64(0))
-			return fmt.Errorf("官方源下载失败，且发布信息没有摘要，未使用未经验证的镜像：%w", err)
+			return fmt.Errorf("更新下载失败（中转与直连均未成功，且发布信息没有摘要，未使用未经验证的镜像）：%w", err)
 		}
-		a.logf("[update] 官方源直连下载失败，改走加速镜像: " + err.Error())
+		a.logf("[update] 直连下载失败，改走加速镜像: " + err.Error())
 		if merr := dl(updateMirror + asset.URL); merr != nil {
 			runtime.EventsEmit(a.curCtx(), "update:progress", int64(-1), int64(0))
-			return fmt.Errorf("直连与镜像下载均失败：直连 %v；镜像 %v", err, merr)
+			return fmt.Errorf("中转、直连与镜像下载均失败：直连 %v；镜像 %v", err, merr)
 		}
 	}
 	doneSize := asset.Size

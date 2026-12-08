@@ -12,6 +12,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 
 	"eagle/internal/crashlog"
+	"eagle/internal/netproxy"
 	"eagle/internal/tray"
 	"eagle/internal/tunserv"
 	"eagle/internal/util"
@@ -129,6 +130,8 @@ func main() {
 		// program which never appears.
 		id += "-tun"
 	}
+
+	netproxy.SetBase(relayBase)
 
 	app := NewApp()
 

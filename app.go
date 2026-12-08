@@ -42,6 +42,17 @@ import (
 // the variable happens to have been left pointing.
 var updateRepo = "thinking-dotcom/EagleProxy"
 
+// relayBase is the Cloudflare Worker every update and subscription request goes
+// through first (see internal/netproxy and worker/). The relay is the default
+// road because both kinds of traffic leave for hosts a mainland network often
+// cannot reach; each caller falls back to the direct address when it fails, so a
+// relay that is down slows one request rather than breaking it.
+//
+// Overridable at build time the same way as updateRepo:
+//
+//	wails build -ldflags "-X main.relayBase=https://example.workers.dev"
+var relayBase = "https://eagle-down.overwall.cc.cd"
+
 // appVersion is this project's own release number, set at build time the same
 // way updateRepo is:
 //

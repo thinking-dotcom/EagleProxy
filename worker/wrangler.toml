@@ -1,0 +1,17 @@
+name = "eagle-relay"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[routes]]
+pattern = "eagle-down.overwall.cc.cd"
+custom_domain = true
+
+# Optional, set with `npx wrangler secret put GITHUB_TOKEN`:
+#   a public-repo read token lifts /releases from GitHub's anonymous 60/hour to
+#   5000/hour. Without it the app still works and falls back to a direct API call.
+#
+# Optional, set with `npx wrangler secret put TOKEN`:
+#   when present, every request must carry `x-eagle-token: <token>` (or ?token=).
+#   The app does not send one by default, so leave it unset unless the relay is
+#   being shared publicly.

@@ -7,7 +7,7 @@ import {
     CircleX, Clock, Cloud, Code, Copy, Download, Earth, Eraser, FileInput, FileOutput, Folder,
     FolderOpen, Gauge, Info, Keyboard, Layers, LayoutDashboard, Link, Link2, LoaderCircle, Network,
     PanelBottom, PanelBottomClose, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pause,
-    Pencil, Play, Plug, Plus, QrCode, RefreshCw, Route, Save, Server, Settings, Shield,
+    Palette, Pencil, Play, Plug, Plus, QrCode, RefreshCw, Route, Save, Server, Settings, Shield,
     Shuffle, Smartphone, Sparkles, Square, SquareTerminal, ThumbsUp, Trash, Trash2, Wifi, X, Zap,
 } from '@lucide/vue';
 
@@ -43,6 +43,9 @@ export const CodeFilled = mk(Code);
 export const CopyFilled = mk(Copy);
 export const DashboardFilled = mk(LayoutDashboard);
 export const GaugeFilled = mk(Gauge);
+// The theme button: a palette says "the look of the window", where the crescent
+// it replaced read as a dark-mode switch and changed meaning with the theme.
+export const PaletteFilled = mk(Palette);
 export const Delete2Filled = mk(Trash2);
 export const Delete3Filled = mk(Trash);
 export const Download3Filled = mk(Download);

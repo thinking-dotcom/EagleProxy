@@ -30,7 +30,7 @@ import {FolderFilled, FolderOpenFilled, AddFilled, RightFilled, PlayFilled, Stop
     Link3Filled, CodeFilled, QrcodeFilled, Delete2Filled,
     CloseFilled, Download3Filled, WifiFilled, EraserFilled, ShuffleFilled,
     ArrowRightFilled, ServerFilled,
-    LayoutRightbarCloseFilled, LayoutRightbarOpenFilled, FlashFilled} from "./lib/icons";
+    LayoutRightbarCloseFilled, LayoutRightbarOpenFilled, FlashFilled, PaletteFilled} from "./lib/icons";
 import {STOPPED} from "./composables/shared-consts";
 import {useLogs} from "./composables/useLogs";
 import {useConsoleDrag} from "./composables/useConsoleDrag";
@@ -2350,7 +2350,7 @@ onBeforeUnmount(() => {
             <button class="tb-btn panel-toggle" :title="t('rd.theme')" :aria-label="t('rd.theme')"
                     :aria-expanded="connOpen && connView === 'theme'"
                     @click="openPanel('theme')">
-                <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8z" stroke-linejoin="round"/></svg>
+                <PaletteFilled class="ic"/>
             </button>
             <button class="tb-btn panel-toggle" :title="t('rd.notif')" :aria-label="t('rd.notif')"
                     :aria-expanded="connOpen && connView === 'notif'"
