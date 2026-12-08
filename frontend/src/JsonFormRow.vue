@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {ref, watch} from 'vue';
-import {arrayToText, fieldHint, fieldLabel, fieldOptions, fieldPlaceholder, FIELD_OPTIONS, HOTKEY_KEY, isPlainObject, LINE_LIST_KEYS, LONG_KEYS, textToArray, type Json} from './lib/jsonform';
+import {arrayToText, fieldHint, fieldLabel, fieldOptions, fieldPlaceholder, FIELD_OPTIONS, HOTKEY_KEY, isPlainObject, LINE_LIST_KEYS, LONG_KEYS, NUMERIC_LIST_KEYS, textToArray, type Json} from './lib/jsonform';
 import HotkeyInput from './HotkeyInput.vue';
 import LineListInput from './LineListInput.vue';
 import JsonForm from './JsonForm.vue';
@@ -20,7 +20,8 @@ const emit = defineEmits<{
 
 const numDraft = ref<string | null>(null);
 const arrDraft = ref<string | null>(null);
-let arrNumeric = Array.isArray(props.v) && props.v.length > 0 && props.v.every(x => typeof x === 'number');
+let arrNumeric = NUMERIC_LIST_KEYS.has(props.k)
+    || (Array.isArray(props.v) && props.v.length > 0 && props.v.every(x => typeof x === 'number'));
 
 watch(() => props.v, v => {
     if (Array.isArray(v) && v.length > 0) {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -123,6 +124,11 @@ func (s *trafficStats) load() {
 	}
 	var hours []TrafficHour
 	if json.Unmarshal(data, &hours) != nil {
+		// Something is wrong with the file, and starting with an empty map means the
+		// next save would replace it — the history would be gone for good, which is
+		// the opposite of what this comment block promises. Keep the bytes under a
+		// name that says what they are; the chart starts empty either way.
+		_ = os.Rename(s.path, fmt.Sprintf("%s.corrupt-%d", s.path, time.Now().Unix()))
 		return
 	}
 	for i := range hours {

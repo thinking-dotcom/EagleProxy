@@ -115,7 +115,7 @@
 }
 
 .console-title {
-    font-size: 0.6875rem;
+    font-size: var(--fs-xs);
     color: var(--text-dim);
     text-transform: uppercase;
     letter-spacing: .08em;
@@ -153,7 +153,7 @@
     border-radius: 5px;
     color: var(--text-dim);
     font: inherit;
-    font-size: 0.75rem;
+    font-size: var(--fs-sm);
     white-space: nowrap;
     outline: none;
     cursor: pointer;
@@ -231,7 +231,7 @@
     background: none;
     color: var(--text);
     font: inherit;
-    font-size: 0.75rem;
+    font-size: var(--fs-sm);
     line-height: 1.45;
     text-align: left;
     white-space: nowrap;
@@ -267,7 +267,7 @@
    buttons hold nothing but the glyph. */
 .console-head .btn.icon-only .ic {
     margin-right: 0;
-    font-size: 0.75rem;
+    font-size: var(--fs-sm);
 }
 
 /* The filter as a column beside the log rather than a menu over it: every choice is
@@ -325,7 +325,7 @@
     border: 0;
     border-radius: 6px;
     color: var(--text);
-    font-size: 0.75rem;
+    font-size: var(--fs-sm);
     text-align: left;
     white-space: nowrap;
     cursor: pointer;
@@ -383,7 +383,7 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    font-size: 0.65625rem;
+    font-size: var(--fs-xs);
     color: var(--text-dim);
     white-space: nowrap;
 }
@@ -484,7 +484,7 @@
     border-bottom: 1px solid var(--log-hair);
     color: var(--text);
     font-family: var(--font-ui);
-    font-size: 0.78125rem;
+    font-size: var(--fs-sm);
     line-height: 1.7;
     white-space: pre-wrap;
     word-break: break-all;
@@ -537,7 +537,7 @@
     background: rgba(13, 17, 23, .95);
     border-bottom: 1px solid var(--log-col);
     font-family: var(--font-ui);
-    font-size: 0.6875rem;
+    font-size: var(--fs-xs);
     letter-spacing: .08em;
     color: var(--text-dim);
 }
@@ -617,7 +617,7 @@
     padding-top: 10px;
     border-top: 1px solid var(--line);
     color: var(--text-dim);
-    font-size: 0.71875rem;
+    font-size: var(--fs-sm);
     letter-spacing: .05em;
 }
 

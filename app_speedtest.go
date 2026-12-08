@@ -223,7 +223,17 @@ func (a *App) speedtest(ids []int, mode int, title string) ([]SpeedTestResult, e
 	startDir := a.curDataDir()
 	runner := speedtest.New(a.curMgr(), a.curSetting(), a.curCorePath(), a.curDataDir())
 	runner.SetContext(ctx)
-	runner.SetLogger(func(line string) { a.logSpeedtest(category, line) })
+	runner.SetLogger(func(line string) {
+		// Only the run still registered as current may write: a superseded run can
+		// reach its last callbacks after the new one has already truncated the file
+		// and written its header, and its lines would land under that header.
+		a.speedtestMu.Lock()
+		current := a.speedtestCtx == ctx
+		a.speedtestMu.Unlock()
+		if current {
+			a.logSpeedtest(category, line)
+		}
+	})
 
 	if logs := a.logStore(); logs != nil {
 		if title == "" {

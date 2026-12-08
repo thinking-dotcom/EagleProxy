@@ -512,7 +512,11 @@ func (a *App) ImportRuleSets(paths []string, country string) (written int, retEr
 		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 			return written, err
 		}
-		tmp := dest + ".tmp"
+		// A unique import name, not the shared ".tmp": a download of the same tag
+		// writes dest+".tmp" under its own lock, and sharing the name let the two
+		// streams interleave into one file. Both end with an atomic rename, so the
+		// last whole file wins instead of a mixed one.
+		tmp := fmt.Sprintf("%s.import.%d.tmp", dest, os.Getpid())
 		if err := os.WriteFile(tmp, data, 0o644); err != nil {
 			return written, err
 		}
@@ -852,6 +856,11 @@ func (a *App) fetchRuleSetFrom(url, path string) (string, string, error) {
 	// is what a chunked or transparently decompressed answer reports.)
 	if err == nil && resp.ContentLength > 0 && n != resp.ContentLength {
 		err = fmt.Errorf("下载不完整（%d/%d 字节）", n, resp.ContentLength)
+	}
+	if err == nil && n >= 64<<20 {
+		// A chunked or transparently decompressed answer has no length to compare,
+		// and the magic check cannot see a body cut at the cap.
+		err = fmt.Errorf("规则集超过 64MB 上限")
 	}
 	if err == nil && !configbuilder.LooksLikeRuleSet(tmp) {
 		err = fmt.Errorf("下载到的内容不是规则集（可能被网络拦截）")

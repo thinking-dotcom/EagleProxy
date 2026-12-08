@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // The background image lives in a "bg_img" folder beside the executable instead of
@@ -17,34 +18,42 @@ import (
 // the ceiling is generous: a 64 MB image is a big photo, not a bug.
 const appBgMaxBytes = 64 << 20
 
-var appBgNames = []string{"bg.jpg", "bg.jpeg", "bg.png", "bg.webp", "bg.gif"}
+var appBgNames = []string{"bg.jpg", "bg.jpeg", "bg.png", "bg.webp", "bg.gif", "bg.bmp", "bg.svg", "bg.avif", "bg.ico"}
+
+// appBgExts is the set the window can paint and this side can store. A type
+// outside it is refused at save: writing an unknown format under ".jpg" left the
+// old picture removed and the new one undecodable.
+var appBgExts = map[string]bool{
+	".jpg": true, ".jpeg": true, ".png": true, ".webp": true,
+	".gif": true, ".bmp": true, ".svg": true, ".avif": true, ".ico": true,
+}
 
 func appBgDir() string { return filepath.Join(execDir(), "bg_img") }
 
 // appBgFile returns the background file in bg_img — one of the names the app writes,
-// or any image the reader dropped in by hand.
+// or any image the reader dropped in by hand. The newest one wins: a deletion of the
+// old picture that failed (a handle, a read-only file) must not let the old name
+// shadow the new image for the rest of the session.
 func appBgFile() string {
 	dir := appBgDir()
-	for _, name := range appBgNames {
-		p := filepath.Join(dir, name)
-		if st, err := os.Stat(p); err == nil && !st.IsDir() {
-			return p
-		}
-	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return ""
 	}
+	best, bestTime := "", time.Time{}
 	for _, e := range entries {
-		if e.IsDir() {
+		if e.IsDir() || !appBgExts[strings.ToLower(filepath.Ext(e.Name()))] {
 			continue
 		}
-		switch strings.ToLower(filepath.Ext(e.Name())) {
-		case ".jpg", ".jpeg", ".png", ".webp", ".gif":
-			return filepath.Join(dir, e.Name())
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		if best == "" || info.ModTime().After(bestTime) {
+			best, bestTime = filepath.Join(dir, e.Name()), info.ModTime()
 		}
 	}
-	return ""
+	return best
 }
 
 func mimeOfPath(p string) string {
@@ -55,6 +64,14 @@ func mimeOfPath(p string) string {
 		return "image/webp"
 	case ".gif":
 		return "image/gif"
+	case ".bmp":
+		return "image/bmp"
+	case ".svg":
+		return "image/svg+xml"
+	case ".avif":
+		return "image/avif"
+	case ".ico":
+		return "image/x-icon"
 	}
 	return "image/jpeg"
 }
@@ -88,14 +105,27 @@ func (a *App) SaveAppBg(dataURL string) error {
 	if len(raw) == 0 || len(raw) > appBgMaxBytes {
 		return fmt.Errorf("background: image is %d bytes", len(raw))
 	}
-	ext := ".jpg"
+	ext := ""
 	switch {
 	case strings.Contains(head, "image/png"):
 		ext = ".png"
+	case strings.Contains(head, "image/jpeg"), strings.Contains(head, "image/jpg"):
+		ext = ".jpg"
 	case strings.Contains(head, "image/webp"):
 		ext = ".webp"
 	case strings.Contains(head, "image/gif"):
 		ext = ".gif"
+	case strings.Contains(head, "image/bmp"):
+		ext = ".bmp"
+	case strings.Contains(head, "image/svg"):
+		ext = ".svg"
+	case strings.Contains(head, "image/avif"):
+		ext = ".avif"
+	case strings.Contains(head, "image/x-icon"), strings.Contains(head, "image/vnd.microsoft.icon"):
+		ext = ".ico"
+	}
+	if ext == "" {
+		return fmt.Errorf("background: unsupported image type %q", head)
 	}
 	dir := appBgDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -122,11 +152,23 @@ func (a *App) SaveAppBg(dataURL string) error {
 	return nil
 }
 
-// ClearAppBg removes the background file, if any.
+// ClearAppBg removes the background images, if any. Every image goes, not only
+// appBgFile's current answer: with a stale second file left behind, the next
+// LoadAppBg found it and the background appeared not to clear.
 func (a *App) ClearAppBg() error {
-	p := appBgFile()
-	if p == "" {
+	dir := appBgDir()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
 		return nil
 	}
-	return os.Remove(p)
+	var firstErr error
+	for _, e := range entries {
+		if e.IsDir() || !appBgExts[strings.ToLower(filepath.Ext(e.Name()))] {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil && !os.IsNotExist(err) && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
 }

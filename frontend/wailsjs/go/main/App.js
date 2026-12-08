@@ -314,6 +314,10 @@ export function SetDataDir(arg1) {
   return window['go']['main']['App']['SetDataDir'](arg1);
 }
 
+export function SetEgressMode(arg1) {
+  return window['go']['main']['App']['SetEgressMode'](arg1);
+}
+
 export function SetLANShare(arg1) {
   return window['go']['main']['App']['SetLANShare'](arg1);
 }
@@ -368,6 +372,10 @@ export function SystemFontScale() {
 
 export function TestDNS(arg1, arg2) {
   return window['go']['main']['App']['TestDNS'](arg1, arg2);
+}
+
+export function TestDNSServers(arg1) {
+  return window['go']['main']['App']['TestDNSServers'](arg1);
 }
 
 export function TestHotkey(arg1) {

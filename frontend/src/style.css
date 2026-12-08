@@ -33,8 +33,9 @@ html {
 body {
     background: var(--bg, #000000);
     color: var(--text, #d7dee8);
-    /* 字体随系统：不再随包一份字体文件，整个界面——正文、表格、控件、日志——
-       都取同一个系统字体栈（见 01-theme.css 的 --font-ui）。 */
+    /* 字体随系统：不再随包一份字体文件，界面正文与控件统一取系统 UI 字体栈
+       （见 01-theme.css 的 --font-ui）；日志、地址与数字列取同一来源的
+       系统等宽字体（--font-mono）。 */
     font-family: var(--font-ui, system-ui, sans-serif);
     -webkit-font-smoothing: antialiased;
     overflow: hidden;

@@ -115,7 +115,13 @@ export function parseSubUsage(info: string | undefined | null): SubUsage | null 
         // happily, which is how an unlimited subscription used to be drawn as one
         // that had expired at the turn of the century.
         const raw = String(kv.expire ?? '').trim();
-        const d = raw && !/^-?\d+(\.\d+)?$/.test(raw) ? Date.parse(raw) : NaN;
+        // "2026-12-31" is a calendar date, not an instant: Date.parse reads it as UTC
+        // midnight and a reader west of Greenwich saw the day before. A full timestamp
+        // still carries its own zone and is parsed as written.
+        const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+        const d = dateOnly
+            ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3])).getTime()
+            : raw && !/^-?\d+(\.\d+)?$/.test(raw) ? Date.parse(raw) : NaN;
         expire = Number.isFinite(d) ? Math.floor(d / 1000) : 0;
     }
     if (!used && !total && !expire) return null;

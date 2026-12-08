@@ -11,6 +11,11 @@ import (
 )
 
 func (a *App) applyHotkeys() {
+	// Serial with SuspendHotkeys/ResumeHotkeys: without it a settings save could
+	// read "not suspended" just before the capture pauses the keys, then re-register
+	// them after the pause, swallowing the combination being recorded.
+	a.hotkeyMu.Lock()
+	defer a.hotkeyMu.Unlock()
 	if a.hotkeysSuspended.Load() {
 		// The settings sheet paused the keys to capture one (see
 		// SuspendHotkeys). Registering them now would take the press the
@@ -82,9 +87,14 @@ func (a *App) applyHotkeys() {
 // already shows — the first thing anyone tries — would look like a field that does not
 // work, and so would a combination another row already holds.
 func (a *App) SuspendHotkeys() {
-	// The flag goes up before the unregister so a settings save landing in
-	// between cannot put them back (see applyHotkeys).
+	// The flag goes up before the unregister, under the same lock applyHotkeys
+	// holds through registration: an apply already inside has finished before the
+	// Stop below, and one arriving later sees the flag and returns. Stop is called
+	// outside the lock because it may wait for a dispatching callback, and those
+	// callbacks take hotkeyMu themselves.
+	a.hotkeyMu.Lock()
 	a.hotkeysSuspended.Store(true)
+	a.hotkeyMu.Unlock()
 	hotkey.Stop()
 }
 
@@ -96,8 +106,11 @@ func (a *App) TestHotkey(combo string) bool { return hotkey.Test(combo) }
 // ResumeHotkeys re-registers whatever the settings now hold. Nothing to save first: the
 // sheet writes the settings when it is saved, and this only re-reads them.
 func (a *App) ResumeHotkeys() {
-	// The flag drops first: applyHotkeys answers nothing while it stands.
+	// The flag drops first: applyHotkeys answers nothing while it stands. The lock
+	// orders it after a Suspend still in flight, then the apply below re-registers.
+	a.hotkeyMu.Lock()
 	a.hotkeysSuspended.Store(false)
+	a.hotkeyMu.Unlock()
 	if a.curSetting() == nil {
 		return
 	}

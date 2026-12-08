@@ -113,6 +113,17 @@ func settingKeys(t reflect.Type) map[string]interface{} {
 
 // UpdateSettings merges modified settings and persists them.
 func (a *App) UpdateSettings(in setting.Setting) error {
+	// Half a credential is not a credential: NeedAuth requires both, so a payload
+	// with one filled silently turned authentication off while the form showed the
+	// reader's username. Refused here, where the whole object lands, rather than
+	// written and forgotten.
+	if in.InboundAuth != nil {
+		user := strings.TrimSpace(in.InboundAuth.Username)
+		pass := strings.TrimSpace(in.InboundAuth.Password)
+		if (user == "") != (pass == "") {
+			return fmt.Errorf("入站认证的用户名与密码需要同时填写，或同时留空")
+		}
+	}
 	// Replace is a read of the live setting — it clones the setting and decodes the
 	// incoming fields onto that clone — so it belongs inside applyMu as much as the
 	// save does.
@@ -160,6 +171,24 @@ func (a *App) UpdateSettings(in setting.Setting) error {
 		}
 	}
 	return nil
+}
+
+// SetEgressMode writes the one field the status bar's switch owns.
+//
+// UpdateSettings merges a whole object, so the switch used to read the settings and
+// write them back — a settings-dialog save landing between the two was overwritten
+// with the snapshot taken before it. The read and the write are one unit here, and
+// only egress_mode moves; the caller still restarts the core, as it did before.
+func (a *App) SetEgressMode(mode string) error {
+	switch mode {
+	case "rule", "global", "direct":
+	default:
+		return fmt.Errorf("未知出站模式: %s", mode)
+	}
+	return a.mutateSetting(func(s *setting.Setting) error {
+		s.EgressMode = mode
+		return nil
+	})
 }
 
 // settingsNeedCoreRestart covers launch options that are not part of the generated
@@ -304,6 +333,16 @@ func (a *App) ApplyRouting(name string, r setting.Routing) error {
 	a.applyMu.Unlock()
 	if err != nil {
 		return err
+	}
+	// A profile that is not the active one is a file change only: the core builds
+	// from the active routing, so restarting it here blinked the connection and
+	// changed nothing. The saved values apply when the reader switches to it.
+	active := "Default"
+	if cur := a.curSetting(); cur != nil && cur.ActiveRouting != "" {
+		active = cur.ActiveRouting
+	}
+	if name != active {
+		return nil
 	}
 	if prevErr == nil && prev != nil && sameRoutingExceptDNS(*prev, r) {
 		// Only the resolvers moved, and the forwarder is already asking the new

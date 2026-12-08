@@ -19,3 +19,26 @@ export function errText(e: unknown): string {
     const raw = e instanceof Error ? e.message : String(e);
     return raw.replace(/^Error:\s*/, '');
 }
+
+// localStorage is not a guarantee: a WebView with storage disabled (or a full quota)
+// throws on read as well as on write, and a preference must not take the whole window
+// down with it. These keep every call site a one-liner.
+export function lsGet(key: string): string | null {
+    try {
+        return window.localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+export function lsSet(key: string, value: string): void {
+    try {
+        window.localStorage.setItem(key, value);
+    } catch { /* the preference lasts for this run */ }
+}
+
+export function lsDel(key: string): void {
+    try {
+        window.localStorage.removeItem(key);
+    } catch { /* nothing was stored, or storage is closed */ }
+}

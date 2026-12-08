@@ -72,6 +72,12 @@ func (a *App) ExitIP() map[string]string {
 	}
 	defer release()
 	ip := util.AskIP(client)
+	if a.exitProbeGen() != gen {
+		// The answer belongs to the node that was running when the probe started;
+		// counting it against the new node's failure streak (or clearing its
+		// success) was the old probe's verdict, not this one's.
+		return nil
+	}
 	if ip == "" {
 		a.noteExitFailure()
 		a.noteExitFailLog()
@@ -169,6 +175,9 @@ func (a *App) ExitAddress() map[string]string {
 		a.exitProbeMu.Unlock()
 	}()
 	ip := util.AskIP(client)
+	if a.exitProbeGen() != gen {
+		return nil
+	}
 	if ip == "" {
 		a.noteExitFailure()
 		return nil

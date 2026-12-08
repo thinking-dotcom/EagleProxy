@@ -287,9 +287,9 @@ func (a *App) reconcileSystemDNS(force bool) {
 // still ::1 for every one of those days, through a dozen launches that each wrote the file
 // and each restored nothing. So the record itself is checked, and put back from whichever
 // side can write (see restoreLeftoverResolvers).
-func (a *App) releaseSystemDNS() {
+func (a *App) releaseSystemDNS() bool {
 	if a == nil || a.curDataDir() == "" {
-		return
+		return true
 	}
 	// The same hold the reconcile writes under: whichever of the two lands
 	// second is the file's truth, and the exit's empty state must not be
@@ -298,9 +298,16 @@ func (a *App) releaseSystemDNS() {
 	err := tunserv.WriteState(a.curDataDir(), tunserv.State{})
 	a.sysDNSMu.Unlock()
 	if err != nil {
+		// The server still reads the old "taken over" state. Its only other clue is
+		// the app heartbeat: the caller must leave that file in place so the server
+		// sees the dead pid and does the crash teardown (see runShutdown). With no
+		// live server, this process may still be able to restore the record itself.
 		a.logf("[dns] 退出时无法记录常驻服务状态: " + err.Error())
+		a.restoreLeftoverResolvers()
+		return false
 	}
 	a.restoreLeftoverResolvers()
+	return true
 }
 
 // restoreLeftoverResolvers puts the machine's resolvers back from a record a previous
@@ -363,9 +370,8 @@ func (a *App) appHeartbeatLoop() {
 			}
 		}
 		if a.quitting.Load() {
-			if a.curDataDir() != "" {
-				tunserv.ClearAppHeartbeat(a.curDataDir())
-			}
+			// The stamp is left for the exit path to remove: it is the server's only
+			// clue when the emptied state could not be written (see runShutdown).
 			return
 		}
 		time.Sleep(appHeartbeatPeriod)

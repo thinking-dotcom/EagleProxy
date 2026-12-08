@@ -4,12 +4,32 @@
 
 /* The window's type is the system's own: no face travels with the bundle any more
    (the JetBrains Mono in public/fa/font is gone), so every string in the window —
-   body text, headings, addresses, the log — is set in the reader's UI font: Segoe
-   UI / YaHei on Windows, SF on macOS, and whatever the desktop names elsewhere.
-   system-ui is the one entry that asks the platform rather than a family name. */
+   body text, headings, controls — is set in the reader's UI font: Segoe UI /
+   YaHei on Windows, SF on macOS, and whatever the desktop names elsewhere.
+   system-ui is the one entry that asks the platform rather than a family name;
+   --font-mono below asks it the same way where characters must line up. */
 :root {
     --font-ui: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei UI",
         "Microsoft YaHei", "PingFang SC", sans-serif;
+    /* The system's own monospace, asked the same way as --font-ui above: ui-monospace
+       is the platform's default (Cascadia Mono / Consolas on Windows, SF Mono on
+       macOS), so no face travels with the bundle. It is used only where characters
+       have to line up — the log, addresses, numeric columns. */
+    --font-mono: ui-monospace, "Cascadia Mono", "Segoe UI Mono", Consolas,
+        "Liberation Mono", monospace;
+    /* The type scale. Every font-size in the sheets is one of these eight steps,
+       written in rem so all of them follow the window's base (html, see style.css)
+       and the reader's --ui-scale together. Nothing sets font-size in px: a px size
+       would sit still while the rest of the window grew or shrank. The numbers in
+       the comments are the size at the default 14px base. */
+    --fs-2xs: 0.625rem;   /* 8.75px  badges, sort marks */
+    --fs-xs: 0.6875rem;   /* 9.6px   dense labels, table meta */
+    --fs-sm: 0.75rem;     /* 10.5px  secondary text */
+    --fs-base: 0.8125rem; /* 11.4px  body, table cells */
+    --fs-md: 0.875rem;    /* 12.25px section titles, form labels */
+    --fs-lg: 1rem;        /* 14px    headings, prominent values */
+    --fs-xl: 1.125rem;    /* 15.75px large values, icons */
+    --fs-2xl: 1.4286rem;  /* 20px    display figures */
     --bg: #000000;
     --bg-2: #000000;
     --bg-3: #000000;

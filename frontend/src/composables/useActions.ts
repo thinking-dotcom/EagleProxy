@@ -5,7 +5,7 @@
 import type { Ref } from 'vue';
 import { watch } from 'vue';
 import * as API from '../../wailsjs/go/main/App';
-import { db, main, setting } from '../../wailsjs/go/models';
+import { db, main } from '../../wailsjs/go/models';
 import { t } from '../i18n';
 import { tip } from '../tips';
 import { errText } from '../lib/shared';
@@ -373,7 +373,13 @@ export function useActions(deps: AppActionsDeps) {
             }
             deps.loadFileCats();
         } catch (e) {
-            if (!run.cancelled) deps.notify(errText(e), 'err');
+            if (!run.cancelled) {
+                deps.notify(errText(e), 'err');
+                // The columns were cleared optimistically before the call: a round that
+                // never ran has to take that back from the backend, or the table shows
+                // every node as 0 until something else reloads it.
+                await loadProfiles(gidRef.value);
+            }
         } finally {
             stopHandWatch?.();
             if (speedtestRun === run) {
@@ -400,9 +406,10 @@ export function useActions(deps: AppActionsDeps) {
             deps.notify(tip('sub.updated'));
             const skipped: string[] = res?.skipped ?? [];
             if (skipped.length > 0) {
-                const shown = skipped.slice(0, 3).join('、');
-                const more = skipped.length > 3 ? ` 等 ${skipped.length} 个` : '';
-                deps.notify(t('sub.skipped', skipped.length, shown + more), 'err');
+                // The sentence already carries the total; the list is only a sample,
+                // and its separator must not hard-code Chinese into every language.
+                const shown = skipped.slice(0, 3).join(', ') + (skipped.length > 3 ? '…' : '');
+                deps.notify(t('sub.skipped', skipped.length, shown), 'err');
             }
             return true;
         } catch (e) {
@@ -548,14 +555,11 @@ export function useActions(deps: AppActionsDeps) {
         }
         deps.setBusy(true);
         try {
-            // Read at write time, not at entry: UpdateSettings merges every
-            // field the payload carries, and the settings dialog auto-saves on
-            // a debounce. A snapshot taken before that save landed would carry
-            // the pre-save values and write them over the file — eating the
-            // reader's edits. The fresh read takes whatever the dialog last
-            // persisted and touches only egress_mode.
-            const s: any = await API.GetSettings();
-            await API.UpdateSettings(new setting.Setting({ ...s, egress_mode: mode }));
+            // One field, written where the settings live: the old shape read the whole
+            // object and wrote it back, and a dialog save landing in between was
+            // overwritten with the snapshot taken before it. The read-modify-write is
+            // the backend's now, under the same lock every other writer holds.
+            await API.SetEgressMode(mode);
             deps.egress.value = mode;
             // The node running now, not the one this render closed over: the settings
             // write above is a disk round trip, and a switch made while it was in
@@ -894,17 +898,24 @@ export function useActions(deps: AppActionsDeps) {
                 canvas.width = img.width;
                 canvas.height = img.height;
                 const ctx = canvas.getContext('2d');
-                if (ctx) {
-                    ctx.drawImage(img, 0, 0);
-                    const data = ctx.getImageData(0, 0, img.width, img.height);
-                    const code = jsQR(data.data, data.width, data.height);
-                    if (code && code.data) {
-                        deps.importText.value = deps.importText.value ? deps.importText.value + '\n' + code.data : code.data;
-                        deps.scanErr.value = '';
-                    } else {
-                        deps.scanErr.value = t('qr.notFound');
-                    }
+                if (!ctx) {
+                    deps.scanErr.value = t('qr.decodeFailed');
+                    return;
                 }
+                ctx.drawImage(img, 0, 0);
+                const data = ctx.getImageData(0, 0, img.width, img.height);
+                const code = jsQR(data.data, data.width, data.height);
+                if (code && code.data) {
+                    deps.importText.value = deps.importText.value ? deps.importText.value + '\n' + code.data : code.data;
+                    deps.scanErr.value = '';
+                } else {
+                    deps.scanErr.value = t('qr.notFound');
+                }
+            } catch {
+                // An image past the canvas engine's limits, or a canvas that cannot be
+                // read: both used to escape the handler and leave the button looking
+                // as if it had never been pressed.
+                deps.scanErr.value = t('qr.decodeFailed');
             } finally {
                 URL.revokeObjectURL(url);
             }

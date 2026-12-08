@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf16"
 
 	"gopkg.in/yaml.v3"
 
@@ -150,6 +153,7 @@ func (a *App) ImportConfigFile(kind string) (*ImportConfigResult, error) {
 // its way past that sniff. Everything else goes to the raw updater, which
 // sniffs base64 and link lists for itself.
 func (a *App) parseImportFile(content []byte, gid int) ([]*db.ProxyEntity, []string, error) {
+	content = decodeImportText(content)
 	trimmed := strings.TrimSpace(string(content))
 	if strings.HasPrefix(trimmed, "{") && json.Valid([]byte(trimmed)) {
 		var probe map[string]interface{}
@@ -171,4 +175,33 @@ func (a *App) parseImportFile(content []byte, gid int) ([]*db.ProxyEntity, []str
 	}
 	ents, skipped := sub.ParseContent(content, a.curSetting(), gid)
 	return ents, skipped, nil
+}
+
+// decodeImportText strips a UTF-8 BOM and converts UTF-16 to UTF-8. Both are
+// ordinary ways a Windows reader saves a config — Notepad's "UTF-8 with BOM" and
+// its "Unicode", PowerShell's redirect default — and neither is acceptable to the
+// text sniffers: a BOM made the JSON branch miss and the link/base64 readers see
+// an unrecognisable first line, so a whole config imported as zero nodes.
+func decodeImportText(content []byte) []byte {
+	if bytes.HasPrefix(content, []byte{0xEF, 0xBB, 0xBF}) {
+		return content[3:]
+	}
+	var little bool
+	switch {
+	case bytes.HasPrefix(content, []byte{0xFF, 0xFE}):
+		little = true
+	case bytes.HasPrefix(content, []byte{0xFE, 0xFF}):
+	default:
+		return content
+	}
+	body := content[2:]
+	units := make([]uint16, 0, len(body)/2)
+	for i := 0; i+1 < len(body); i += 2 {
+		if little {
+			units = append(units, binary.LittleEndian.Uint16(body[i:i+2]))
+		} else {
+			units = append(units, binary.BigEndian.Uint16(body[i:i+2]))
+		}
+	}
+	return []byte(string(utf16.Decode(units)))
 }

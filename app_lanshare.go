@@ -4,11 +4,15 @@ import (
 	"eagle/internal/core"
 	"eagle/internal/util"
 	"eagle/internal/vpn"
+	"encoding/base64"
+	"encoding/binary"
 	"fmt"
 	"net"
 	"os/exec"
+	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
 )
 
 // LANShare reports whether the mixed inbound is open to the LAN, as the titlebar's
@@ -158,15 +162,28 @@ func (a *App) ensureLANFirewallRule(port int) {
 		return
 	}
 	// Chained in one elevated call: delete-then-add keeps a re-enable from
-	// stacking duplicate rules, and `>nul 2>&1` keeps a missing-rule delete from
-	// failing the add that follows it.
-	script := fmt.Sprintf(`netsh advfirewall firewall delete rule name="%s" >nul 2>&1 & netsh advfirewall firewall add rule name="%s" dir=in action=allow protocol=TCP localport=%d profile=any`,
-		name, name, port)
-	if _, err := vpn.RunElevatedWait("cmd.exe", []string{"/c", script}, ""); err != nil {
+	// stacking duplicate rules. PowerShell receives an -EncodedCommand, so the
+	// rule name's spaces and quotes never pass through cmd.exe's quoting rules —
+	// the old `cmd /c ... name="..."` form could break on a path/name with quotes.
+	script := fmt.Sprintf(`$n = '%s'; netsh advfirewall firewall delete rule name=$n 2>$null; netsh advfirewall firewall add rule name=$n dir=in action=allow protocol=TCP localport=%d profile=any 2>$null`,
+		strings.ReplaceAll(name, "'", "''"), port)
+	if _, err := vpn.RunElevatedWait("powershell.exe", []string{"-NoProfile", "-NonInteractive", "-EncodedCommand", psEncoded(script)}, ""); err != nil {
 		a.logf(fmt.Sprintf("[app] 局域网共享端口 %d 未放行，防火墙可能拦截局域网访问", port))
 		return
 	}
 	a.logf(fmt.Sprintf("[app] 局域网共享已放行端口 %d", port))
+}
+
+// psEncoded turns a PowerShell script into the -EncodedCommand form: UTF-16LE
+// bytes, base64. It is the one quoting-free way to hand netsh a rule name that
+// may contain spaces or quotes.
+func psEncoded(script string) string {
+	units := utf16.Encode([]rune(script))
+	buf := make([]byte, len(units)*2)
+	for i, u := range units {
+		binary.LittleEndian.PutUint16(buf[i*2:], u)
+	}
+	return base64.StdEncoding.EncodeToString(buf)
 }
 
 // lanRuleExists asks the firewall whether the rule is already registered. The
@@ -196,8 +213,9 @@ func (a *App) removeLANFirewallRule(port int) {
 	if !lanRuleExists(name) {
 		return
 	}
-	script := fmt.Sprintf(`netsh advfirewall firewall delete rule name="%s"`, name)
-	if _, err := vpn.RunElevatedWait("cmd.exe", []string{"/c", script}, ""); err != nil {
+	script := fmt.Sprintf(`netsh advfirewall firewall delete rule name='%s'`,
+		strings.ReplaceAll(name, "'", "''"))
+	if _, err := vpn.RunElevatedWait("powershell.exe", []string{"-NoProfile", "-NonInteractive", "-EncodedCommand", psEncoded(script)}, ""); err != nil {
 		a.logf(fmt.Sprintf("[app] 局域网共享端口 %d 的防火墙放行未能撤除，可手动删除规则「%s」", port, name))
 		return
 	}

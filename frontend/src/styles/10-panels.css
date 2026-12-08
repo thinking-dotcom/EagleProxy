@@ -56,7 +56,7 @@
 }
 
 .about-name {
-    font-size: 0.9375rem;
+    font-size: var(--fs-md);
     font-weight: 600;
     color: var(--text);
 }
@@ -69,7 +69,7 @@
     gap: 0;
     margin: 0;
     font-family: var(--font-ui);
-    font-size: 0.6875rem;
+    font-size: var(--fs-xs);
 }
 
 .about-rows dt,
@@ -158,7 +158,7 @@
 }
 
 .about-qr-cap {
-    font-size: 0.65625rem;
+    font-size: var(--fs-xs);
     letter-spacing: .06em;
     color: var(--text-dim);
 }
@@ -182,7 +182,7 @@
 .about-update-text {
     flex: 1;
     min-width: 0;
-    font-size: 0.71875rem;
+    font-size: var(--fs-sm);
     color: var(--text);
     overflow-wrap: anywhere;
 }
@@ -195,7 +195,7 @@
    total; the readout's plain byte count is the honest answer there. */
 .update-progress-readout {
     flex: none;
-    font-size: 0.71875rem;
+    font-size: var(--fs-sm);
     color: var(--text-dim);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -224,7 +224,7 @@
    and unused (dim: a leftover, not a fault). */
 .rs-empty {
     color: var(--text-dim);
-    font-size: 0.6875rem;
+    font-size: var(--fs-xs);
     padding: 2px 0 6px;
 }
 
@@ -248,7 +248,7 @@
     border: none;
     color: var(--text);
     font: inherit;
-    font-size: 0.6875rem;
+    font-size: var(--fs-xs);
     text-align: left;
     cursor: pointer;
     user-select: none;
@@ -268,7 +268,7 @@
 .rs-count {
     margin-left: auto;
     color: var(--text-dim);
-    font-size: 0.625rem;
+    font-size: var(--fs-2xs);
     font-variant-numeric: tabular-nums;
 }
 
@@ -308,7 +308,7 @@
     border-radius: 6px;
     background: var(--bg);
     font-family: var(--font-ui);
-    font-size: 0.6875rem;
+    font-size: var(--fs-xs);
     color: var(--text-dim);
     overflow-wrap: anywhere;
 }
@@ -341,7 +341,7 @@
     align-items: center;
     gap: 8px;
     padding: 5px 0;
-    font-size: 0.6875rem;
+    font-size: var(--fs-xs);
 }
 
 .rs-row + .rs-row {
@@ -370,7 +370,7 @@
 }
 
 .rs-state {
-    font-size: 0.625rem;
+    font-size: var(--fs-2xs);
     color: var(--text-dim);
     white-space: nowrap;
 }
@@ -431,7 +431,7 @@
     border-radius: 6px;
     color: var(--text);
     padding: 4px 7px;
-    font-size: 0.8125rem;
+    font-size: var(--fs-base);
     outline: none;
 }
 
@@ -448,7 +448,7 @@
    stranger on the port gets the alarm colour. */
 .port-note {
     margin-top: 5px;
-    font-size: 0.625rem;
+    font-size: var(--fs-2xs);
     line-height: 1.5;
     overflow-wrap: anywhere;
 }
@@ -484,7 +484,7 @@
 .conn-total {
     /* the same step down as the rows above it: the summary belongs to the list and
        reads as its last line, not as a heading over it */
-    font-size: 0.6875rem;
+    font-size: var(--fs-xs);
 }
 
 /* context menu */
@@ -533,7 +533,7 @@
     background: transparent;
     border: none;
     color: var(--text);
-    font-size: 0.8125rem;
+    font-size: var(--fs-base);
     text-align: left;
     /* The node menu carries ten-plus items, and this menu opens over the table it
        acts on: the tighter the rows, the more of the list stays visible at once, and
@@ -557,7 +557,7 @@
    other items use. */
 .ctx-sub-caret {
     margin-left: auto;
-    font-size: 0.625rem;
+    font-size: var(--fs-2xs);
     opacity: .55;
 }
 
@@ -628,4 +628,4 @@
 .qr-wrap img {
     display: block;
 }
-
+

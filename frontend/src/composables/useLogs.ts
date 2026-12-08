@@ -7,7 +7,7 @@ import { setting } from '../../wailsjs/go/models';
 import { t } from '../i18n';
 import { tip } from '../tips';
 import { applyRoute, errText } from '../lib/shared';
-import { addressInLine, IP_IN_LINE } from '../lib/text';
+import { addressInLine, isIPAddress } from '../lib/text';
 import { FILE_CATS, lineLevelOf, logMatchesFilter, renderLogLine, renderLogMsg, splitStamp, tsOf, type LogLine, type ShownLine } from '../lib/logfilter';
 import { LOG_FOLLOW_SLACK_PX } from '../lib/logpanel';
 
@@ -59,21 +59,18 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
     const mergedLogs = computed<ShownLine[]>(() => {
         const all: LogLine[] = [...logs.value,
         ...FILE_CATS.flatMap(c => catLogs.value[c] ?? [])];
-        let hasLate = false, hasEarly = false;
-        for (const l of all) {
-            const ts = tsOf(l.line);
-            if (!ts) continue;
-            const hr = Number(ts.slice(0, 2));
-            if (hr >= 20) hasLate = true;
-            else if (hr < 4) hasEarly = true;
-            if (hasLate && hasEarly) break;
-        }
-        const wrapMidnight = hasLate && hasEarly;
+        // A line carries a time of day only, and a stamp later than now cannot be from
+        // today — it belongs to yesterday. That is the day the mixed stream needs, and
+        // unlike the old 20:00/04:00 heuristic it keeps 04:00-20:00 lines on the right
+        // side of midnight too.
+        const now = new Date();
+        const nowSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
         const sortKey = (line: string) => {
             const ts = tsOf(line);
             if (!ts) return '';
-            if (!wrapMidnight) return ts;
-            return (Number(ts.slice(0, 2)) < 4 ? '1' : '0') + ts;
+            const sec = Number(ts.slice(0, 2)) * 3600 + Number(ts.slice(3, 5)) * 60 + Number(ts.slice(6, 8));
+            // A couple of minutes of clock skew is still today.
+            return (sec > nowSec + 120 ? '0' : '1') + ts;
         };
         all.sort((a, b) => {
             const ta = sortKey(a.line);
@@ -270,7 +267,7 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
                 return;
             }
             const r: any = await API.GetRouting(name);
-            const key = `${list}_${IP_IN_LINE.test(value) ? 'ip' : 'domain'}`;
+            const key = `${list}_${isIPAddress(value) ? 'ip' : 'domain'}`;
             const rawLines = String(r[key] ?? '').split('\n');
             if (rawLines.some((s: string) => s.trim().toLowerCase() === value.toLowerCase())) {
                 notify(tip('route.exists', value));
@@ -346,7 +343,7 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
         const box = logRef.value;
         if (!box) return;
         const ro = new ResizeObserver(() => {
-            if (logFollow && !logPaused.value) {
+            if (logFollow && !logPaused.value && !logCtx.value) {
                 box.scrollTop = logEnd(box);
                 logWrote = box.scrollTop;
             }
@@ -364,6 +361,14 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
         el.scrollTop = logEnd(el);
         logWrote = el.scrollTop;
     };
+
+    // The line menu holds the view still while it is open — the follow's own scroll used
+    // to close the menu a moment after it opened, since App's scroll listener reads any
+    // movement of the box as a dismissal. Closing the menu puts the view back at the end
+    // when the reader was still following.
+    watch(logCtx, open => {
+        if (!open && logFollow && !logPaused.value) rollToEnd();
+    });
 
     // What a scroll of the box means: whose it is, and whether the panel is still following
     // the end of the log or has been taken somewhere else by the reader.
@@ -401,6 +406,11 @@ export function useLogs(notify: Notify, onRouteChanged?: () => void) {
         logReload = false;
         if (fresh) {
             logFollow = true;
+        }
+        if (logCtx.value) {
+            // A line menu is open: the view stays where the reader right-clicked, and
+            // the closing watch above rolls to the end once it is gone.
+            return;
         }
         if (!logFollow) {
             // The reader is at some other point of the log: the arrivals land below

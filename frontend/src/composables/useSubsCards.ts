@@ -63,18 +63,9 @@ export function useSubsCards(deps: {
         if (tabHandler) window.removeEventListener('keydown', tabHandler);
     });
 
-    // The cards answer to Escape. The rail's own button toggles them, and a
-    // dialog raised from a card belongs to the same conversation as the list
-    // behind it, so a press inside that dialog must not take the cards away.
-    const onKey = (e: KeyboardEvent) => {
-        if (e.key !== 'Escape') return;
-        if (document.querySelector('.modal-mask, .ctxmenu, .config-bar-menu, .titlebar-menu, .log-level-menu')) return;
-        closeSubs();
-    };
-    window.addEventListener('keydown', onKey);
-    onBeforeUnmount(() => {
-        window.removeEventListener('keydown', onKey);
-    });
+    // The cards answer to Escape through the window's own handler (App.vue), which
+    // also knows whether an inline edit is open: a second listener here closed the
+    // cards past that guard and took the unsaved fields with it.
 
     return { subsDrop, openSubs, closeSubs, hardCloseSubs, subsBtnRef };
 }

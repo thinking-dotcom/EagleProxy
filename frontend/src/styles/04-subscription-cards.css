@@ -206,7 +206,7 @@
 .subdrop-empty {
     padding: 26px 12px;
     color: var(--text-dim);
-    font-size: 0.78125rem;
+    font-size: var(--fs-sm);
     text-align: center;
 }
 
@@ -217,7 +217,7 @@
     border: 1px solid var(--line);
     border-radius: 6px;
     padding: 6px 14px;
-    font-size: 0.8125rem;
+    font-size: var(--fs-base);
     white-space: nowrap;
     cursor: pointer;
     transition: background .15s, border-color .15s, opacity .15s;
@@ -263,6 +263,6 @@
 
 .btn.tiny {
     padding: 2px 10px;
-    font-size: 0.75rem;
+    font-size: var(--fs-sm);
 }
-
+

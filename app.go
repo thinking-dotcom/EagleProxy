@@ -715,6 +715,9 @@ func (a *App) startup(ctx context.Context) {
 var startupRestoreBusy atomic.Bool
 
 func (a *App) applyPendingTun() {
+	if a.quitting.Load() {
+		return
+	}
 	if a.curSetting() == nil || !a.curSetting().PendingTun {
 		return
 	}
@@ -1015,13 +1018,16 @@ func (a *App) runShutdown() {
 	// Tell the elevated side to put the machine's resolvers back first, while this process
 	// can still write the file it reads. The server does the same on its own way out, and
 	// whichever notices first, the reader's machine ends up as it was found (see
-	// app_dns_takeover.go).
-	a.releaseSystemDNS()
+	// app_dns_takeover.go). The answer says whether the emptied state reached the disk:
+	// when it did not, the heartbeat below is deliberately left behind, so the server
+	// reads this process as gone and runs its crash teardown instead of trusting a
+	// state file that still says "taken over".
+	stateRecorded := a.releaseSystemDNS()
 	// The heartbeat goes with it, and after the state: while it stands, the server reads
 	// this process as alive and leaves the resolvers where the file above put them. A
 	// keepTunFront exit leaves that server running, so the stamp is the one thing that
 	// tells it the UI is gone rather than busy.
-	if dir := a.curDataDir(); dir != "" {
+	if dir := a.curDataDir(); dir != "" && stateRecorded {
 		tunserv.ClearAppHeartbeat(dir)
 	}
 	// The forwarder goes last, and only now: the core was still asking it questions two

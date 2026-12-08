@@ -291,7 +291,11 @@ export function readCustomPalette(): CustomPalette | null {
         // Rebuilt from the colour it was made with, so nothing the reader chose is
         // lost — only the derivation that turns it into surfaces and ink is new.
         const rebuilt = buildCustomPalette(pickedColor(p) || p['--bg']);
-        window.localStorage.setItem('custom-palette', JSON.stringify(rebuilt));
+        try {
+            window.localStorage.setItem('custom-palette', JSON.stringify(rebuilt));
+        } catch {
+            // 配额不足只影响下次启动的记忆，不该把这次已经重建好的调色板丢掉。
+        }
         return rebuilt;
     } catch {
         return null;
@@ -393,7 +397,10 @@ export function wearHover(hex: string): void {
         if (hex) window.localStorage.setItem(HOVER_KEY, hex);
         else window.localStorage.removeItem(HOVER_KEY);
     } catch { /* private mode keeps its silence: this lasts for the run */ }
-    document.documentElement.style.setProperty(HOVER_VAR, v);
+    // 空值 = 回到主题自带：只设成空字符串会留下一个无效的自定义属性，主题那一条
+    // 规则永远轮不到，所以要真的摘掉（和 wearAccent('') 一样）。
+    if (hex) document.documentElement.style.setProperty(HOVER_VAR, v);
+    else document.documentElement.style.removeProperty(HOVER_VAR);
 }
 
 // ---- the selection colour ----

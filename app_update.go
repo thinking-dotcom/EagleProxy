@@ -330,6 +330,9 @@ func (a *App) DownloadUpdate() error {
 	if a.curSetting() == nil {
 		return fmt.Errorf("backend not initialised")
 	}
+	if a.quitting.Load() {
+		return fmt.Errorf("程序正在退出，无法开始更新")
+	}
 	// One download at a time. Two of them shared the temp path and the swap script
 	// (both named by this process's pid, so two calls in one process are the same
 	// names), and the second `os.Create` truncated the first one's half-written file
@@ -402,7 +405,7 @@ func (a *App) DownloadUpdate() error {
 		dlMu.Lock()
 		lastEmit, lastDone = time.Time{}, 0
 		dlMu.Unlock()
-		return update.Download(url, tmp, asset.Size, func(done, total int64) {
+		return update.Download(url, tmp, asset.Size, asset.Digest, func(done, total int64) {
 			dlMu.Lock()
 			if done < lastDone || (done == lastDone && done != total) {
 				dlMu.Unlock()
@@ -425,8 +428,21 @@ func (a *App) DownloadUpdate() error {
 	// over it identically. The direct link is the fallback, for a mirror that
 	// rots or throttles in its turn; a failure of both is reported with both
 	// words, and the release page remains, which always works.
+	//
+	// The bytes are checked against the release's own sha256 when the API supplies
+	// one, so a mirror can only serve the file the release names. An older answer
+	// without a digest cannot make that promise: the mirror is then trusted by
+	// address alone, so it is skipped rather than used unverified.
+	hasDigest := strings.TrimSpace(asset.Digest) != ""
+	if !hasDigest {
+		a.logf("[update] 发布信息未提供 sha256 摘要，本次不使用镜像，仅从官方源下载")
+	}
 	err = dl(asset.URL)
 	if err != nil {
+		if !hasDigest {
+			runtime.EventsEmit(a.curCtx(), "update:progress", int64(-1), int64(0))
+			return fmt.Errorf("官方源下载失败，且发布信息没有摘要，未使用未经验证的镜像：%w", err)
+		}
 		a.logf("[update] 官方源直连下载失败，改走加速镜像: " + err.Error())
 		if merr := dl(updateMirror + asset.URL); merr != nil {
 			runtime.EventsEmit(a.curCtx(), "update:progress", int64(-1), int64(0))
@@ -440,6 +456,14 @@ func (a *App) DownloadUpdate() error {
 		}
 	}
 	runtime.EventsEmit(a.curCtx(), "update:progress", doneSize, doneSize)
+	// The window may have been closed while the download ran. Starting the swap
+	// now would leave the script unable to replace an exe the exit path kept
+	// open (the front-end), and the reader would get neither an update nor the
+	// app back. The downloaded file is dropped; the next run can fetch it again.
+	if a.quitting.Load() {
+		_ = os.Remove(tmp)
+		return fmt.Errorf("程序正在退出，更新已取消")
+	}
 	// The flag goes up here, before anything is torn down: the exit path reads it
 	// to decide whether the front-end may be kept (see keepTunFront).
 	a.updating.Store(true)

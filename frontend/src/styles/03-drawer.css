@@ -200,7 +200,7 @@
    border-spacing: 0;
    /* A step down from the 12.5 this table used to be, which is what the card's own
        text — the name above all — was drawn at. */
-   font-size: 0.75rem;
+   font-size: var(--fs-sm);
    /* There is no type column any more: the count it carried is at the card's foot
        (see .sub-count), so the name starts where the card's inset does and takes the
        whole row. --sub-type-col went with the pill. */
@@ -277,7 +277,7 @@
        own to sell that; kept tight so it reads as a shadow, not a bar */
    box-shadow: 0 6px 10px -8px rgba(0, 0, 0, .7);
    color: var(--text-dim);
-   font-size: 0.65625rem;
+   font-size: var(--fs-xs);
    font-weight: 600;
    letter-spacing: .08em;
    text-align: left;
@@ -321,7 +321,7 @@
    border-radius: 5px;
    background: transparent;
    color: var(--text-dim);
-   font-size: 0.625rem;
+   font-size: var(--fs-2xs);
    cursor: pointer;
    transition: background .15s ease, color .15s ease;
 }
@@ -380,7 +380,7 @@
        finds on the way past, and in white it was the first thing the line said — which
        is what made it read as a button rather than as a figure. */
    color: var(--text-dim);
-   font-size: 0.625rem;
+   font-size: var(--fs-2xs);
    line-height: 1.6;
    font-variant-numeric: tabular-nums;
 }
@@ -425,7 +425,7 @@
    display: flex;
    flex-direction: column;
    gap: 8px;
-   font-size: 0.65625rem;
+   font-size: var(--fs-xs);
 }
 
 @keyframes subEditIn {
@@ -471,7 +471,7 @@
 
 .sub-edit-body .gf-row>span {
    flex: 0 0 auto;
-   font-size: 0.75rem;
+   font-size: var(--fs-sm);
    color: var(--text-dim);
    white-space: nowrap;
 }
@@ -558,7 +558,7 @@
    align-items: center;
    gap: 0 6px;
    min-width: 0;
-   font-size: 0.65625rem;
+   font-size: var(--fs-xs);
    color: var(--text-dim);
    font-variant-numeric: tabular-nums;
 }
@@ -864,13 +864,13 @@
         dots that has to be aimed at. */
    width: 32px;
    height: 32px;
-   font-size: 1rem;
+   font-size: var(--fs-lg);
    padding: 0;
    border: none;
    border-radius: 7px;
    background: transparent;
    color: var(--text-dim);
-   font-size: 0.6875rem;
+   font-size: var(--fs-xs);
    cursor: pointer;
    transition: background .15s ease, color .15s ease;
    /* The wash under the pointer: the subscription's own hue, at the tint its badge

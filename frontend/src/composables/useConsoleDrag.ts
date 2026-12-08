@@ -2,12 +2,13 @@
 // edge, the keyboard adjustment, and the measured height the handle reports.
 import {ref, watch, type Ref} from 'vue';
 import {clampConsoleHeight} from '../lib/layout';
+import {lsGet, lsSet} from '../lib/shared';
 
 export function useConsoleDrag(showLogs: Ref<boolean>) {
     // The log panel's height in px, or null while the CSS default (a fraction of
     // the window) still stands. A drag sets it, and it is remembered so the panel
     // comes back the size it was left at.
-    const savedH = Number(window.localStorage.getItem('console-height'));
+    const savedH = Number(lsGet('console-height'));
     const consoleH = ref<number | null>(Number.isFinite(savedH) && savedH > 0 ? clampConsoleHeight(savedH, window.innerHeight) : null);
     const consoleDragging = ref(false);
 
@@ -84,7 +85,7 @@ export function useConsoleDrag(showLogs: Ref<boolean>) {
         // came up again is not a choice of height, and writing the automatic share out as
         // a fixed one is how the panel stopped following the window for good.
         if (consoleH.value !== null && consoleH.value > 0) {
-            window.localStorage.setItem('console-height', String(consoleH.value));
+            lsSet('console-height', String(consoleH.value));
         }
     };
 
@@ -102,13 +103,13 @@ export function useConsoleDrag(showLogs: Ref<boolean>) {
         e.preventDefault();
         const h = next === null ? null : clampConsoleHeight(next, window.innerHeight);
         consoleH.value = h;
-        window.localStorage.setItem('console-height', h === null ? '' : String(h));
+        lsSet('console-height', h === null ? '' : String(h));
     };
 
     // The double-click on the grip: hand the height back to the stylesheet's share.
     const resetConsoleH = () => {
         consoleH.value = null;
-        window.localStorage.setItem('console-height', '');
+        lsSet('console-height', '');
     };
 
     return {consoleH, consoleDragging, consoleNow, consoleRef,

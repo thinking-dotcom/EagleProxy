@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -127,10 +128,33 @@ func (a *App) ExportConfigFile(id int) (string, error) {
 	if path == "" {
 		return "", nil
 	}
-	if err := os.WriteFile(path, []byte(cfg), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(stripLocalOnlyConfig(cfg)), 0o644); err != nil {
 		return "", err
 	}
 	return path, nil
+}
+
+// stripLocalOnlyConfig removes the parts of a generated config that name this
+// machine's own resources: the Clash API secret and the cache file. They are
+// correct for the running core, and a secret in a file the reader exports and
+// shares is nobody else's business.
+func stripLocalOnlyConfig(raw string) string {
+	var cfg map[string]interface{}
+	if json.Unmarshal([]byte(raw), &cfg) != nil {
+		return raw
+	}
+	if exp, ok := cfg["experimental"].(map[string]interface{}); ok {
+		delete(exp, "clash_api")
+		delete(exp, "cache_file")
+		if len(exp) == 0 {
+			delete(cfg, "experimental")
+		}
+	}
+	data, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return raw
+	}
+	return string(data)
 }
 
 // ExportGroupConfig writes a whole subscription out in the format the reader
@@ -198,7 +222,7 @@ func (a *App) exportGroupContent(g *db.Group, ents []*db.ProxyEntity, kind strin
 		if err != nil {
 			return nil, "", runtime.FileFilter{}, err
 		}
-		return []byte(cfg), ".json", runtime.FileFilter{DisplayName: "JSON", Pattern: "*.json"}, nil
+		return []byte(stripLocalOnlyConfig(cfg)), ".json", runtime.FileFilter{DisplayName: "JSON", Pattern: "*.json"}, nil
 
 	case "clash", "links", "base64":
 		if kind == "clash" {
@@ -253,19 +277,35 @@ func clashGroupDoc(name string, ents []*db.ProxyEntity) (map[string]interface{},
 	proxies := make([]interface{}, 0, len(ents))
 	names := make([]string, 0, len(ents))
 	var skipped []string
+	// Clash/Mihomo refuses a file with two proxies or two groups of the same name,
+	// and the builtin DIRECT/REJECT names are taken before the reader's nodes. A
+	// subscription's own duplicate node names are common enough that this is the
+	// difference between an exported file that loads and one that does not.
+	used := map[string]bool{"DIRECT": true, "REJECT": true}
 	for _, e := range ents {
 		p := format.ToClashProxy(e.Type, e.Bean)
 		if p == nil {
 			skipped = append(skipped, e.Bean.Str("name")+" ("+e.Type+")")
 			continue
 		}
+		base := strings.TrimSpace(e.Bean.Str("name"))
+		if base == "" {
+			base = fmt.Sprintf("node-%d", e.ID)
+		}
+		node := uniqueClashName(base, used)
+		p["name"] = node
 		proxies = append(proxies, p)
-		names = append(names, e.Bean.Str("name"))
+		names = append(names, node)
 	}
 	group := strings.TrimSpace(name)
 	if group == "" {
 		group = "PROXY"
 	}
+	// The MATCH rule below is one comma-separated string; a comma in the group
+	// name would split the target and point the file at a group that does not
+	// exist. The exported file uses the fullwidth comma, the group list keeps it.
+	group = strings.ReplaceAll(group, ",", "，")
+	group = uniqueClashName(group, used)
 	doc := map[string]interface{}{
 		"mixed-port": 7890,
 		"mode":       "rule",
@@ -276,6 +316,22 @@ func clashGroupDoc(name string, ents []*db.ProxyEntity) (map[string]interface{},
 		"rules": []interface{}{"MATCH," + group},
 	}
 	return doc, skipped
+}
+
+// uniqueClashName reserves name in used and answers it, or the first free
+// "name #N" when it is already taken.
+func uniqueClashName(name string, used map[string]bool) string {
+	if !used[name] {
+		used[name] = true
+		return name
+	}
+	for i := 2; ; i++ {
+		candidate := fmt.Sprintf("%s #%d", name, i)
+		if !used[candidate] {
+			used[candidate] = true
+			return candidate
+		}
+	}
 }
 
 // fileNameOf is a subscription's name as Windows will take it: the characters a file
@@ -301,5 +357,27 @@ func fileNameOf(name string, gid int) string {
 	if s == "" {
 		return fmt.Sprintf("subscription-%d", gid)
 	}
+	// CON, NUL, COM1… are device names on Windows even with an extension: the
+	// save dialog or the write fails on a name the reader never sees as special.
+	if windowsDeviceName(s) {
+		s = "_" + s
+	}
 	return s
+}
+
+// windowsDeviceName reports whether a file name is one of Windows' reserved
+// device names (case-insensitive, before the first dot).
+func windowsDeviceName(name string) bool {
+	base := strings.ToUpper(strings.TrimSuffix(name, filepath.Ext(name)))
+	switch base {
+	case "CON", "PRN", "AUX", "NUL", "CLOCK$":
+		return true
+	}
+	if len(base) == 4 {
+		switch base[:3] {
+		case "COM", "LPT":
+			return base[3] >= '1' && base[3] <= '9'
+		}
+	}
+	return false
 }

@@ -206,23 +206,23 @@ func (a *App) ListProfiles(gid int) []ProfileInfo {
 			gname = g.Name
 		}
 		out = append(out, ProfileInfo{
-			ID:       e.ID,
-			GID:      e.GID,
-			Type:     e.DisplayType(),
-			Name:     e.DisplayName(),
-			Address:  e.DisplayAddress(),
+			ID:        e.ID,
+			GID:       e.GID,
+			Type:      e.DisplayType(),
+			Name:      e.DisplayName(),
+			Address:   e.DisplayAddress(),
 			Latency:   e.Latency,
 			Report:    e.Report,
 			DownSpeed: e.DownSpeed,
 			UpSpeed:   e.UpSpeed,
 			Purity:    e.Purity,
 			Up:        e.Traffic.Int64("up"),
-			Down:     e.Traffic.Int64("down"),
-			Port:     e.ServerPort(),
-			Network:  network,
-			Security: security,
-			TLSNote:  note,
-			Group:    gname,
+			Down:      e.Traffic.Int64("down"),
+			Port:      e.ServerPort(),
+			Network:   network,
+			Security:  security,
+			TLSNote:   note,
+			Group:     gname,
 		})
 	}
 	return out
@@ -357,6 +357,23 @@ func (a *App) SaveProfileJSON(id int, jsonStr string) error {
 	}
 	edited.ID = id
 	edited.Ensure()
+	if strings.TrimSpace(edited.Type) == "" {
+		return fmt.Errorf("profile type is empty")
+	}
+	// The editor's JSON is a snapshot taken when the dialog opened. The measurements
+	// and the traffic counters keep moving while it is open — a speed test, the
+	// traffic poll — and writing the snapshot back rolled them to their old values.
+	// They are runtime state, not configuration: the store's copy wins, the same way
+	// the frontend already folds its hidden keys in.
+	if cur := a.curMgr().SnapshotProfile(id); cur != nil {
+		edited.GID = cur.GID
+		edited.Latency = cur.Latency
+		edited.DownSpeed = cur.DownSpeed
+		edited.UpSpeed = cur.UpSpeed
+		edited.Purity = cur.Purity
+		edited.Report = cur.Report
+		edited.Traffic = cur.Traffic
+	}
 	if err := a.curMgr().ReplaceProfile(id, edited); err != nil {
 		return err
 	}
@@ -565,7 +582,14 @@ func (a *App) ResolveGroupDomains(gid int) (int, error) {
 		addr string
 	}
 	var targets []target
+	// The node that is running is left as it is: rewriting its stored domain to an
+	// IP would only take effect on the next start, and a node whose TLS needs the
+	// name (no explicit SNI) would never connect again. Resolve the rest.
+	running := a.RunningProfile()
 	for _, p := range a.curMgr().ProfilesWithOrder(gid) {
+		if p.ID == running {
+			continue
+		}
 		addr := strings.TrimSpace(p.ServerAddress())
 		if addr == "" || net.ParseIP(addr) != nil {
 			continue

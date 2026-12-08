@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onBeforeUnmount, ref, watch} from "vue";
+import {computed, onBeforeUnmount, ref, watch} from "vue";
 import * as API from "../../wailsjs/go/main/App";
 import {db, main} from "../../wailsjs/go/models";
 import {t} from "../i18n";
@@ -54,21 +54,37 @@ watch(() => props.gid, (gid, _, onCleanup) => {
 
 const set = (k: string, v: unknown) => { g.value = {...g.value, [k]: v}; };
 
+// The proxy list arrives after the group (ListProfiles). Under :value, the placeholder
+// option that was standing in for the id disappeared when the list named it, the
+// browser dropped the selection, and the unchanged prop was never written again. A
+// v-model's own update hook re-applies the value after every patch, so the field
+// shows the id it holds the moment the options can name it.
+const frontProxy = computed({
+    get: () => g.value?.front_proxy_id ?? -1,
+    set: v => set("front_proxy_id", Number(v)),
+});
+
 const save = async () => {
     if (busy.value || !g.value) return;
+    err.value = "";
+    busy.value = true;
     try {
-        err.value = "";
-        busy.value = true;
         await API.UpdateGroup(new db.Group(g.value));
-        await props.reload();
-        if (!mounted) return;
-        emit("notify", tip("group.saved"));
-        emit("done");
     } catch (e) {
         if (mounted) err.value = errText(e);
-    } finally {
         busy.value = false;
+        return;
     }
+    // The save has landed. Refreshing the cards is a separate step: folded into the
+    // same try, a failed reload was reported as "save failed" and invited a second
+    // save for an edit that had already been written.
+    try {
+        await props.reload();
+    } catch { /* the list catches up on the next reload */ }
+    busy.value = false;
+    if (!mounted) return;
+    emit("notify", tip("group.saved"));
+    emit("done");
 };
 </script>
 
@@ -92,8 +108,7 @@ const save = async () => {
             </label>
             <label class="gf-row">
                 <span>{{ t("groups.frontProxy") }}</span>
-                <select :value="g.front_proxy_id ?? -1"
-                        @change="set('front_proxy_id', Number(($event.target as HTMLSelectElement).value))">
+                <select v-model="frontProxy">
                     <option :value="-1">{{ t("groups.noFrontProxy") }}</option>
                     <option v-if="(g.front_proxy_id ?? -1) > 0 && !profiles.some(p => p.id === g.front_proxy_id)"
                             :value="g.front_proxy_id">#{{ g.front_proxy_id }}</option>

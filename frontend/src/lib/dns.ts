@@ -359,13 +359,12 @@ export function parseQueryTypes(text: string): {values: number[]; unknown: strin
     return {values, unknown};
 }
 
-// 只动这条规则自己认识的那几个键；其余键（inbound、策略、logical …）不动。
+// 只动这条规则自己认识的那个匹配键与去向；同一规则里的其它匹配键（多条件规则：
+// domain + query_type、rule_set + domain …）和读不懂的 action（inbound、策略、
+// logical、predefined …）原样保留——把未展示的键删掉会静默改写规则的语义。
 export function dnsRowToRule(row: DnsRuleRow): Record<string, unknown> {
     if (row.kind === '') return {...row.raw};
     const out: Record<string, unknown> = {...row.raw};
-    DNS_RULE_KINDS.forEach(k => delete out[k]);
-    delete out.action;
-    delete out.server;
     const parts = row.values.split(/[\s,]+/).map(x => x.trim()).filter(x => x !== '');
     if (row.kind === 'query_type') {
         const {values} = parseQueryTypes(row.values);
@@ -373,8 +372,19 @@ export function dnsRowToRule(row: DnsRuleRow): Record<string, unknown> {
     } else {
         out[row.kind] = parts;
     }
-    if (row.target === 'reject') out.action = 'reject';
-    else if (row.target !== '') out.server = row.target;
+    const action = typeof out.action === 'string' ? out.action : '';
+    if (row.target === 'reject') {
+        out.action = 'reject';
+        delete out.server;
+    } else if (row.target !== '') {
+        // 指向服务器：reject 已不成立；route/predefined 等其它 action 不动。
+        if (action === 'reject') delete out.action;
+        out.server = row.target;
+    } else {
+        // 没有选去向：撤掉 server；reject 也撤掉，未知 action 保留。
+        delete out.server;
+        if (action === 'reject') delete out.action;
+    }
     return out;
 }
 
@@ -410,7 +420,13 @@ export function dnsAddrPortBad(addr: string): boolean {
         if (!rest.startsWith(':')) return true;
         return portOf(rest.slice(1)) === 0;
     }
-    if ((host.match(/:/g) ?? []).length !== 1) return false;
+    const colons = (host.match(/:/g) ?? []).length;
+    if (colons > 1) {
+        // More than one colon: only a bare IPv6 literal is an address, not
+        // "1.2.3.4:53:54" with a stray colon (which the core refuses).
+        return !/^[0-9a-f:]+$/i.test(host);
+    }
+    if (colons === 0) return false;
     return portOf(host.slice(host.indexOf(':') + 1)) === 0;
 }
 

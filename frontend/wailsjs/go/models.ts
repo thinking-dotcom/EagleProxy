@@ -167,6 +167,24 @@ export namespace dnstest {
 
 export namespace main {
 	
+	export class DNSServerProbe {
+	    tag: string;
+	    ok: boolean;
+	    ms: number;
+	    message?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DNSServerProbe(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.tag = source["tag"];
+	        this.ok = source["ok"];
+	        this.ms = source["ms"];
+	        this.message = source["message"];
+	    }
+	}
 	export class GroupInfo {
 	    id: number;
 	    name: string;
@@ -628,6 +646,7 @@ export namespace sub {
 	    added: string[];
 	    deleted: string[];
 	    skipped: string[];
+	    failed: string[];
 	    message: string;
 	
 	    static createFrom(source: any = {}) {
@@ -640,6 +659,7 @@ export namespace sub {
 	        this.added = source["added"];
 	        this.deleted = source["deleted"];
 	        this.skipped = source["skipped"];
+	        this.failed = source["failed"];
 	        this.message = source["message"];
 	    }
 	}
@@ -652,6 +672,7 @@ export namespace update {
 	    name: string;
 	    browser_download_url: string;
 	    size: number;
+	    digest: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Asset(source);
@@ -662,6 +683,7 @@ export namespace update {
 	        this.name = source["name"];
 	        this.browser_download_url = source["browser_download_url"];
 	        this.size = source["size"];
+	        this.digest = source["digest"];
 	    }
 	}
 	export class Release {

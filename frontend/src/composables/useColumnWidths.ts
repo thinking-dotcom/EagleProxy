@@ -160,14 +160,14 @@ export function useColumnWidths(deps: {
     // sat at the auto layout's guesses until something else happened to ask again.
     const measure = () => {
         remeasureRetries = 0;
-        measureColumns();
+        return measureColumns();
     };
 
     const measureColumns = () => {
         const t = deps.tableRef.value;
-        if (!t) return;
+        if (!t) return false;
         const ths = Array.from(t.querySelectorAll('thead th')) as HTMLElement[];
-        if (!ths.length) return;
+        if (!ths.length) return false;
         // The headings are where a column width starts, not where it ends: a
         // metric cell may be wider than its own caption (a traffic counter that
         // started counting is "↑ 999.9 MB / ↓ 999.9 MB" against "流量"), and a
@@ -185,7 +185,7 @@ export function useColumnWidths(deps: {
         // a tr, and measuring under it measures one colSpan=10 cell — the placeholder's own
         // words distributed over ten headings, which put 29% of the table under 订阅名称.
         // The placeholder carries no column content, so there is nothing there to measure.
-        if (!t.querySelector('tbody tr[data-pid]')) return;
+        if (!t.querySelector('tbody tr[data-pid]')) return false;
         // How wide the table is drawn, taken before the measurement below flips it: the
         // share a column wants is its own width over the row it will actually get.
         const drawn = containerWidth(t);
@@ -197,7 +197,7 @@ export function useColumnWidths(deps: {
         // be this table's real seat: wait for the next frame instead of freezing it.
         if (drawn < 200) {
             scheduleMeasure();
-            return;
+            return false;
         }
         const prevLayout = t.style.tableLayout;
         const prevWidth = t.style.width;
@@ -287,7 +287,7 @@ export function useColumnWidths(deps: {
         if (widths.reduce((a, b) => a + b, 0) < 300) {
             ths.forEach((th, i) => { th.style.width = prevThWidths[i]; });
             scheduleMeasure();
-            return;
+            return false;
         }
         // Kept for the resize to scale from. The font size is sampled here rather than at
         // the resize because this is the one moment the two are known to belong together.
@@ -298,6 +298,7 @@ export function useColumnWidths(deps: {
             fs: parseFloat(getComputedStyle(document.documentElement).fontSize) || 0,
         };
         writeColumnWidths(widths, drawn);
+        return true;
     };
 
     // The moments this has to be called from: the list arriving under it, a change of
@@ -350,9 +351,12 @@ export function useColumnWidths(deps: {
             if (len > sig) sig = len;
         }
         if (measuredForGid !== deps.gid.value) {
-            measuredForGid = deps.gid.value;
+            // The mark follows a measurement that actually wrote, not one that found the
+            // table mid-layout and asked for a retry: marked on the attempt, the next
+            // list with the same text was taken as already measured and the columns
+            // kept the previous group's shares.
+            if (measure()) measuredForGid = deps.gid.value;
             metricSig.current = sig;
-            measure();
             return;
         }
         if (sig === metricSig.current) return;

@@ -241,19 +241,14 @@ const wearTone = () => {
 const HOVER_SAT_FLOOR = 60;
 const HOVER_LIGHT_FLOOR = 24;
 const HOVER_LIGHT_CEIL = 72;
-const vividHover = (hex: string) => {
-    const {h, s, l} = toneOf(hex);
-    return hexOf(h, Math.max(s, HOVER_SAT_FLOOR), Math.min(HOVER_LIGHT_CEIL, Math.max(HOVER_LIGHT_FLOOR, l)));
-};
 // What the field reads: the layer the document is really wearing — a stored choice,
-// or the preset — lifted into the band. A colour stored by an older build is lifted
-// once, here, and worn; otherwise a changed preset would leave the readout sitting
-// on the old near-black for as long as nobody turned the dial.
+// or the preset. Lifting an old near-black into the vivid band is the dial's job
+// (see setHoverHue); doing it here changed the colour every time the panel opened.
 const readHoverColor = () => {
-    const hex = computedHex(HOVER_VAR, HOVER_DEFAULT);
-    const vivid = vividHover(hex);
-    if (vivid !== hex) wearHover(vivid);
-    return vivid;
+    // 只读：原来这里会把"提亮后"的颜色写回去，于是**打开一次设置面板就改了悬停色**，
+    // 哪怕一根手指都没碰那个旋钮。提亮只在真正转动旋钮时发生（见 setHoverHue），
+    // 读数与文档实际穿着的颜色因此始终一致。
+    return computedHex(HOVER_VAR, HOVER_DEFAULT);
 };
 const hoverColor = ref(readHoverColor());
 
@@ -315,11 +310,24 @@ const setHoverHue = (v: number) => {
 // 选中颜色：被选中的行、按钮与边框的颜色（--accent）。和悬停色一样自己
 // 存一份，换主题后由 App 重新穿上。
 const accentColor = ref(readAccent() || computedHex('--accent', '#4f9cf9'));
+// 双击复位：两个颜色旋钮回到"主题自带"——摘掉自己穿的那一层，让主题的值回来。
+// 颜色没有"默认色"这个数，所以复位由这里做（Knob 收 reset-value=null 时发 reset）。
+const resetHover = () => {
+    wearHover('');
+    hoverColor.value = computedHex(HOVER_VAR, HOVER_DEFAULT);
+    syncHueDials();
+};
 const accentHue = ref(hueOf(accentColor.value) / 360);
 const setAccentHue = (v: number) => {
     accentHue.value = v;
     accentColor.value = withHue(accentColor.value, v);
     wearAccent(accentColor.value);
+};
+
+const resetAccent = () => {
+    wearAccent('');
+    accentColor.value = computedHex('--accent', '#4f9cf9');
+    accentHue.value = hueOf(accentColor.value) / 360;
 };
 
 // 面板磨砂：背景图上那层半透明面板底的浓度。像悬停色一样随选随生效，
@@ -403,7 +411,8 @@ const refreshRuleSets = async () => {
         ruleSets.value = list;
     } catch {
         if (seq !== rsLoadSeq) return;
-        ruleSets.value = [];
+        // A read that failed is not "there are no rule sets": the previous answer stays
+        // on screen rather than inviting a re-download of everything.
     }
     try {
         const updates = await API.RuleSetUpdates() ?? {};
@@ -504,12 +513,22 @@ const importRuleSets = async () => {
 
 const checkInboundPort = async () => {
     if (portBusy.value || !obj.value) return;
-    const portToCheck = portDraft.value !== null ? Number(portDraft.value) : Number(obj.value.inbound_socks_port ?? 0);
-    if (portDraft.value !== null) commitPort();
+    const raw = portDraft.value;
+    const portToCheck = raw !== null ? Number(raw) : Number(obj.value.inbound_socks_port ?? 0);
+    const valid = Number.isInteger(portToCheck) && portToCheck >= 1 && portToCheck <= 65535
+        && (raw === null || raw.trim() !== '');
+    // An empty or half-typed draft is not port 0: asking the backend about 0 answered
+    // "invalid port" under the "held by something else" sentence, which described
+    // neither the field nor a real conflict.
+    if (!valid) {
+        portOk.value = false;
+        portNote.value = t('port.invalid');
+        return;
+    }
+    if (raw !== null) commitPort();
     portBusy.value = true;
     try {
-        const st = await API.CheckInboundPort(String(obj.value.inbound_address ?? ''),
-            Number.isFinite(portToCheck) ? portToCheck : 0);
+        const st = await API.CheckInboundPort(String(obj.value.inbound_address ?? ''), portToCheck);
         const about = t('port.about', st.address, st.port);
         portOk.value = st.free || st.ours;
         portNote.value = st.free ? t('port.available') + about
@@ -1277,7 +1296,9 @@ const acceptHotkey = async (key: string, combo: string) => {
 const onDataDirKey = (e: KeyboardEvent) => {
     if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
 };
-const openDataDir = () => { void API.OpenDataDir(); };
+const openDataDir = () => {
+    void API.OpenDataDir().catch(e => emit('notify', errText(e), 'err'));
+};
 // 一张卡自己的目录：国家卡是它自己的文件夹（CN/US…），"其它规则"是 misc。
 // 后端会先建目录再打开——没下载过任何规则的国家还没有这个文件夹。
 const openRuleSetFolder = (code: string) => {
@@ -1533,21 +1554,26 @@ const onPortInput = (e: Event) => {
                                       :readout="hoverColor"
                                       :step="1 / 36"
                                       :tone="hoverColor"
+                                      :reset-value="null"
                                       :aria-min="0" :aria-max="360"
                                       :aria-text="`${Math.round(hoverHue * 360)}°`"
-                                      @update:model-value="setHoverHue"/>
+                                      @update:model-value="setHoverHue"
+                                      @reset="resetHover"/>
                                 <Knob :model-value="accentHue"
                                       :label="t('settings.accentColor')"
                                       :hint="t('settings.accentColorHint')"
                                       :readout="accentColor"
                                       :step="1 / 36"
                                       :tone="accentColor"
+                                      :reset-value="null"
                                       :aria-min="0" :aria-max="360"
                                       :aria-text="`${Math.round(accentHue * 360)}°`"
-                                      @update:model-value="setAccentHue"/>
+                                      @update:model-value="setAccentHue"
+                                      @reset="resetAccent"/>
                                 <Knob v-model="veilNorm"
                                       :label="t('settings.panelVeil')"
-                                      :hint="t('settings.panelVeilHint')"
+                                      :hint="bgUrl ? t('settings.panelVeilHint') : t('settings.panelVeilNoBg')"
+                                      :disabled="!bgUrl"
                                       :readout="`${veilPct}%`"
                                       :step="1 / (VEIL_MAX - VEIL_MIN)"
                                       :reset-value="veilReset"

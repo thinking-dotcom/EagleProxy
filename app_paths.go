@@ -192,6 +192,11 @@ var appConfigMu sync.Mutex
 // locked, and this write is about to replace it. A write that cannot set it aside
 // does not happen at all, and one that fails afterwards puts it back.
 func (a *App) saveAppConfig() error {
+	appConfigMu.Lock()
+	defer appConfigMu.Unlock()
+	// Snapshot inside the lock: two saves (a data-directory move and a core-path
+	// edit) used to read the old values before queueing, and the later writer won
+	// with the older pair — the file then named a directory the app was not using.
 	// As written, not as resolved: a path saved as an absolute one stops meaning
 	// anything the moment the folder moves (see resolveAppPath).
 	c := appConfig{DataDir: a.curDataDirRaw(), CorePath: a.curCorePathRaw(), LogDir: a.curLogDirPath()}
@@ -200,8 +205,6 @@ func (a *App) saveAppConfig() error {
 		return err
 	}
 	path := appConfigPath()
-	appConfigMu.Lock()
-	defer appConfigMu.Unlock()
 	// The file was there but could not be read at start-up. It may only be locked
 	// rather than lost, and it is the only record of where the library lives: set it
 	// aside under a name that says what it is before the first write replaces it, and
@@ -232,7 +235,27 @@ func (a *App) saveAppConfig() error {
 	// Unique name as well as the lock: a second process (the resident server
 	// does not write this file, but a second instance may) must not share it.
 	tmp := fmt.Sprintf("%s.tmp.%d", path, os.Getpid())
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	if err != nil {
+		restoreAside()
+		return err
+	}
+	// Sync before the rename: without it NTFS can commit the new name while the
+	// data is still in the cache, and a power loss leaves an app.json that parses
+	// as neither the old pointer nor a new one — the library looks gone.
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		restoreAside()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		restoreAside()
+		return err
+	}
+	if err := f.Close(); err != nil {
 		_ = os.Remove(tmp)
 		restoreAside()
 		return err
@@ -433,7 +456,9 @@ func (a *App) SetDataDir(dir string) error {
 	// machine pointed at a proxy and a capture nothing in it can name (see
 	// quiesceForDataDirChange).
 	oldDir, oldRaw := a.curDataDir(), a.curDataDirRaw()
-	a.quiesceForDataDirChange()
+	if err := a.quiesceForDataDirChange(); err != nil {
+		return err
+	}
 	a.setDataDir(abs, raw)
 	// The same lock Refresh takes: switching the store under a subscription walk
 	// leaves that walk writing to the manager the app has just stopped using.
@@ -484,40 +509,47 @@ func (a *App) SetDataDir(dir string) error {
 // the reload used to do) left the capture installed and the proxy written, so the machine
 // went on pointing at ports nothing would serve again — a new directory with no node in
 // it, and no internet on the reader's side.
-func (a *App) quiesceForDataDirChange() {
+func (a *App) quiesceForDataDirChange() error {
 	if a.curSetting() == nil {
-		return
+		return nil
 	}
 	if a.runningID() != core.StoppedID {
-		_ = a.stopProfileLocked()
+		if err := a.stopProfileLocked(); err != nil {
+			// Abandon the move: the old directory still holds the pid book and the
+			// config the live core is running from.
+			return fmt.Errorf("停止节点失败，未切换数据目录: %w", err)
+		}
 	}
 	// The front-end outlives the core by design, so the stop above does not cover it.
 	if pid, _ := a.vpnState(); pid > 0 {
-		_ = a.stopTunFront()
+		if err := a.stopTunFront(); err != nil {
+			// The pid record lives under the old directory; moving now would leave a
+			// capture nothing in the new directory can name or stop.
+			return fmt.Errorf("停止 TUN 前端失败，未切换数据目录: %w", err)
+		}
 	}
 	a.releaseTunRoutes()
 	if a.curSetting().SPModeSystemProxy() {
-		// The flag follows the registry, not the attempt: a refused clear leaves
-		// Windows pointed at this app's inbound port, and every later cleanup
-		// path reads the flag before touching the registry. Clearing it on a
-		// failed write is how the machine is left on a port nothing serves while
-		// the switch reads "system proxy: off" (see SetVPNMode for the same
-		// rule, and clearStaleSystemProxy for the session that comes after).
+		// The undo record lives under the old directory; moving while Windows still
+		// points at this app's port would leave the next directory unable to restore
+		// it. Abandon the move instead of logging and proceeding.
 		if err := a.applySystemProxy(false); err != nil {
-			a.logf("[system proxy] 切换数据目录前的代理清理失败，保留开关记录以免残留: " + err.Error())
-		} else {
-			a.curSetting().SetSPModeSystemProxy(false)
+			return fmt.Errorf("清除系统代理失败，未切换数据目录: %w", err)
 		}
+		a.curSetting().SetSPModeSystemProxy(false)
 	}
 	a.curSetting().SetVPNMode(false)
 	// The server reads this file; an empty state is the only way to tell it to put the
 	// machine's resolvers back, and it is written while this process still knows the path.
-	a.releaseSystemDNS()
+	if !a.releaseSystemDNS() {
+		return fmt.Errorf("DNS 接管状态未能落盘，未切换数据目录")
+	}
 	a.emitRunningState()
 	if ctx := a.curCtx(); ctx != nil {
 		runtime.EventsEmit(ctx, "spmode:changed")
 	}
 	a.refreshTrayStatus()
+	return nil
 }
 
 // samePath compares two directories the way the file system does: Windows paths are

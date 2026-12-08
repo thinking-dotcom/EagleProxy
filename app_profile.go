@@ -136,6 +136,12 @@ func (a *App) tryHotSwitch(id int) bool {
 // StartProfile starts a profile, hot-switching inside the running config when it can and
 // rebuilding the core when it cannot.
 func (a *App) StartProfile(id int) error {
+	// A start asked for after the exit began is not a start. The shutdown path is
+	// already restoring the machine; a binding that lands here would put a core or
+	// a proxy back behind the cleanup.
+	if a.quitting.Load() {
+		return nil
+	}
 	// Every source — webview binding, tray, crash supervisor, startup restore —
 	// queues here (see startStopMu); the body is the locked form, which the
 	// mode switches call directly while holding the same lock.
@@ -156,6 +162,12 @@ func (a *App) startProfileLocked(id int) error {
 // rollback a mode switch applies on a failure). A plain start passes nil and
 // gets the plain answer.
 func (a *App) startProfileLockedOn(id int, frontSettled func(error)) error {
+	// The one entrance every start goes through: an exit that has begun owns the
+	// machine now, and a start arriving behind it — the startup restore's timer, a
+	// crash supervisor, a hotkey — would race the cleanup.
+	if a.quitting.Load() {
+		return fmt.Errorf("程序正在退出")
+	}
 	// An explicit start is the reader asking for the node again, so the stop
 	// intent from an earlier press is spent (see stopRequested). Cleared here,
 	// at the one entrance every start goes through — the binding, the tray, the

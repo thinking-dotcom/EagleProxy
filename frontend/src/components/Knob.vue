@@ -24,7 +24,11 @@ const props = withDefaults(defineProps<{
     // One keyboard press, and the smallest step a drag snaps to.
     step?: number;
     // Where a double-click puts the value, when there is a "back to default".
-    resetValue?: number;
+    // `null` means "there is a reset, but the caller performs it" — it arrives as a
+    // `reset` event instead of a number (the two colour dials: back to the theme's own).
+    resetValue?: number | null;
+    // 不可用时整枚旋钮退出交互，但仍然占位——一页四枚旋钮，少一枚会让人以为读错了页。
+    disabled?: boolean;
     ariaMin?: number;
     ariaMax?: number;
     ariaText?: string;
@@ -32,7 +36,7 @@ const props = withDefaults(defineProps<{
 
 // v-model's own event: the dial is a controlled input, and the caller decides what
 // the number means (percent, hue, anything else).
-const emit = defineEmits<{'update:modelValue': [v: number]}>();
+const emit = defineEmits<{'update:modelValue': [v: number]; reset: []}>();
 
 const R = 20;
 const C = 2 * Math.PI * R;
@@ -89,7 +93,7 @@ const stopWinDrag = () => {
 onBeforeUnmount(stopWinDrag);
 
 const onDown = (e: PointerEvent) => {
-    if (e.button !== 0) return;
+    if (props.disabled || e.button !== 0) return;
     dragging = true;
     try {
         (e.currentTarget as Element).setPointerCapture(e.pointerId);
@@ -102,7 +106,7 @@ const onDown = (e: PointerEvent) => {
 };
 
 const onMove = (e: PointerEvent) => {
-    if (!dragging) return;
+    if (!dragging || props.disabled) return;
     setFrom(angleOf(e));
 };
 
@@ -114,6 +118,7 @@ const onUp = (e: PointerEvent) => {
 };
 
 const onKey = (e: KeyboardEvent) => {
+    if (props.disabled) return;
     const step = props.step > 0 ? props.step : 0.05;
     if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
         emitVal(current + step);
@@ -131,7 +136,14 @@ const onKey = (e: KeyboardEvent) => {
 };
 
 const onReset = () => {
-    if (props.resetValue === undefined || !Number.isFinite(props.resetValue)) return;
+    if (props.disabled || props.resetValue === undefined) return;
+    // null: the caller owns the reset (a colour goes back to the theme's own, which is
+    // not a number this dial could be handed).
+    if (props.resetValue === null) {
+        emit('reset');
+        return;
+    }
+    if (!Number.isFinite(props.resetValue)) return;
     const next = clamp01(props.resetValue);
     current = next;
     emit('update:modelValue', next);
@@ -139,8 +151,10 @@ const onReset = () => {
 </script>
 
 <template>
-    <div class="knob" :title="hint">
-        <svg class="knob-dial" ref="dial" viewBox="0 0 48 48" role="slider" tabindex="0"
+    <div class="knob" :class="{'is-disabled': disabled}" :title="hint">
+        <svg class="knob-dial" ref="dial" viewBox="0 0 48 48" role="slider"
+             :tabindex="disabled ? -1 : 0"
+             :aria-disabled="disabled ? 'true' : undefined"
              :aria-label="label"
              :aria-valuemin="ariaMin ?? 0" :aria-valuemax="ariaMax ?? 100"
              :aria-valuenow="ariaNow"

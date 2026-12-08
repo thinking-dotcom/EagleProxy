@@ -11,7 +11,7 @@ import {main, setting} from "../wailsjs/go/models";
 import {EventsOn, WindowHide, WindowIsMaximised, WindowMinimise, WindowToggleMaximise} from "../wailsjs/runtime/runtime";
 import {t, langFromCode, setLang} from "./i18n";
 import {loadTips, tip} from "./tips";
-import {errText} from "./lib/shared";
+import {errText, lsDel, lsGet, lsSet} from "./lib/shared";
 import {FILTER_ICONS, loadLogTemplates, nowStamp} from "./lib/logfilter";
 import {hueFor, metricGroup, MODE_HAS_LATENCY, MODE_HAS_PURITY, MODE_HAS_SPEED, SPEED_MODES, PROTOCOLS, setRegionLocale} from "./lib/metrics";
 import {clampScale, cssHex, CUSTOM_VARS, LIGHT_THEMES, readAccent, readHover, readVeil, THEMES, THEME_REMAP, UI_SCALE_MAX, UI_SCALE_MIN, wearAccent, wearCustom, wearHover, wearVeil} from "./lib/theme";
@@ -170,8 +170,8 @@ watch(running, v => {
 
 // The redesign's window preferences: rail fold, row density and list view live in
 // localStorage like the drawer's width — they are this window's own choices.
-const railExpanded = ref(window.localStorage.getItem('rd-rail') !== 'compact');
-const density = ref(window.localStorage.getItem('rd-density') === 'compact' ? 'compact' : 'comfortable');
+const railExpanded = ref(lsGet('rd-rail') !== 'compact');
+const density = ref(lsGet('rd-density') === 'compact' ? 'compact' : 'comfortable');
 const listView = ref<'table' | 'grid'>('table');
 // The side panel and the view of it that is on screen: the connections, the
 // themes, the notifications. One window for the three of them — the two title
@@ -183,11 +183,11 @@ const connView = ref<'conn' | 'exit' | 'lan' | 'theme' | 'notif'>('conn');
 const lanIp = ref('');
 const toggleRail = () => {
     railExpanded.value = !railExpanded.value;
-    window.localStorage.setItem('rd-rail', railExpanded.value ? 'wide' : 'compact');
+    lsSet('rd-rail', railExpanded.value ? 'wide' : 'compact');
 };
 const toggleDensity = () => {
     density.value = density.value === 'compact' ? 'comfortable' : 'compact';
-    window.localStorage.setItem('rd-density', density.value);
+    lsSet('rd-density', density.value);
     document.documentElement.setAttribute('data-density', density.value);
 };
 document.documentElement.setAttribute('data-density', density.value);
@@ -199,6 +199,10 @@ document.documentElement.setAttribute('data-density', density.value);
 const applyRunning = (id: number) => {
     runningIdRef.value = id;
     running.value = id;
+    // No core, no shared inbound: the count is the traffic poll's answer and that
+    // poll stops with the core, so the badge would otherwise keep the last figure
+    // (and its green "live" state) until the next node runs.
+    if (id === STOPPED) lanDevices.value = 0;
 };
 
 const busy = ref(false);
@@ -411,7 +415,7 @@ const needExitDetail = () => {
 // yet read from the system", and the effect below resolves it once — to the
 // system's own text size, so a fresh install opens at the size the machine
 // already chose, not at this app's guess of it.
-const savedScale = Number(window.localStorage.getItem('ui-scale'));
+const savedScale = Number(lsGet('ui-scale'));
 const uiScale = ref(savedScale >= UI_SCALE_MIN && savedScale <= UI_SCALE_MAX ? savedScale : 0);
 // The machine's own text size, asked for once per launch. It is the default the
 // slider's double-click goes back to, so it is asked for whether or not the
@@ -425,9 +429,9 @@ const sysAnswered = API.SystemFontScale()
         // A size equal to the machine's is the machine's, and it is not kept
         // as the reader's choice: the window would be pinned to a size the
         // machine has since moved away from, and the reader never picked it.
-        const stored = Number(window.localStorage.getItem('ui-scale'));
+        const stored = Number(lsGet('ui-scale'));
         if (stored >= UI_SCALE_MIN && stored <= UI_SCALE_MAX && Math.abs(stored - sysScale.value) < 1e-6) {
-            window.localStorage.removeItem('ui-scale');
+            lsDel('ui-scale');
         }
     })
     .catch(() => { sysScale.value = 1; });
@@ -529,8 +533,16 @@ const editor = ref<{ title: string; initial: Dict; onSave: (v: Dict) => Promise<
 const settingsOpen = ref<null | 'plain' | 'routing'>(null);
 
 const workspaceMode = computed<'subs' | 'settings'>(() => (settingsOpen.value ? 'settings' : 'subs'));
+// 订阅卡里的内联编辑不是自动保存的表单：离开工作区、切到设置页或按 Esc 都会把它连同
+// 没保存的名称/链接一起卸载。编辑期间这些出口先停下并说明原因，保存或取消后再走。
+const leaveEditBlocked = () => {
+    if (groupEditGid.value === null) return false;
+    notify(t('groups.editUnsaved'), 'err');
+    return true;
+};
 const setWorkspaceMode = (m: 'subs' | 'settings') => {
     if (m === 'settings') {
+        if (leaveEditBlocked()) return;
         subsDrop.value = false;
         settingsOpen.value = 'plain';
         return;
@@ -539,6 +551,7 @@ const setWorkspaceMode = (m: 'subs' | 'settings') => {
     openSubs();
 };
 const closeWorkspace = () => {
+    if (leaveEditBlocked()) return;
     settingsOpen.value = null;
     subsDrop.value = false;
 };const toggleWorkspace = (m: 'subs' | 'settings') => {
@@ -549,6 +562,7 @@ const closeWorkspace = () => {
     setWorkspaceMode(m);
 };
 const openRoutingSettings = () => {
+    if (leaveEditBlocked()) return;
     subsDrop.value = false;
     settingsOpen.value = 'routing';
 };
@@ -646,6 +660,13 @@ const gConfirm = ref<number | null>(null);
 // the subscription list now — the card's own row grows to hold it — so there
 // is no floating dialog and nothing to dock; a gid here is enough.
 const groupEditGid = ref<number | null>(null);
+// A group removed while its card is unfolded (the delete button sits inside that
+// card) unmounts the editor without its done event. The stale gid then made every
+// card's open and edit handlers refuse; the tree is the authority — no such group,
+// no edit.
+watch(groups, gs => {
+    if (groupEditGid.value !== null && !gs.some(g => g.id === groupEditGid.value)) groupEditGid.value = null;
+});
 const moveOpen = ref(false);
 const moveTargetId = ref(-1);
 const previewOpen = ref(false);
@@ -718,15 +739,15 @@ const toggleSort = (key: 'latency' | 'downSpeed' | 'upSpeed') => {
     else sort.value = null;
 };
 
-// The grid view's two sort buttons (see the titlebar): pressing one sorts by that
-// reading descending — the fast or the quick nodes first, which is what a reader
-// scanning a grid of cards is looking for. The second press flips to ascending,
-// the third puts the list back in its own order: the same three states the table's
-// column headers carry, so the two views never disagree about what is sorted.
+// The grid view's two sort buttons (see the titlebar): the first press gives the same
+// order the table's own header gives — the lowest latency and the highest speed first —
+// the second flips it, the third puts the list back in its own order. The two views
+// never disagree about what is sorted or which way it runs.
 const sortBy = (key: 'downSpeed' | 'latency') => {
     const cur = sort.value;
-    if (!cur || cur.key !== key) sort.value = {key, dir: -1};
-    else if (cur.dir === -1) sort.value = {key, dir: 1};
+    const first = FIRST_SORT_DIR[key];
+    if (!cur || cur.key !== key) sort.value = {key, dir: first};
+    else if (cur.dir === first) sort.value = {key, dir: first === 1 ? -1 : 1};
     else sort.value = null;
 };
 
@@ -1004,10 +1025,10 @@ const setUiScale = (v: number | ((prev: number) => number)) => {
     // to the machine's is not stored at all — the machine is asked again next
     // time, which is what "back to default" is asking for.
     if (Math.abs(next - sysScale.value) < 1e-6) {
-        window.localStorage.removeItem('ui-scale');
+        lsDel('ui-scale');
         return;
     }
-    window.localStorage.setItem('ui-scale', String(next));
+    lsSet('ui-scale', String(next));
 };
 const setTheme = (v: string | ((prev: string) => string)) => {
     theme.value = typeof v === 'function' ? v(theme.value) : v;
@@ -1537,7 +1558,8 @@ const reportBug = () => {
     const unknown = t('about.unknown');
     const body = t('about.bugBody',
         a.version || unknown, a.goVersion || unknown, a.built || unknown);
-    API.OpenURL(`https://github.com/${repo}/issues/new?body=${encodeURIComponent(body)}`);
+    API.OpenURL(`https://github.com/${repo}/issues/new?body=${encodeURIComponent(body)}`)
+        .catch(() => { /* a failed open is not worth a second error over the report */ });
 };
 
 const updateBusy = ref(false);
@@ -1689,7 +1711,15 @@ const ctxRow = (e: MouseEvent, id: number) => {
     // over this one. Its close timer goes with it.
     cancelSubClose();
     sub.value = null;
+    // The two menus are alternatives, not layers: a node menu open while the log's
+    // menu stands left both on screen until the next click cleared one of them.
+    logCtx.value = null;
     ctx.value = {x: e.clientX, y: e.clientY, id};
+};
+const openLogCtx = (at: {x: number; y: number; line?: string}) => {
+    ctx.value = null;
+    sub.value = null;
+    logCtx.value = at;
 };
 
 // The reload the inline group editor is handed: the tree, then the list of the
@@ -2494,7 +2524,7 @@ onBeforeUnmount(() => {
                                @export-config="gid2 => configPick = configPick?.mode === 'export' && configPick.gid === gid2 ? null : {mode: 'export', gid: gid2}"
                                @toggle-edit="gid2 => { if (groupEditGid === null || groupEditGid === gid2) groupEditGid = groupEditGid === gid2 ? null : gid2; }"
                                @edit-done="groupEditGid = null" @edit-notify="notify"
-                               @close="closeSubs"/>
+                               @close="closeWorkspace"/>
                     <SettingsDialog v-else
                                     embedded
                                     @close="closeWorkspace()"
@@ -2527,7 +2557,7 @@ onBeforeUnmount(() => {
                   @set-level="v => logLevel = v" @pick-filter="id => logFilter = id"
                   @copy="copyLogs" @clear="clearLogs" @collapse="toggleLogs"
                   @scroll="onLogScroll"
-                  @body-ctx="at => logCtx = at" @line-ctx="at => logCtx = at"/>
+                  @body-ctx="openLogCtx" @line-ctx="openLogCtx"/>
 
         <StatusDock ref="statusDockEl"
                     :testing="testing" :testing-mode="testingMode" :test-progress="testProgress"

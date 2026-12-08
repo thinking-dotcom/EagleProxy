@@ -27,15 +27,24 @@ const isValidIPv4 = (ip: string) => ip.split('.').every(p => {
 });
 const isLoopback = (ip: string) => ip.startsWith('127.') || ip === '0.0.0.0';
 
+// Whether the value is an address rather than a name. The routing lists keep the two
+// apart, and the old substring test turned "1.2.3.4.nip.io" into an IP entry.
+export const isIPAddress = (v: string): boolean => {
+    const s = v.trim();
+    return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(s) && isValidIPv4(s);
+};
+
 function extractFromSegment(seg: string): string {
     const ips = (seg.match(IP_IN_LINE_ALL) ?? []).filter(isValidIPv4);
-    const publicIp = ips.find(ip => !isLoopback(ip));
-    if (publicIp) return publicIp;
+    const publicIp = ips.find(ip => !isLoopback(ip)) ?? ips[0];
     const domains = seg.match(/\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}\b/gi) ?? [];
-    for (const d of domains) {
-        if (!NOT_A_DOMAIN.test(d)) return d.toLowerCase();
-    }
-    return ips[0] ?? '';
+    const domain = domains.find(d => !NOT_A_DOMAIN.test(d));
+    if (!domain) return publicIp ?? '';
+    if (!publicIp) return domain.toLowerCase();
+    // "1.2.3.4.nip.io" holds a quad-shaped prefix that is part of the name, not the
+    // destination's address: the earlier of the two is the one the line is about,
+    // and a tie goes to the name that starts there.
+    return seg.indexOf(domain) <= seg.indexOf(publicIp) ? domain.toLowerCase() : publicIp;
 }
 
 export function addressInLine(line: string): string {

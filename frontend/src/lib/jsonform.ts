@@ -44,6 +44,11 @@ export function fieldPlaceholder(key: string): string | undefined {
 // newline, and there was no way to take one out without editing the text around it.
 export const LINE_LIST_KEYS = new Set(['user_agent2']);
 
+// The array fields the backend reads as ints (bean.IntList). A new chain starts with an
+// empty `list`, and an empty array has no element from which to tell a numeric list from
+// a string one — the key is the only hint there is.
+export const NUMERIC_LIST_KEYS = new Set(['list']);
+
 // The string fields whose values are a known vocabulary, rendered as a dropdown of
 // presets rather than a free-text input. The free-text input used to be the whole
 // story for log_level — a field whose every valid answer is one of five words the
@@ -143,8 +148,10 @@ export function canonicalHotkey(combo: string): string {
             case 'meta': case 'win': case 'super': case 'cmd': m = 'win'; break;
             default: return '!' + raw; // Parse: "unknown hotkey modifier"
         }
-        if (mods.includes(m)) return '!' + raw;
-        mods.push(m);
+        // Parse folds duplicates into the same bitmask ("Ctrl+Ctrl+X" registers as
+        // Ctrl+X), so dedupe rather than marking the string incomparable — the clash
+        // check has to see the same registration the backend will.
+        if (!mods.includes(m)) mods.push(m);
     }
     const key = parts[parts.length - 1].toUpperCase()
         .replace(/^RETURN$/, 'ENTER')

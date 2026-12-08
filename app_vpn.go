@@ -9,9 +9,11 @@ import (
 	"eagle/internal/sysproxy"
 	"eagle/internal/util"
 	"fmt"
+	"net"
 	"path/filepath"
 	"reflect"
 	goruntime "runtime"
+	"strconv"
 	"strings"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -28,6 +30,11 @@ import (
 // start, and no gap in the traffic. When the config does differ, the core is
 // rebuilt on the new one, as it always was.
 func (a *App) SetVPNMode(on bool) error {
+	// The exit path restores the machine itself; a switch that arrives after it
+	// began must not put a capture or a proxy back behind the cleanup.
+	if a.quitting.Load() {
+		return nil
+	}
 	// One switch at a time, and taken before anything else this function defers:
 	// the lock releases last of all (it was registered first), so the flags, the
 	// tray and the remembered mode all settle while it is still held — the next
@@ -348,18 +355,32 @@ func (a *App) SetVPNMode(on bool) error {
 // re-record), so they are not touched here.
 func (a *App) rollbackTunSwitchOn(running int, hadSystemProxy bool) {
 	a.curSetting().SetVPNMode(false)
-	if !hadSystemProxy {
+	if hadSystemProxy {
+		a.curSetting().SetSPModeSystemProxy(true)
+	}
+	if running == core.StoppedID {
+		// Nothing to put back on the plain path. A proxy pointer restored over an
+		// empty core would be the offline machine this rollback exists to prevent.
+		if hadSystemProxy {
+			a.curSetting().SetSPModeSystemProxy(false)
+		}
+		a.notifyMessage("TUN 模式开启失败：当前直连")
 		return
 	}
-	a.curSetting().SetSPModeSystemProxy(true)
+	// The switch stopped the node on its way in (stopForSwitchLocked). Both
+	// outcomes put it back on the plain path: with the system proxy when that is
+	// what the reader had, and as a running node on the local port when they did
+	// not — leaving it stopped silently is the one state the reader never asked for.
 	if err2 := a.startProfileLocked(running); err2 == nil {
-		a.notifyMessage("TUN 模式开启失败：已回退到系统代理")
+		if hadSystemProxy {
+			a.notifyMessage("TUN 模式开启失败：已回退到系统代理")
+		} else {
+			a.notifyMessage("TUN 模式开启失败：节点已恢复运行（未开启系统代理）")
+		}
 	} else {
-		// The restart failed, so no core listens on the local inbound — and the
-		// Windows proxy is still pointed away from it (it was cleared before
-		// the stop). Leaving the flag would claim an applied proxy that the
-		// machine does not have; everything off is what the state actually is.
-		a.curSetting().SetSPModeSystemProxy(false)
+		if hadSystemProxy {
+			a.curSetting().SetSPModeSystemProxy(false)
+		}
 		a.notifyMessage("TUN 模式开启失败：节点未能启动，当前直连", true)
 	}
 }
@@ -374,6 +395,10 @@ func (a *App) rollbackTunSwitchOn(running int, hadSystemProxy bool) {
 // going up, and the node is never interrupted. When the config does differ, the
 // core is rebuilt on the new one, as it always was.
 func (a *App) SetSystemProxyMode(on bool) error {
+	// See SetVPNMode: the exit path is the owner once it starts.
+	if a.quitting.Load() {
+		return nil
+	}
 	// The same lock as the other switch, for the same reason: these two are the
 	// one pair a reader can press at once — the rail, the tray, a hotkey or the
 	// startup restore, from any direction, against whichever one is in flight.
@@ -416,11 +441,6 @@ func (a *App) SetSystemProxyMode(on bool) error {
 		// new mode would run is written against that routing.
 		a.releaseTunRoutes()
 		a.tunPrewarm.Store(false)
-		// The node keeps running when the core that is running is already the
-		// core this mode would start: the local inbound is listening either way
-		// (the tun inbound lives in the front-end, not in the main core), so
-		// the switch is the capture coming down and the Windows proxy going up.
-		keepCore = a.coreServesCurrentMode(running)
 		// Flag first, for the same reason as in SetVPNMode: a kill that fails
 		// must not leave TUN switched on. Stopping an elevated TUN core needs
 		// elevation; if that fails the error surfaces — and the flags stay put,
@@ -428,6 +448,14 @@ func (a *App) SetSystemProxyMode(on bool) error {
 		// the TUN core is most likely still capturing, so a VPN flag already
 		// written off would say "off" while the machine is still taken over.
 		a.curSetting().SetVPNMode(false)
+		// The node keeps running when the core that is running is already the
+		// core this mode would start: the local inbound is listening either way
+		// (the tun inbound lives in the front-end, not in the main core), so
+		// the switch is the capture coming down and the Windows proxy going up.
+		// Asked after the flag flips: BuildConfig reads VPNMode, and comparing
+		// while it still said TUN kept the TUN-only rules (bypass process/CIDR,
+		// the external-core mapping inbound) under the system proxy.
+		keepCore = a.coreServesCurrentMode(running)
 		if !keepCore {
 			if err := a.stopProfileLocked(); err != nil {
 				a.curSetting().SetVPNMode(true)
@@ -621,10 +649,7 @@ func (a *App) clearStaleSystemProxy() {
 	if err != nil {
 		return
 	}
-	lower := strings.ToLower(server)
-	ours := enabled && strings.TrimSpace(server) != "" &&
-		(strings.Contains(lower, fmt.Sprintf("127.0.0.1:%d", port)) ||
-			strings.Contains(lower, fmt.Sprintf("localhost:%d", port)))
+	ours := enabled && proxyServerNamesPort(server, port)
 	if !ours {
 		if want := strings.TrimSpace(a.curSetting().SystemProxyPAC); want != "" && pac == want {
 			ours = true // the PAC we wrote, with ProxyEnable off: still ours
@@ -638,6 +663,30 @@ func (a *App) clearStaleSystemProxy() {
 		return
 	}
 	a.logf("[system proxy] 已清理上次异常退出残留的代理设置: " + server)
+}
+
+// proxyServerNamesPort reports whether one entry of Windows' ProxyServer value is
+// exactly a loopback address on port. The old substring test accepted
+// "127.0.0.1:1080" inside "127.0.0.1:10808", and the crash cleanup then cleared a
+// proxy this app had never written.
+func proxyServerNamesPort(server string, port int) bool {
+	want := strconv.Itoa(port)
+	for _, part := range strings.FieldsFunc(server, func(r rune) bool {
+		return r == ';' || r == ' ' || r == ','
+	}) {
+		if i := strings.LastIndexByte(part, '='); i >= 0 {
+			part = part[i+1:]
+		}
+		host, p, err := net.SplitHostPort(strings.TrimSpace(part))
+		if err != nil || p != want {
+			continue
+		}
+		switch strings.ToLower(strings.Trim(host, "[]")) {
+		case "127.0.0.1", "localhost", "::1":
+			return true
+		}
+	}
+	return false
 }
 
 // sysproxyUndoPath is where the pre-takeover proxy snapshot lives: beside the
@@ -747,6 +796,9 @@ func (a *App) rememberSpmode() {
 // differently and the TUN one replaces this process with an elevated copy — a note
 // written after the call would never be seen.
 func (a *App) applyRememberedSpmode() {
+	if a.quitting.Load() {
+		return
+	}
 	s := a.curSetting()
 	if s == nil || !s.RememberSpmodeOn || len(s.RememberSpmode) == 0 {
 		return

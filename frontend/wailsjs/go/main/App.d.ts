@@ -164,6 +164,8 @@ export function SetCurrentGroup(arg1:number):Promise<void>;
 
 export function SetDataDir(arg1:string):Promise<void>;
 
+export function SetEgressMode(arg1:string):Promise<void>;
+
 export function SetLANShare(arg1:boolean):Promise<main.LANState>;
 
 export function SetSystemProxyMode(arg1:boolean):Promise<void>;
@@ -191,6 +193,8 @@ export function SuspendHotkeys():Promise<void>;
 export function SystemFontScale():Promise<number>;
 
 export function TestDNS(arg1:Array<string>,arg2:boolean):Promise<Array<dnstest.Result>>;
+
+export function TestDNSServers(arg1:string):Promise<Array<main.DNSServerProbe>>;
 
 export function TestHotkey(arg1:string):Promise<boolean>;
 

@@ -49,11 +49,15 @@ const stamp = (url: string) => (url ? `${url.length}:${url.slice(0, 96)}` : '');
 const readStamp = () => {
     try { return localStorage.getItem(STAMP_KEY) || ''; } catch { return ''; }
 };
-const writeCache = (url: string) => {
+const writeCache = (url: string): boolean => {
     try {
         if (url) localStorage.setItem(CACHE_KEY, url);
         else localStorage.removeItem(CACHE_KEY);
-    } catch { /* 配额不足就放弃首帧缓存 */ }
+        return true;
+    } catch {
+        // 配额不足就放弃首帧缓存；调用方不写指纹，下次启动会再试一次。
+        return false;
+    }
 };
 
 // 把原图缩成 1920 的 JPEG。GIF 会取首帧；磁盘上的原图到达后仍是动图。
@@ -76,7 +80,9 @@ const shrink = (url: string) => new Promise<string>(resolve => {
 
 const cacheImage = (url: string) => {
     shrink(url).then(small => {
-        writeCache(small);
+        // 指纹只在缓存真的落盘后写：写失败却留下指纹，下次启动会跳过重建，
+        // 首帧缓存就永久停在旧图或没有图上。
+        if (!writeCache(small)) return;
         try {
             if (small) localStorage.setItem(STAMP_KEY, stamp(url));
             else localStorage.removeItem(STAMP_KEY);

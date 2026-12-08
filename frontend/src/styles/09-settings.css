@@ -47,7 +47,7 @@
 /* tighter field rhythm inside a card than the dialog's default 12px labels */
 .set-group label {
     margin: 4px 0 2px;
-    font-size: 0.6875rem;
+    font-size: var(--fs-xs);
 }
 
 /* The controls themselves, one notch shorter. The 6px the rest of the app's forms use is
@@ -186,7 +186,7 @@
     border-radius: 6px;
     color: var(--text);
     padding: 6px 8px;
-    font-size: 0.8125rem;
+    font-size: var(--fs-base);
     outline: none;
     transition: border-color .15s ease, box-shadow .15s ease;
 }
@@ -204,7 +204,7 @@
 .set-group .jf-field select.mono,
 .set-group .jf-field input[type="number"] {
     font-family: var(--font-ui);
-    font-size: 0.75rem;
+    font-size: var(--fs-sm);
 }
 
 /* A hover says the row is the control it looks like, without the input having to
@@ -246,7 +246,7 @@
        lengths of it. Four characters is the longest (主题颜色), and em keeps the
        width honest if the face changes. */
     width: 4.4em;
-    font-size: 10px;
+    font-size: var(--fs-sm);
     line-height: 1;
     color: var(--text-dim);
     letter-spacing: 0.06em;
@@ -308,7 +308,7 @@
     min-width: 38px;
     text-align: right;
     font-family: var(--font-ui);
-    font-size: 0.6875rem;
+    font-size: var(--fs-xs);
     color: var(--text-dim);
 }
 
@@ -664,7 +664,7 @@
 
 .set-dock-title {
     flex: none;
-    font-size: 0.8125rem;
+    font-size: var(--fs-base);
     font-weight: 600;
 }
 
@@ -681,7 +681,7 @@
     /* a step under the card's own head rather than level with it: the strip says
        where the reader is, the head says what the card is, and the two saying it at
        one size read as the same word printed twice */
-    font-size: 0.625rem;
+    font-size: var(--fs-2xs);
     color: var(--text-dim);
 }
 
@@ -828,7 +828,7 @@
     background: none;
     color: var(--text-dim);
     padding: 8px 8px 8px 2px;
-    font-size: 0.75rem;
+    font-size: var(--fs-sm);
     text-align: left;
     white-space: nowrap;
     overflow: hidden;
@@ -839,7 +839,7 @@
 
 /* 每张卡的图标：名字旁边的一枚标记，比序号说得更像那页的内容。 */
 .set-nav-ic {
-    font-size: 0.8125rem;
+    font-size: var(--fs-base);
     color: var(--text-dim);
     opacity: .75;
     transition: opacity .14s ease, color .14s ease;
@@ -858,9 +858,11 @@
    2px bar on the row's left edge. The word and the number are the column's brightest
    and heaviest — said with brightness rather than the accent colour, which on the
    accent-tinted ground was reading as no text at all under a dark or custom accent. */
+/* 选中态不再加粗：左栏是五列的表格，加粗会让"自定义 DNS"这类七字标签宽出格子，
+   折成两行——点一下就换行，格子高度跟着跳。底色、内描边和文字颜色已经说明是哪一格，
+   字重不必再参与。 */
 .set-nav-item.active {
     color: var(--text);
-    font-weight: 600;
     background: var(--accent-soft);
     box-shadow: inset 2px 0 0 var(--accent);
 }
@@ -1007,7 +1009,7 @@
 
 .settings-dock .seg-item {
     padding: 3px 4px;
-    font-size: 0.625rem;
+    font-size: var(--fs-2xs);
     white-space: nowrap;
 }
 
@@ -1125,7 +1127,7 @@
     padding: 7px 11px;
     background: var(--bg-2);
     color: var(--text-dim);
-    font-size: 0.6875rem;
+    font-size: var(--fs-xs);
     font-weight: 600;
     letter-spacing: 0;
     line-height: 1.3;
@@ -1370,12 +1372,12 @@
 
 .modal h2 {
     margin: 0 0 16px;
-    font-size: 1rem;
+    font-size: var(--fs-lg);
 }
 
 .modal label {
     display: block;
-    font-size: 0.75rem;
+    font-size: var(--fs-sm);
     color: var(--text-dim);
     margin: 12px 0 6px;
 }
@@ -1387,7 +1389,7 @@
     border-radius: 6px;
     color: var(--text);
     padding: 8px 10px;
-    font-size: 0.8125rem;
+    font-size: var(--fs-base);
     outline: none;
     transition: border-color .15s ease, box-shadow .15s ease;
 }
@@ -1423,7 +1425,7 @@
     height: 26px;
     padding: 0 10px;
     font-family: inherit;
-    font-size: 0.75rem;
+    font-size: var(--fs-sm);
     line-height: 1;
 }
 
@@ -1440,7 +1442,7 @@
     max-height: 460px;
     overflow: auto;
     font-family: var(--font-ui);
-    font-size: 0.75rem;
+    font-size: var(--fs-sm);
     line-height: 1.5;
     white-space: pre;
     color: var(--text);
@@ -1562,7 +1564,7 @@
 
 .hint {
     color: var(--text-dim);
-    font-size: 0.75rem;
+    font-size: var(--fs-sm);
     margin: 0 0 8px;
 }
 
@@ -1592,7 +1594,7 @@
     background: var(--bg-3);
     border-bottom: 1px solid var(--line);
     color: var(--text-dim);
-    font-size: 0.625rem;
+    font-size: var(--fs-2xs);
     letter-spacing: .06em;
     text-transform: uppercase;
 }
@@ -1674,7 +1676,7 @@
     border-radius: 6px;
     color: var(--text);
     font: inherit;
-    font-size: 0.6875rem;
+    font-size: var(--fs-xs);
     outline: none;
 }
 
@@ -1717,7 +1719,7 @@
     color: var(--text);
     padding: 10px;
     font-family: var(--font-ui);
-    font-size: 0.75rem;
+    font-size: var(--fs-sm);
     line-height: 1.5;
     outline: none;
     resize: vertical;
@@ -1725,7 +1727,7 @@
 
 .errline {
     color: var(--red);
-    font-size: 0.75rem;
+    font-size: var(--fs-sm);
     margin-top: 8px;
     white-space: pre-wrap;
 }
@@ -1740,7 +1742,7 @@
    because it explains the field rather than introducing it. */
 .jf-hint {
     margin-top: 3px;
-    font-size: 0.6875rem;
+    font-size: var(--fs-xs);
     line-height: 1.5;
     color: var(--text-dim);
 }
@@ -1750,7 +1752,7 @@
    grey type on a dark ground, which is what "不够白" was. */
 .jf-field>label {
     display: block;
-    font-size: 0.75rem;
+    font-size: var(--fs-sm);
     color: var(--text);
     margin-bottom: 3px;
 }
@@ -1768,7 +1770,7 @@
     border-radius: 6px;
     color: var(--text);
     padding: 6px 8px;
-    font-size: 0.8125rem;
+    font-size: var(--fs-base);
     outline: none;
     transition: border-color .15s ease, box-shadow .15s ease;
 }
@@ -1919,7 +1921,7 @@
     margin: 0;
     background: var(--bg-2);
     color: var(--text-dim);
-    font-size: 0.625rem;
+    font-size: var(--fs-2xs);
     letter-spacing: .08em;
     line-height: 1.4;
     white-space: nowrap;
@@ -1943,7 +1945,7 @@
     padding: 0 6px;
     background: var(--bg-2);
     color: var(--text-dim);
-    font-size: 0.625rem;
+    font-size: var(--fs-2xs);
     letter-spacing: .08em;
     line-height: 1.4;
     white-space: nowrap;
@@ -1953,7 +1955,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 0.8125rem;
+    font-size: var(--fs-base);
 }
 
 /* `.modal label` (0,1,1) sets display:block and beat this rule's (0,1,0), so
@@ -2047,7 +2049,7 @@
     padding: 8px 10px;
     border-radius: 6px;
     cursor: pointer;
-    font-size: 0.8125rem;
+    font-size: var(--fs-base);
 }
 
 .picklist li:hover {
@@ -2097,7 +2099,7 @@
    rates — it is context, not news. A button now, because a press copies the
    endpoint; the border and hover follow the node-ip button's lead. */
 .lan-ip {
-    font-size: 0.625rem;
+    font-size: var(--fs-2xs);
     color: var(--text-dim);
     background: none;
     border: none;
@@ -2130,7 +2132,7 @@
 }
 
 .tun-prewarm-ok .ic {
-    font-size: 0.875rem;
+    font-size: var(--fs-md);
 }
 
 /* The bar's centre slot: the test-in-progress words. They answer a question
@@ -2222,7 +2224,7 @@
     height: 22px;
     gap: 4px;
     font: inherit;
-    font-size: 0.6875rem;
+    font-size: var(--fs-xs);
     color: var(--text-dim);
     background: none;
     border: none;
@@ -2292,7 +2294,7 @@
     border-radius: 4px;
     color: inherit;
     font: inherit;
-    font-size: 0.6875rem;
+    font-size: var(--fs-xs);
     padding: 1px 5px;
     cursor: pointer;
     outline: none;
@@ -2344,7 +2346,7 @@
     background: none;
     color: var(--text);
     font: inherit;
-    font-size: 0.75rem;
+    font-size: var(--fs-sm);
     text-align: left;
     /* the width of the list is the width of its longest mode, so a mode must not wrap
        to make itself fit */
@@ -2418,7 +2420,7 @@
 }
 
 .pill-stop .ic {
-    font-size: 0.625rem;
+    font-size: var(--fs-2xs);
 }
 
 /* The alarm colour on hover rather than at rest: stopping is safe — the numbers
@@ -2459,7 +2461,7 @@
     padding: 7px 11px 5px;
     background: none;
     color: var(--text-dim);
-    font-size: 0.625rem;
+    font-size: var(--fs-2xs);
     font-weight: 600;
     letter-spacing: 0;
     line-height: 1.3;
@@ -2510,7 +2512,7 @@
     padding: 7px 11px 5px;
     background: none;
     color: var(--text-dim);
-    font-size: 0.625rem;
+    font-size: var(--fs-2xs);
     font-weight: 600;
     letter-spacing: 0;
     line-height: 1.3;
@@ -2609,7 +2611,7 @@
     background: var(--bg-3);
     color: var(--text-dim);
     font: inherit;
-    font-size: 0.8125rem;
+    font-size: var(--fs-base);
     line-height: 1.25;
     text-align: center;
     cursor: pointer;
@@ -2627,7 +2629,7 @@
 }
 
 .set-group .rs-group-new .ic {
-    font-size: 13px;
+    font-size: var(--fs-md);
     opacity: .85;
 }
 
@@ -2684,7 +2686,7 @@
     border-radius: 6px;
     background: none;
     color: var(--text-dim);
-    font-size: 13px;
+    font-size: var(--fs-md);
     cursor: pointer;
 }
 
@@ -2756,16 +2758,19 @@
 .dns-rule-keep {
     grid-column: 1 / 4;
     color: var(--text-dim);
-    font-size: 0.6875rem;
+    font-size: var(--fs-xs);
 }
 
 
 /* 自定义 DNS 的服务器与规则：一张配置表。一组（一台服务器 / 一条规则）是一块，
    块里每一行是"名字 + 值"，与设置页其它页的行同一个读法；块与块之间隔 8px，块内
    行与行之间 1px。原来一条一张小卡横着排，窄面板里地址栏被挤得只剩几个字符。 */
+/* 卡片横着排：一行两张，排不下就换到下一行（面板窄到放不进两张时自动变一张）。
+   这是 auto-fill + 最小宽度做到的，不写死列数——写死 2 列在更窄的容器里会把每张
+   卡压到读不清。 */
 .dns-card-grid {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
     gap: 8px;
     padding: 8px;
 }
@@ -2822,14 +2827,9 @@
 }
 
 .dns-card-f > span {
-    font-size: 0.6875rem;
+    font-size: var(--fs-base);
     color: var(--text-dim);
     white-space: nowrap;
-}
-
-.dns-card-f > span::before {
-    content: '› ';
-    color: var(--text-faint);
 }
 
 .dns-card-f .dns-obj-in {
@@ -2860,7 +2860,70 @@
 /* 规则卡里的一行提示：查询类型写错的词被略过时说明是哪几个。 */
 .dns-card-warn {
     padding: 4px 8px 5px;
-    font-size: 0.6875rem;
+    font-size: var(--fs-xs);
     color: var(--amber);
     border-top: 1px solid var(--line);
+}
+
+/* 测试结果不再用圆点，而是整张卡的淡底色：一眼扫过去就知道哪几张有问题，又不必
+   在卡头挤一个占位的小点。服务器卡按真实探测，规则卡按"指向是否成立"。
+   底与边都用绿/红混进卡片底色，比例很低——卡里还有输入框，着色一重就盖过内容。 */
+.dns-card.tint-ok {
+    background: color-mix(in srgb, var(--green) 7%, var(--bg-2));
+    border-color: color-mix(in srgb, var(--green) 24%, var(--line));
+}
+
+.dns-card.tint-bad {
+    background: color-mix(in srgb, var(--red) 7%, var(--bg-2));
+    border-color: color-mix(in srgb, var(--red) 26%, var(--line));
+}
+
+/* 淡底卡悬停时边框仍留在自己的色系里，不要退回中性灰。 */
+.dns-card.tint-ok:hover {
+    border-color: color-mix(in srgb, var(--green) 42%, var(--line));
+}
+
+.dns-card.tint-bad:hover {
+    border-color: color-mix(in srgb, var(--red) 44%, var(--line));
+}
+
+/* 卡头那一条是深一档的底色，也要跟着染，否则卡片上半截仍是灰的。 */
+.dns-card.tint-ok .dns-card-head {
+    background: color-mix(in srgb, var(--green) 9%, var(--bg-3));
+}
+
+.dns-card.tint-bad .dns-card-head {
+    background: color-mix(in srgb, var(--red) 9%, var(--bg-3));
+}
+
+/* 自定义 DNS 的开关读成一句话：左边是名称与它此刻的状态（可折行），右边是勾选框。 */
+.app .set-group .jf-field.dns-custom-switch {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 10px;
+}
+
+.dns-custom-line {
+    min-width: 0;
+    font-size: var(--fs-xs);
+    line-height: 1.45;
+    color: var(--text-dim);
+    text-align: left;
+    /* 一句话就该是一行：放不下时省略，完整内容在 tooltip 里（见模板的 :title）。 */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* 名称直接写，不再带 `›` 一类的前缀。 */
+
+/* 关着时的说明与开着时的红字都接在名称后面，中间只有一个中文逗号。 */
+.dns-custom-note {
+    color: var(--text-faint);
+}
+
+/* 行内红字：rt-warn 是 display:grid 的提示块，放进这一行会自己占一行并画出一圈
+   边框——这里只要红色文字。 */
+.dns-custom-warn {
+    color: var(--red);
 }

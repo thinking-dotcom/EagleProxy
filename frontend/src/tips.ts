@@ -23,7 +23,12 @@ export function loadTips(lang: Lang): Promise<unknown> {
     if (tables[lang]) return Promise.resolve();
     const pending = inflight[lang];
     if (pending) return pending;
-    const p = fetch(FILE + lang + '.json')
+    // The Chinese table is awaited before the window mounts, so a request that never
+    // answers would leave a blank window. The file is local and small; eight seconds is
+    // already far past any real answer.
+    const ctrl = new AbortController();
+    const abortTimer = window.setTimeout(() => ctrl.abort(), 8000);
+    const p = fetch(FILE + lang + '.json', {signal: ctrl.signal})
         .then(r => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
         .then((json: unknown) => {
             if (!json || typeof json !== 'object' || Array.isArray(json)) return;
@@ -37,6 +42,7 @@ export function loadTips(lang: Lang): Promise<unknown> {
         })
         .catch(() => {})
         .finally(() => {
+            window.clearTimeout(abortTimer);
             if (inflight[lang] === p) delete inflight[lang];
         });
     inflight[lang] = p;

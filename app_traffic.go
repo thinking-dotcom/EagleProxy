@@ -204,6 +204,10 @@ func (a *App) trafficLoop() {
 		vpnPID, vpnProfile := a.vpnState()
 		vpnMode := vpnPID > 0
 		ctrl := a.curController()
+		// The store this poll's attribution belongs to. The connection query below can
+		// take seconds, and a data-directory switch inside it would hand the same id to
+		// another store's node — the manager is compared before the write.
+		mgr := a.curMgr()
 		if !vpnMode && (ctrl == nil || ctrl.RunningID() == core.StoppedID) {
 			continue
 		}
@@ -303,23 +307,33 @@ func (a *App) trafficLoop() {
 		} else if vpnMode {
 			id = vpnProfile
 		}
-		// The counter update (and any persisted copy of it) lands under the
-		// manager's lock: the bean maps are what ListProfiles walks and what the
-		// save marshals, and a Set running while either reads the map has been
-		// known to take the process down with a concurrent-map panic.
+		// The store may have been switched away while the connection query above was
+		// in flight; in that case the id belongs to the old store and must not be
+		// applied to a node of the same number in the new one.
+		if mgr == nil || a.curMgr() != mgr {
+			continue
+		}
 		var up, down int64
+		applied := false
 		saves++
 		doSave := saves >= 30
 		if doSave {
 			saves = 0
 		}
-		if a.curMgr().UpdateProfile(id, doSave, func(ent *db.ProxyEntity) {
+		if mgr.UpdateProfile(id, doSave, func(ent *db.ProxyEntity) {
+			applied = true
 			ent.Ensure()
 			up = ent.Traffic.Int64("up") + dUp
 			down = ent.Traffic.Int64("down") + dDown
 			ent.Traffic.Set("up", up)
 			ent.Traffic.Set("down", down)
 		}) != nil {
+			if applied {
+				// The counters were updated in memory and only the disk write failed;
+				// the baseline already moved with the core's totals, so putting it back
+				// would attribute this interval a second time on the next poll.
+				continue
+			}
 			// Hand the delta back: the bytes were already counted out of the
 			// core's totals above, so a profile the manager no longer holds (a
 			// node deleted, a data directory switched away) would otherwise drop

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, ref, shallowRef, watch} from 'vue';
+import * as API from '../../../wailsjs/go/main/App';
 import {t} from '../../i18n';
 import {DIRECT_DNS_PRESETS, DNS_FAKEIP_RANGE, DNS_RULE_KINDS, parseQueryTypes, DNS_SERVER_TYPES, dnsRuleToRow, dnsRowToRule, type DnsRuleRow, type DnsServerRow, dnsAddrPortBad, dnsRowToServer, dnsServerToRow, dnsTypeResolvesItself, dnsTypeUsesPath, pickFastestDNS, pruneDnsLatency, REMOTE_DNS_PRESETS, roundChoice, SMART_PICK_MINUTES, type PickWin, type Side} from '../../lib/dns';
 import EitherSwitch from '../EitherSwitch.vue';
 import ResolverTable from '../ResolverTable.vue';
-import {AddFilled, Delete2Filled} from '../../lib/icons';
+import {AddFilled, CheckCircleFilled, Delete2Filled} from '../../lib/icons';
 
 // The DNS card's body: the two resolvers with their catalogues, the custom-DNS
 // panel over them, and the switches frame. The slide div and the card's own
@@ -104,6 +105,56 @@ const resetRowKeys = () => {
 // empty object, a template applied twice) read as "ours", and the draft survived into an
 // object it did not belong to.
 let writtenText: string | null = null;
+// 测试按钮：把当前对象里的服务器逐个问一次，结果按卡片自己的行键存着（不是下标——
+// 删/增一行后下标会把上一行的结论交给下一行）。规则不在这里测——一条规则能不能用
+// 取决于它指向的服务器在不在、匹配值填没填，那是本地就能判断的（见 ruleOK），
+// 问核心反而要重启一次才知道。
+type DnsProbe = {tag: string; ok: boolean; ms: number; message?: string};
+const probeBusy = ref(false);
+const probes = ref<Record<string, DnsProbe>>({});
+// A round that is still running when the document changes has no one to report to:
+// its answers describe servers the reader has already replaced. The count is bumped
+// by the text watch below, and the round compares it when the answers land.
+let probeSeq = 0;
+const probeOf = (row: DnsServerRow, index: number) => probes.value[keptKeyOf(row, index)];
+
+const testDnsServers = async () => {
+    if (probeBusy.value) return;
+    const v = dnsText().trim();
+    if (v === '') return;
+    // The rows the object was built from, keyed by the card's own stable row key:
+    // the answer for index i belongs to that row, not to whichever row is at i when
+    // the round lands.
+    const keys = dnsServers.value.map((row, i) => keptKeyOf(row, i));
+    const seq = ++probeSeq;
+    probeBusy.value = true;
+    // 上一轮的结论不能留到这一轮失败之后：失败时旧绿点会替一台没有答过的新地址说话。
+    probes.value = {};
+    try {
+        const list = await API.TestDNSServers(v) as DnsProbe[];
+        if (seq !== probeSeq) return;
+        const next: Record<string, DnsProbe> = {};
+        list.forEach((p, i) => {
+            const key = keys[i];
+            if (key) next[key] = p;
+        });
+        probes.value = next;
+    } catch (e: any) {
+        if (seq === probeSeq) emit('notify', `${t('dns.testFailed')} (${String(e?.message ?? e)})`, 'err');
+    } finally {
+        probeBusy.value = false;
+    }
+};
+
+// 一条规则的形状是否成立：带 tag 的服务器里能找到它的去向，且匹配值不是空的。
+const ruleOK = (rule: DnsRuleRow): boolean => {
+    if (rule.kind === '') return true;              // 复杂规则原样保留，不评价
+    if (rule.values.trim() === '') return false;
+    if (rule.target === '') return false;
+    if (rule.target === 'reject') return true;
+    return parsedRows.value.some(r => r.tag.trim() === rule.target);
+};
+
 // 在这一页上改东西，就是要用它：关着的时候第一次编辑自动把开关打开，省掉
 // "改完了、保存了、没生效"这一步。只发一次（props 里已经是 true 就不再发）。
 const ensureCustomOn = () => {
@@ -130,25 +181,31 @@ watch(() => props.form?.dns_object, (now, was) => {
     if (now === was) return;
     jsonDraft.value = null;
     resetRowKeys();
+    // Another profile's object (or another round of answers): the verdicts belonged
+    // to the servers that were on screen, and the rows now carry someone else's.
+    probes.value = {};
 });
 
 const commitDnsObject = () => {
     if (jsonDraft.value === null) return;
     const v = jsonDraft.value;
-    jsonDraft.value = null;
-    if (!props.form?.use_dns_object) return;
     if (v.trim() === '') {
+        jsonDraft.value = null;
         writeDnsObject('');
         return;
     }
     try {
         JSON.parse(v);
     } catch (e: any) {
-        // Not written: a section the parser cannot read is one the builder would
-        // silently replace with the defaults, and saying so beats saving it.
+        // The draft stays: a section the parser cannot read is not written, and the
+        // reader keeps what they were typing instead of being rolled back to the
+        // previous object with only a toast to show for it.
         emit('notify', `${t('routing.dnsObjBad')} (${String(e?.message ?? e)})`, 'err');
         return;
     }
+    jsonDraft.value = null;
+    // 和这一页的行编辑器一样：改东西就是要用它（关着的时候自动打开）。
+    ensureCustomOn();
     writeDnsObject(v);
 };
 
@@ -231,6 +288,11 @@ const parsedRows = shallowRef<DnsServerRow[]>([]);
 // readable pair on screen instead of blanking the table under the reader's hands.
 const parsedRuleList = shallowRef<DnsRuleRow[]>([]);
 watch(dnsText, () => {
+    // A verdict belongs to the document that was asked: any edit to it — a row, a
+    // pasted box, another profile's object — makes the old answers describe servers
+    // that are no longer on screen.
+    probes.value = {};
+    probeSeq++;
     const v = dnsText().trim();
     if (v === '') {
         parsedRows.value = [];
@@ -262,6 +324,19 @@ const parsedDoc = computed<Record<string, unknown> | null>(() => {
     }
 });
 const dnsRules = computed<DnsRuleRow[]>(() => parsedRuleList.value);
+
+// 规则行的键：和上面的服务器行一样，键跟着行走、不跟下标走。删掉中间一条时，按下标
+// 做键会把后面每张卡的内容前移一格，焦点留在“另一条”规则上；键跟着行走，剩下的
+// 卡片原地不动。
+const ruleKeys: string[] = [];
+let ruleKeySeq = 0;
+const ruleKeyOf = (_rule: DnsRuleRow, index: number) => ruleKeys[index] || `rule-${index}`;
+watch(dnsRules, rows => {
+    if (ruleKeys.length !== rows.length) {
+        ruleKeys.length = 0;
+        while (ruleKeys.length < rows.length) ruleKeys.push(`rule-${++ruleKeySeq}`);
+    }
+}, {immediate: true});
 
 // Which servers a rule can point at: the tags the reader has written, plus the two
 // actions the core takes without one.
@@ -300,12 +375,17 @@ const addDnsRule = () => {
         emit('notify', t('dns.ruleNeedServer'), 'err');
         return;
     }
-    writeRules([...dnsRules.value, {raw: {}, kind: 'domain_suffix', values: '', target: first}]);
+    const key = `rule-${++ruleKeySeq}`;
+    ruleKeys.push(key);
+    if (!writeRules([...dnsRules.value, {raw: {}, kind: 'domain_suffix', values: '', target: first}])) ruleKeys.pop();
 };
 const canAddRule = computed(() => parsedRows.value.some(r => r.tag.trim() !== ''));
 
 const removeDnsRule = (index: number) => {
-    writeRules(dnsRules.value.filter((_, i) => i !== index));
+    const key = ruleKeys.splice(index, 1)[0];
+    if (!writeRules(dnsRules.value.filter((_, i) => i !== index))) {
+        if (key) ruleKeys.splice(index, 0, key);     // refused: the rule is still there
+    }
 };
 
 // A row whose address carries something that is not a port is called out beside the rows
@@ -601,22 +681,23 @@ const onSmartMinutesChange = (e: Event) => {
                 <div v-if="isCustom" class="dns-panel standalone">
                     <!-- 独立成页时，开关也在这里：这一页本身就是"要不要用自己写的 DNS"，
                          而其内容只有打开后才有意义。DNS 解析页上这个开关在开关框里。 -->
-                    <div v-if="isCustom" class="jf-field">
-                        <label :title="t('routing.dnsObjectHint')">{{ t('routing.useDNSObject') }}</label>
-                        <label class="jf-check">
+                    <!-- 开关读成一句话：名称、逗号、然后是它此刻的状态。开着而对象有问题时
+                         后半句就是那条问题（红字），关着时是"未启用…"的说明——两者互斥，
+                         都跟在名称同一行，不再各占一行。 -->
+                    <div v-if="isCustom" class="jf-field dns-custom-switch">
+                        <span class="dns-custom-line" :title="t('routing.dnsObjectHint')">
+                            <span class="dns-custom-name">{{ t('routing.useDNSObject') }}</span>
+                            <span v-if="!form.use_dns_object" class="dns-custom-note"
+                                  :title="t('dns.customOff')">
+                                ，{{ t('dns.customOff') }}
+                            </span>
+                            <span v-else-if="dnsObjectError" class="dns-custom-warn"
+                                  :title="dnsObjectError">，{{ dnsObjectError }}</span>
+                        </span>
+                        <label class="jf-check" :aria-label="t('routing.useDNSObject')">
                             <input type="checkbox" :checked="!!form.use_dns_object"
                                    @change="emit('editFlag', 'use_dns_object', ($event.target as HTMLInputElement).checked)"/>
                         </label>
-                    </div>
-                    <!-- 关着的时候这一页仍可编辑（内容会保存），只是不参与解析。这行说清楚，
-                         免得读者改了半页却发现没生效；一旦在这里动手，开关会自动打开。 -->
-                    <p v-if="isCustom && !form.use_dns_object" class="rt-note">{{ t('dns.customOff') }}</p>
-                    <!-- 只剩问题提示：原来的"填入模板 / 格式化"两枚按钮去掉了——这一页
-                         已经有了服务器与规则两套编辑器和一份默认对象，模板是第三份同样的
-                         内容；而每次通过行编辑器写入都会走 JSON.stringify(..., 2)，文本框
-                         自己就是排好版的。 -->
-                    <div v-if="dnsObjectError" class="rt-row">
-                        <span class="rt-warn">{{ dnsObjectError }}</span>
                     </div>
                     <!-- The servers as rows, above the text rather than beside
                         it: this is the part of the section that can be read
@@ -625,13 +706,21 @@ const onSmartMinutesChange = (e: Event) => {
                     <div class="dns-obj">
                         <div class="dns-obj-head">
                             <span>{{ t('dns.objServers') }}</span>
+                            <button class="btn tiny" @click="testDnsServers"
+                                    :disabled="probeBusy || dnsObjectShapeError || dnsServers.length === 0"
+                                    :title="t('dns.testHint')">
+                                <CheckCircleFilled class="ic"/>
+                                {{ probeBusy ? t('dns.testing') : t('dns.testServers') }}
+                            </button>
                             <button class="btn tiny" @click="addDnsServer"
                                     :disabled="dnsObjectShapeError">
                                 <AddFilled class="ic"/>{{ t('dns.objAdd') }}
                             </button>
                         </div>
                         <div class="dns-card-grid">
-                        <div v-for="(row, i) in dnsServers" :key="keptKeyOf(row, i)" class="dns-card">
+                        <div v-for="(row, i) in dnsServers" :key="keptKeyOf(row, i)" class="dns-card"
+                             :class="{'tint-ok': probeOf(row, i)?.ok, 'tint-bad': probeOf(row, i) && !probeOf(row, i)?.ok}"
+                             :title="probeOf(row, i)?.message || ''">
                             <div class="dns-card-head">
                                 <input class="dns-obj-in" :value="row.tag" placeholder="tag"
                                        :title="t('dns.objTag')" :aria-label="t('dns.objTag')"
@@ -710,7 +799,10 @@ const onSmartMinutesChange = (e: Event) => {
                             </button>
                         </div>
                         <div class="dns-card-grid">
-                        <div v-for="(rule, i) in dnsRules" :key="i" class="dns-card">
+                        <div v-for="(rule, i) in dnsRules" :key="ruleKeyOf(rule, i)" class="dns-card"
+                             :class="{'tint-ok': rule.kind !== '' && ruleOK(rule),
+                                      'tint-bad': rule.kind !== '' && !ruleOK(rule)}"
+                             :title="rule.kind === '' ? '' : (ruleOK(rule) ? t('dns.ruleOk') : t('dns.ruleBad'))">
                             <div class="dns-card-head">
                                 <select v-if="rule.kind !== ''" class="dns-obj-in" :value="rule.kind"
                                         :title="t('dns.ruleMatch')" :aria-label="t('dns.ruleMatch')"

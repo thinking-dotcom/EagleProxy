@@ -62,7 +62,10 @@ function compileLogTpl(tpl: string): RegExp {
 // early failure from leaving the panel in Chinese for the rest of the run.
 export function loadLogTemplates(): Promise<void> {
     if (logTplsLoading) return logTplsLoading;
-    logTplsLoading = API.LogTemplates()
+    // Called inside a promise so a binding missing from an older backend (a hot-reloaded
+    // frontend onto it) rejects through the catch below instead of throwing past it.
+    logTplsLoading = Promise.resolve()
+        .then(() => API.LogTemplates())
         .then(list => {
             logTpls = (list ?? []).map(x => ({re: compileLogTpl(x.tpl), key: x.key}));
             logTplsRev.value++;

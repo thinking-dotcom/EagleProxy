@@ -118,7 +118,12 @@ func (a *App) reload(keepCore bool) error {
 	gen := a.coreGen
 	a.coreMu.Unlock()
 	if old != nil {
-		_ = old.Stop()
+		if err := old.Stop(); err != nil {
+			// The new controller is published regardless; the old process may still
+			// hold the mixed inbound, and the next start then reports a port conflict.
+			// Keep the evidence rather than dropping it.
+			a.logf("[core] 旧核心停止失败（可能仍占用入站端口）: " + err.Error())
+		}
 	}
 	a.curController().OnLog = a.logf
 	// The panel's shape is applied inside the controller, before a line is
@@ -293,6 +298,13 @@ func (a *App) onCoreExit(gen, id, pid int) {
 		}
 		a.modeMu.Unlock()
 		a.startStopMu.Unlock()
+		// The surrender ends this run's budget: a node the reader starts by hand
+		// next is a new session, and its first crash must not be counted as the
+		// fifth of the one that already gave up — that read as "反复退出" and tore
+		// down the modes the reader had just switched on.
+		a.coreMu.Lock()
+		a.restarts = nil
+		a.coreMu.Unlock()
 		a.emitRunningState()
 		return
 	}

@@ -2321,6 +2321,7 @@ func (a *App) retryTunRoutes() {
 	}
 	go crashlog.Guard("retryTunRoutes", func() {
 		defer a.tunRouteRetry.Store(false)
+		startPID, _ := a.vpnState()
 		for i := 0; i < tunRouteRetries; i++ {
 			if i < tunRouteFastRetries {
 				time.Sleep(tunRouteFastInterval)
@@ -2354,21 +2355,33 @@ func (a *App) retryTunRoutes() {
 				return
 			}
 		}
-		// The front the retry gave up on may have been replaced while the loop ran
-		// (the watcher's one restart) — its recovery owns the capture then, and
-		// standing down over it would tear down a front that is alive and serving.
-		// Re-read before deciding: a live record hands the case back to the
-		// watcher, whose recovery is why the record moved.
-		if cur, _ := a.vpnState(); cur > 0 && vpn.IsRunning(cur) {
-			a.logf("[vpn] 路由接管重试停止：TUN 前端已由守护重启，交由其完成接管")
-			return
-		}
 		// The prompt the "waiting" flag stands for may still be open: the reader is
 		// about to answer it, and standing the mode down here would answer for them.
 		// Their answer takes the ordinary route (the front comes up and the capture is
 		// finished by the start that asked for it), so nothing is left hanging.
 		if a.tunFrontAwaiting.Load() {
 			a.logf("[vpn] 路由接管重试结束：TUN 前端仍在等待授权")
+			return
+		}
+		cur, _ := a.vpnState()
+		if cur > 0 && vpn.IsRunning(cur) {
+			if cur != startPID {
+				// The front the retry gave up on was replaced while the loop ran
+				// (the watcher's one restart) — its recovery owns the capture then,
+				// and standing down over it would tear down a front that is alive
+				// and serving.
+				a.logf("[vpn] 路由接管重试停止：TUN 前端已由守护重启，交由其完成接管")
+				return
+			}
+			// The same front-end is still alive but never captured the machine: the
+			// retry window has run out. Leaving the mode on over a direct connection
+			// is the state this retry exists to prevent, so stand down here and let
+			// the idle reclaim take the front-end and its adapter with it.
+			a.logf("[vpn] 路由接管重试超时：TUN 前端仍在但未接管，关闭 TUN 模式")
+			a.standDownTUN(func() {
+				a.tunPrewarm.Store(false)
+				a.armTunIdleReclaim()
+			}, "TUN 模式已关闭：路由接管失败，当前直连")
 			return
 		}
 		// Through standDownTUN: this runs on the retry's own goroutine with no
@@ -2460,6 +2473,12 @@ func (a *App) captureFailureStandDown(err error) {
 	if st := a.curSetting(); st != nil {
 		st.SetVPNMode(false)
 	}
+	// The capture is not coming back: the prewarm must stop asking the resident
+	// server for an adapter, and the device that is here (a front-end that died
+	// holding it) goes with the mode. The reclaim re-checks the mode when it
+	// fires, so a switch-on inside the countdown keeps its device.
+	a.tunPrewarm.Store(false)
+	a.armTunIdleReclaim()
 	a.rememberSpmode()
 	a.refreshTrayStatus()
 	a.notifyMessage("TUN 模式已关闭："+err.Error()+"，当前直连", true)
