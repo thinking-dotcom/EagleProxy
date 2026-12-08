@@ -313,11 +313,14 @@ func cleanupUpdateTemps(pid int) {
 	}
 }
 
-// updateMirror is the acceleration mirror the download falls back to when the
-// direct link gives up: a URL-prefix proxy sitting in front of GitHub's release
-// assets — the same URL, one host prepended. It speaks Range, so the segmented
-// download works over it the same as over the origin.
-const updateMirror = "https://git.yylx.win/"
+// updateMirror is the public acceleration mirror: the second download road when
+// the Worker relay fails, and the second after direct when no relay is set. It
+// is a URL-prefix proxy sitting in front of GitHub's release assets — the same
+// URL, one host prepended. It speaks Range, so the segmented download works over
+// it the same as over the origin, and it is only used when the release carries a
+// sha256 the bytes can be checked against. It is for release packages only:
+// subscription links carry tokens and never go through a third-party mirror.
+const updateMirror = "https://gh-proxy.com/"
 
 // DownloadUpdate fetches the newest release's Windows build, hands the swap to a small
 // script and quits.
@@ -423,10 +426,10 @@ func (a *App) DownloadUpdate() error {
 	}
 	// Three roads, in the order that matches where the reader is: the project's
 	// Worker relay first (a mainland network can reach it when github.com is
-	// throttled or refused), the direct asset link next, and the old public
-	// mirror last. All of them speak Range, so the segmented download works the
-	// same over each. The relay URL is built here rather than kept from the
-	// release JSON, so the original address stays available for the fallbacks.
+	// throttled or refused), the public mirror second, and the direct asset link
+	// last. All of them speak Range, so the segmented download works the same
+	// over each. The relay URL is built here rather than kept from the release
+	// JSON, so the original address stays available for the fallbacks.
 	//
 	// The bytes are checked against the release's own sha256 when the API supplies
 	// one, so a mirror can only serve the file the release names. An older answer
@@ -439,19 +442,40 @@ func (a *App) DownloadUpdate() error {
 	downloadURL, relayed := netproxy.Wrap(asset.URL)
 	err = dl(downloadURL)
 	if err != nil && relayed {
-		a.logf("[update] Worker 中转下载失败，改走直连: " + err.Error())
-		err = dl(asset.URL)
+		// First road was the relay; the mirror is the second, direct the last.
+		a.logf("[update] Worker 中转下载失败，改走加速镜像: " + err.Error())
+		firstErr := err
+		if hasDigest {
+			if merr := dl(updateMirror + asset.URL); merr == nil {
+				err = nil
+			} else {
+				a.logf("[update] 加速镜像下载失败，改走直连: " + merr.Error())
+				firstErr = fmt.Errorf("中转 %v；镜像 %v", err, merr)
+			}
+		}
+		if err != nil {
+			if derr := dl(asset.URL); derr == nil {
+				err = nil
+			} else {
+				err = fmt.Errorf("%v；直连 %v", firstErr, derr)
+			}
+		}
+	} else if err != nil {
+		// No relay configured: direct was the first road, the mirror the second.
+		a.logf("[update] 直连下载失败，改走加速镜像: " + err.Error())
+		if hasDigest {
+			if merr := dl(updateMirror + asset.URL); merr == nil {
+				err = nil
+			} else {
+				err = fmt.Errorf("直连 %v；镜像 %v", err, merr)
+			}
+		} else {
+			err = fmt.Errorf("直连 %v（发布信息无摘要，未使用第三方镜像）", err)
+		}
 	}
 	if err != nil {
-		if !hasDigest {
-			runtime.EventsEmit(a.curCtx(), "update:progress", int64(-1), int64(0))
-			return fmt.Errorf("更新下载失败（中转与直连均未成功，且发布信息没有摘要，未使用未经验证的镜像）：%w", err)
-		}
-		a.logf("[update] 直连下载失败，改走加速镜像: " + err.Error())
-		if merr := dl(updateMirror + asset.URL); merr != nil {
-			runtime.EventsEmit(a.curCtx(), "update:progress", int64(-1), int64(0))
-			return fmt.Errorf("中转、直连与镜像下载均失败：直连 %v；镜像 %v", err, merr)
-		}
+		runtime.EventsEmit(a.curCtx(), "update:progress", int64(-1), int64(0))
+		return fmt.Errorf("更新下载失败：%w", err)
 	}
 	doneSize := asset.Size
 	if doneSize <= 0 {
