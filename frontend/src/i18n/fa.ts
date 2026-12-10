@@ -618,6 +618,7 @@ export const fa: Record<string, string | string[]> = {
     'sub.nodes': 'کل نودها',
     'sub.updated': 'اشتراک به‌روز شد',
     'sub.updateFailed': 'به‌روزرسانی اشتراک ناموفق بود',
+    'sub.neverPulled': 'هرگز به‌روزرسانی نشده',
     'sub.pull': 'کشیدن اشتراک',
     'sub.urlCopied': 'لینک اشتراک کپی شد',
     'sub.busy': 'کاری روی گره‌ها در جریان است؛ کمی بعد اشتراک را دوباره تازه کنید',

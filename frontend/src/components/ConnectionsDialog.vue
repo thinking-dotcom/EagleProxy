@@ -29,7 +29,7 @@ const props = defineProps<{
     // The theme in force, so the card that owns it can say so.
     theme: string;
     // What the window has said, newest first.
-    notices: {id: number; text: string; kind: string; at: string}[];
+    notices: {id: number; text: string; kind: string; at: string; full: string}[];
     // The address at the tunnel's other end. It used to have a card of its own over
     // the status bar; the connections view is where the two halves of a route belong.
     exitIp: Record<string, string> | null;
@@ -200,6 +200,20 @@ const previewFrom = ref<string | null>(null);
 // one the card painted the worn theme, and picking it fell through to the bare
 // root colours, with nothing left in the window to create a palette.
 const themeCards = computed(() => THEME_CARDS.filter(th => th.id !== 'custom' || !!readCustomPalette()));
+// 自定义卡的色板：这张卡身上写的是 data-theme="custom"，而 CSS 里没有这一条规则，
+// 色块只能从 var(--bg-2) 等取值——正穿着自定义主题时它们来自 :root 的内联变量，其余
+// 时候拿到的是根兜底的旧黑盘，于是这张卡静息时看起来像深色而不是读者自己的配色。
+// 把存着的那套直接贴到这张卡上，它就和别的卡一样说实话。
+const customPalette = readCustomPalette();
+const customCardStyle = customPalette
+    ? {
+        '--bg-2': customPalette['--bg-2'],
+        '--bg-3': customPalette['--bg-3'],
+        '--accent': customPalette['--accent'],
+        '--green': customPalette['--green'],
+        '--text-dim': customPalette['--text-dim'],
+    }
+    : undefined;
 const enterTheme = (id: string) => {
     if (previewFrom.value === null) previewFrom.value = props.theme;
     emit('preview', id);
@@ -333,6 +347,7 @@ const pickTheme = (id: string) => {
                 <button v-for="th in themeCards" :key="th.id" class="theme-card"
                         :data-theme="th.id"
                         :data-variant="LIGHT_THEMES.has(th.id) ? 'light' : undefined"
+                        :style="th.id === 'custom' ? customCardStyle : undefined"
                         :class="{on: theme === th.id}"
                         :aria-pressed="theme === th.id"
                         @mouseenter="enterTheme(th.id)" @focus="enterTheme(th.id)"
@@ -348,8 +363,10 @@ const pickTheme = (id: string) => {
         <!-- 通知：窗口说过的话，一条一张卡。 -->
         <template v-else>
             <div class="notif-list">
+                <!-- 卡片只写一句话（见 App.vue 的 brief），原文在悬停提示里：压成
+                     一行的目的是扫读，不是把后半句丢掉。 -->
                 <button v-for="n in notices" :key="n.id" class="notif-card"
-                        :class="n.kind" @click="emit('openLog')">
+                        :class="n.kind" :title="n.full" @click="emit('openLog')">
                     <span class="notif-at mono">{{ n.at }}</span>
                     <span class="notif-text">{{ n.text }}</span>
                 </button>

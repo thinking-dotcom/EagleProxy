@@ -5,7 +5,7 @@ import {db, main} from "../../wailsjs/go/models";
 import {t} from "../i18n";
 import {tip} from "../tips";
 import {errText} from "../lib/shared";
-import {CheckFilled, CloseFilled, LoadingFilled} from "../lib/icons";
+import {LoadingFilled} from "../lib/icons";
 
 const props = defineProps<{
     gid: number;
@@ -134,10 +134,10 @@ const save = async () => {
         <div class="errline" v-if="err">{{ err }}</div>
         <div class="sub-edit-foot">
             <button class="btn ghost" :disabled="busy" @click="emit('done')">
-                <CloseFilled class="ic"/>{{ t("btn.cancel") }}
+                {{ t("btn.cancel") }}
             </button>
             <button class="btn primary" :disabled="busy" @click="save">
-                <LoadingFilled v-if="busy" class="ic spin"/><CheckFilled v-else class="ic"/>{{ t("btn.save") }}
+                <LoadingFilled v-if="busy" class="ic spin"/>{{ t("btn.save") }}
             </button>
         </div>
     </div>

@@ -43,6 +43,17 @@
     --green: #34d399;
     --red: #f87171;
     --amber: #fbbf24;
+    /* 剩下的八项由上面三支状态色现推，不再回落到 01-theme 的根值：深色主题原先只覆盖
+       15 项，延迟色阶与“成功”底色留在根里，仍是那套旧 GitHub 绿（#3fb950）——
+       同一套配色里因此有两种绿。现推之后，色阶与状态底永远跟着自己的主色走。 */
+    --on-fill: var(--bg);
+    --green-bg: color-mix(in srgb, var(--green) 13%, transparent);
+    --green-bg-hover: color-mix(in srgb, var(--green) 20%, transparent);
+    --lat-1: var(--green);
+    --lat-2: color-mix(in srgb, var(--green) 55%, var(--amber));
+    --lat-3: var(--amber);
+    --lat-4: color-mix(in srgb, var(--amber) 45%, var(--red));
+    --lat-5: var(--red);
 }
 
 /* 外壳与布局 */
@@ -270,6 +281,9 @@
     /* 栏里的内容比窗口高时（窗口被压矮、节点名占两行），这里自己滚，
        而不是让各段压到下一段身上去。 */
     overflow-y: auto;
+    /* 折展时整栏先淡出、再换内容、最后淡回来（见下一条 .folding）：两段时长一样，
+       退场与入场是同一种速度。 */
+    transition: opacity .1s ease;
 }
 
 /* 栏里的每一段都按自己的内容站住：压扁的一段，文字会压到下一段上。
@@ -512,17 +526,19 @@
     align-items: flex-start;
 }
 
-/* 收起途中（宽度已在缩、内容还在台上）：内容立即快速淡出退场——内容每行的
-   首图标在裁切途中一直露着，会被当成提前出现的图标条；栏空着缩完，图标条
-   等收起完成后才出现。淡出的这一拍里每段仍按展开态的内容宽站住（读不参与
-   过渡的 --rd-rail-w；若读动画中的 --rail-w，min-width 会跟着缩，裁切就成了
-   挤压），由变窄的栏裁掉而不是换行挤压。 */
-.appnav .rd-side.folding:not(.compact) {
+/* 折展的次序：内容先退场（100ms），栏再动宽（--rail-w 的过渡延迟 100ms，见
+   01-theme），宽度走完才换内容——退场、走宽、入场三段，中间那一段栏是空的。
+   两个方向同一套：收起时消失的是展开态的内容，展开时消失的是图标条；先前只有
+   收起会淡出，于是展开途中图标条被拉在正在变宽的栏里，一路漂到右边。
+   退场只作用于 .rd-side（栏自己的底与边在 .appnav 上），所以框还在，空的是框
+   里的字。 */
+.appnav .rd-side.folding {
     opacity: 0;
-    transition: opacity .12s ease;
     overflow-x: hidden;
 }
 
+/* 收起途中每段仍按展开态的内容宽站住（读不参与过渡的 --rd-rail-w；若读动画中的
+   --rail-w，min-width 会跟着缩，裁切就成了挤压），由变窄的栏裁掉而不是换行挤压。 */
 .appnav .rd-side.folding:not(.compact)>div {
     min-width: calc(var(--rd-rail-w) - 20px);
 }

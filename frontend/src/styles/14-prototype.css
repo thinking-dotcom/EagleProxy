@@ -86,7 +86,7 @@
     height: 28px;
     border-radius: var(--pt-r-sm);
     color: var(--text-dim);
-    transition: background .14s, color .14s;
+    transition: background .14s, color .14s, border-color .14s;
 }
 
 /* 主题与通知两只按钮：通知的角标是绝对定位的，按钮得是它的定位上下文。
@@ -143,28 +143,45 @@
     order: -1;
 }
 
-/* 右端几枚动作图标之间的竖线：测速 | 添加 | 主题 | 通知 | 局域网。
-   线画在"后一枚"的 ::before 上，而不是插 <span>：这几枚的顺序是上面的
-   CSS order 排出来的，插一个真实元素还得跟着 order 维护；写成伪元素，
-   按钮被 v-if 藏掉时线和它一起消失，不会在栏里留一条孤线。
-   4px 栏距里取中线（left:-2px），线的粗细与颜色跟 .tb-sep 一致。 */
-.app .titlebar>.titlebar-add,
+/* 右端五枚动作图标：测速、添加、主题、通知、局域网。它们原来靠彼此之间的一条
+   竖线分开，现在每枚自己是一只 28×28 的方框——边线就是分界，不必再有第二条：
+   两道边界隔 6px 会读成一条双线。宽高取同一个数，栏里的这一排因此是五只同号
+   的方格，而不是跟着图标内容伸缩的几块矩形。
+   .titlebar-add / .titlebar-test 原来的 34px、以及局域网开关的 34px，都由这条
+   规则的优先级收回到 28；只有"局域网有人连着"那只例外，它要腾出数字的位置
+   （见 05-layout 的 .counted，下面再收一次宽度）。 */
+.app .titlebar>.titlebar-test .tb-btn,
+.app .titlebar>.titlebar-add .tb-btn,
+.app .titlebar>.tb-btn.panel-toggle,
 .app .titlebar>.tb-btn.lan-toggle {
-    position: relative;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--pt-r-sm);
+    background: transparent;
 }
 
-.app .titlebar>.titlebar-add::before,
-.app .titlebar>.tb-btn.panel-toggle::before,
-.app .titlebar>.tb-btn.lan-toggle::before {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: -2px;
-    width: 1px;
-    height: 16px;
-    transform: translateY(-50%);
-    background: var(--line);
-    pointer-events: none;
+/* 悬停抬一档边框，和侧栏、卡片用同一套颜色；"这门正开着"（侧栏停在主题/通知
+   页、局域网共享打开）换成强调色边，框本身因此也带状态。 */
+.app .titlebar>.titlebar-test .tb-btn:hover,
+.app .titlebar>.titlebar-add .tb-btn:hover,
+.app .titlebar>.tb-btn.panel-toggle:hover,
+.app .titlebar>.tb-btn.lan-toggle:hover {
+    border-color: var(--line-strong);
+}
+
+.app .titlebar>.tb-btn.panel-toggle[aria-expanded='true'],
+.app .titlebar>.tb-btn.lan-toggle.on {
+    border-color: var(--accent-edge);
+}
+
+/* 局域网开关有人连着时，盒子让出数字的位置：这一只不必守着 28，数字本身就是
+   它要说的那件事（见 05-layout 的 .tb-btn.lan-toggle.counted）。 */
+.app .titlebar>.tb-btn.lan-toggle.counted {
+    width: auto;
+    min-width: 28px;
+    padding: 0 6px 0 4px;
 }
 
 /* The LAN switch wears the bar's live green when sharing is on. */
@@ -291,6 +308,31 @@
     height: 20px;
     border-radius: var(--pt-r-sm);
     color: var(--text-faint);
+}
+
+/* 清除键站在框里，占导入（文件夹）那一格：它回答的是框里的字，所以留在框内最右端，
+   不该站到框外、计数之后。有字时它出现，文件夹让位；粘的是订阅链接时拉取键守住
+   最右端，它便左移一格，两枚都够得着。 */
+.app .status-search-x {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-dim);
+    cursor: pointer;
+}
+
+/* 链接状态时，拉取键站到放大镜那一格：这时的动作在开头，先给动作再给文字。
+   20×20 的键居中在放大镜的 13px 字形上（left 6px ≈ 字形中心 16px）。 */
+.app .search-field .search-pull.lead {
+    right: auto;
+    left: 6px;
 }
 
 .app .status-search-x:hover,
@@ -1771,9 +1813,14 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(236px, 100%), 1fr));
     align-content: start;
-    /* 每张卡按自己的内容站住：同一行里没有卡被最高的那张拉长，动作按钮不会被
-       顶到卡片的最下面。 */
-    align-items: start;
+    /* 同一行的卡等高：行高由这一排最高的那张定，别的卡跟着拉齐。动作条自己带
+       margin-top:auto（见 .sc-acts），拉长出来的空白就落在内容与动作之间，六只
+       动作按钮于是在同一排上对齐。
+       这不是原来那种"每张卡只按自己的内容站住"的画法：那样短卡的下沿悬在行中
+       间，第二排从最高卡的下沿开始，短卡下面看上去多出一大截空白（76px 的卡
+       与 108px 的卡并排时是 40px）。等高之后行间距回到真正的 8px。
+       代价：某行真有一张特别高的卡（名字换行成两行之类）时整排都会被它拉高。 */
+    align-items: stretch;
     gap: 8px;
     padding: 8px;
 }
@@ -1887,7 +1934,7 @@
     color: var(--text-faint);
 }
 
-.app .sc-meta-item.expiry.warn {
+.app .sc-meta-item.warn {
     color: var(--red);
 }
 
@@ -1920,31 +1967,39 @@
     color: var(--text-faint);
 }
 
+/* 动作条横贯整张卡：六只动作把卡宽平分，第一只在左内缘、最后一只在右内缘，
+   其余等距落在中间（卡上只有三只动作时，同样从左到右分开）。
+   gap 只做下限：space-between 拿剩下的宽度去均分，间距因此跟着卡宽走，
+   而不是永远挤在左边、右边空着一截。 */
 .app .sc-acts {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 1px;
     margin-top: auto;
     padding-top: 1px;
 }
 
-/* 卡上的动作：改、刷新、删各有一色，两个"取走"的动作穿本色。 */
+/* 卡上的动作：改、刷新、删各有一色，两个"取走"的动作穿本色。
+   每只动作自己带一只 20×20 的方框，框就是它的边界——六只因此在同一排上等大，
+   不靠图标本身的大小读齐。悬停时框抬一档，与卡片、标题栏那两处同一套。 */
 .app .sc-acts .sub-act {
     display: inline-grid;
     place-items: center;
     width: 20px;
     height: 20px;
     padding: 0;
-    border: 0;
+    border: 1px solid var(--line);
     border-radius: var(--pt-r-sm);
     background: none;
     color: var(--text-faint);
     font-size: var(--fs-base);
     cursor: pointer;
-    transition: background .14s, color .14s;
+    transition: background .14s, color .14s, border-color .14s;
 }
 
 .app .sc-acts .sub-act:hover {
+    border-color: var(--line-strong);
     background: hsl(var(--tab-hue, 212) 45% 50% / .16);
     color: var(--accent);
 }
@@ -1954,11 +2009,13 @@
 }
 
 .app .sc-acts .sub-act.danger:hover {
+    border-color: var(--red);
     background: var(--red-soft);
     color: var(--red);
 }
 
 .app .sc-acts .sub-act.danger.solid {
+    border-color: var(--red);
     background: var(--red);
     color: var(--on-fill);
 }
@@ -2346,13 +2403,18 @@
 }
 
 /* 正文吃掉剩下的宽度并自己折行；min-width: 0 是让它真的能缩——flex 子项的
-   默认下限是内容宽度，不写这一条长单词会把卡片顶出栏外。 */
+   默认下限是内容宽度，不写这一条长单词会把卡片顶出栏外。
+   两行封顶：一句话仍装不下时，第二行末尾收成省略号，全文在悬停提示里（见模板）。 */
 .app .notif-text {
     flex: 1 1 auto;
     min-width: 0;
     font-size: var(--fs-base);
     line-height: 1.45;
     word-break: break-word;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
 }
 
 /* 面板开着的时候，表格让出一栏的宽度——不是被盖住，是自己变窄。 */

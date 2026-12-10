@@ -511,10 +511,10 @@
    border-top: 1px solid var(--line);
 }
 
-/* The foot's two verbs. The glyph is a quarter under the words it serves — at the
-   text's own size a filled × or ✓ reads as a picture beside the word, not as its
-   prefix — and the pair sit on one line as the flex row the button itself becomes,
-   centred together with a word's gap between them. */
+/* The foot's two verbs are words only now: the × and ✓ that used to ride ahead of
+   them read as pictures beside the word rather than as its prefix. What is left of
+   the glyph rule is the waiting spinner — a quarter under the text's own size, so
+   it still reads as part of 保存 instead of a picture next to it. */
 .sub-edit-foot .btn {
    display: inline-flex;
    align-items: center;

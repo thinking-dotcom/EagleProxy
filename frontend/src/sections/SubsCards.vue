@@ -102,7 +102,15 @@ const cards = computed(() => {
     // mark is one state, not two.
     const expiryWarn = !!expireMs
         && (expired || expireMs - Date.now() <= EXPIRY_WARN_DAYS * 86400000);
-    return {g, usage, hasQuota, quotaPct, quotaHue, flagISO, name, expireMs, expiryWarn};
+    // A subscription that carries an address but has never completed a single
+    // update: the husk a failed first pull leaves behind. It used to be drawn
+    // exactly like a healthy empty subscription — 0 in the count, no date beside
+    // it — which is how a pull that never arrived came to read as "the
+    // subscription succeeded but shows no nodes". SubLastUpdate is written by
+    // every path that gets as far as parsing, including the one that parses
+    // nothing, so a zero here means no answer ever landed at all.
+    const neverPulled = !!g.url && !g.subLastUpdate && g.profileCount === 0;
+    return {g, usage, hasQuota, quotaPct, quotaHue, flagISO, name, expireMs, expiryWarn, neverPulled};
     });
     // Two subscriptions can answer with the same name — the automatic one is the
     // first label of the URL's host, so two links under the same provider collide
@@ -194,10 +202,21 @@ const onCardClick = (id: number) => {
                     <CheckCircleFilled v-if="subFlash.ok" class="ic"/>
                     <CloseCircleFilled v-else class="ic"/>
                 </span>
+                <span v-else-if="c.neverPulled" class="sc-flash err"
+                      :title="t('sub.neverPulled')" :aria-label="t('sub.neverPulled')"
+                      role="status">
+                    <CloseCircleFilled class="ic"/>
+                </span>
                 <span v-else class="sc-count" :title="`${c.g.profileCount} ${t('sub.nodes')}`">{{ c.g.profileCount }}</span>
                 </div>
                 <div class="sc-meta">
-                    <span class="sc-meta-item">{{ t('sub.lastUpdate') }} {{ fmtTime(c.g.subLastUpdate) }}</span>
+                    <!-- The date the update last landed, or the fact that none ever
+                         did — the husk's own line, in the warning colour the expiry
+                         mark uses. -->
+                    <span class="sc-meta-item" :class="{warn: c.neverPulled}">
+                        <template v-if="c.neverPulled">{{ t('sub.neverPulled') }}</template>
+                        <template v-else>{{ t('sub.lastUpdate') }} {{ fmtTime(c.g.subLastUpdate) }}</template>
+                    </span>
                     <!-- The one figure on the card with a deadline, and the only
                          one that gets the warning mark: past it the node list
                          it feeds stops refreshing. -->

@@ -4,6 +4,7 @@ import (
 	"eagle/internal/configbuilder"
 	"eagle/internal/db"
 	"eagle/internal/format"
+	"eagle/internal/setting"
 	"eagle/internal/sub"
 	"encoding/base64"
 	"encoding/json"
@@ -100,12 +101,37 @@ func (a *App) UpdateSubscription(gid int) (*sub.Result, error) {
 	if g2.Archive {
 		return nil, fmt.Errorf("该分组已归档，不参与订阅更新")
 	}
-	res, err := sub.Update(a.curMgr(), a.curSetting(), a.runningID(), g2.URL, gid, a.logf, a.runningID)
+	res, err := sub.Update(a.curMgr(), a.curSetting(), a.runningID(), g2.URL, gid, a.logf, a.runningID, a.subProxyFallback())
 	// Announced either way: a walk that fails halfway has still rewritten part
 	// of the batch on disk (AddProfiles saves as it goes), and the window must
 	// re-read the list it is showing.
 	a.emitGroupsChanged(-1)
 	return res, err
+}
+
+// subProxyFallback hands the subscription walk the setting for its last road —
+// the local mixed inbound — and only in the one state where a direct dial
+// cannot work.
+//
+// With a node running and TUN off, the app holds the machine's DNS: every name
+// is answered with the core's fake IP. The walk's default is a direct dial, so
+// it would connect to an address nothing routes and sit out the ten-second
+// timeout, while the browser — which honours the system proxy — opens the same
+// link without trouble. The last road is therefore the local mixed inbound, with
+// the same address the browser's proxy uses.
+//
+// nil answers "no fallback": the reader already asked for every fetch to go
+// through the proxy (nothing to add), no node is running (nothing to go
+// through), or the DNS is not taken over (a direct dial works, and the two roads
+// before this one stay the whole plan).
+func (a *App) subProxyFallback() *setting.Setting {
+	s := a.curSetting()
+	if s == nil || s.SubUseProxy || a.runningID() < 0 || !a.systemDNSWanted() {
+		return nil
+	}
+	cp := *s
+	cp.SubUseProxy = true
+	return &cp
 }
 
 // ExportConfigFile writes the generated sing-box config to a user-chosen file.

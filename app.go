@@ -885,7 +885,7 @@ func (a *App) subUpdateLoop() {
 				a.subMu.Unlock()
 				continue
 			}
-			_, err := sub.Update(a.curMgr(), s, a.runningID(), g2.URL, gid, a.logf, a.runningID)
+			_, err := sub.Update(a.curMgr(), s, a.runningID(), g2.URL, gid, a.logf, a.runningID, a.subProxyFallback())
 			a.subMu.Unlock()
 			// Announced either way: a walk that fails halfway has still rewritten
 			// part of the batch on disk, and the table must re-read. -1 keeps the

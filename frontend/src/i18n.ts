@@ -739,6 +739,10 @@ const zh: Record<string, string | string[]> = {
     // "sub.updated" — a key is what tip() falls back to.
     'sub.updated': '订阅已更新',
     'sub.updateFailed': '订阅更新失败',
+    // The card's own state for a subscription whose address never produced a
+    // single successful pull — the husk a failed first fetch leaves behind, and
+    // the one thing that tells it apart from an empty subscription that works.
+    'sub.neverPulled': '从未成功更新',
     'sub.pull': '拉取订阅',
     'sub.urlCopied': '订阅链接已复制',
     'sub.busy': '有节点操作正在进行，请稍后再更新订阅',
@@ -1577,6 +1581,7 @@ const en: Record<string, string | string[]> = {
     'sub.nodes': 'nodes',
     'sub.updated': 'Subscription updated',
     'sub.updateFailed': 'Subscription update failed',
+    'sub.neverPulled': 'never updated',
     'sub.pull': 'Pull subscription',
     'sub.urlCopied': 'Subscription link copied',
     'sub.busy': 'A node action is in progress — try updating the subscription again shortly',

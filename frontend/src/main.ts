@@ -7,15 +7,22 @@ import CrashBoundary from './CrashBoundary.vue'
 import { loadTips } from './tips';
 import { initAppBg } from './lib/appbg';
 import { lsGet } from './lib/shared';
-import { THEME_STORE_KEY, THEME_VARIANT_STORE_KEY } from './lib/theme';
+import { THEME_STORE_KEY, THEME_VARIANT_STORE_KEY, wearCustom } from './lib/theme';
 
 // The first frame should already be in the palette the window was left in: the
 // settings file only answers over the bridge after the tips fetch below, and the
 // default theme would otherwise paint first. The last chosen theme is cached with
-// its ground (see persistTheme in App.vue); 'custom' is only worn when a palette
-// is actually stored, since without one it means the bare root colours.
+// its ground (see persistTheme in App.vue).
 const cachedTheme = lsGet(THEME_STORE_KEY);
-if (cachedTheme && (cachedTheme !== 'custom' || lsGet('custom-palette'))) {
+if (cachedTheme === 'custom') {
+  // 自定义配色是内联变量，只有主题效果会穿上它——那要等挂载之后，第一帧于是先画根
+  // 兜底的黑色。这里就穿一次，浅色/深色都从第一帧起就是读者自己的颜色；调色板已经
+  // 不在了（本地存储被清掉）就退回深色，App 挂载后会把主题修正过来。
+  if (!wearCustom()) {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    document.documentElement.setAttribute('data-variant', 'dark');
+  }
+} else if (cachedTheme) {
   document.documentElement.setAttribute('data-theme', cachedTheme);
   document.documentElement.setAttribute('data-variant',
     lsGet(THEME_VARIANT_STORE_KEY) === 'light' ? 'light' : 'dark');

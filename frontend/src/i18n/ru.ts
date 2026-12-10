@@ -619,6 +619,7 @@ export const ru: Record<string, string | string[]> = {
     'sub.nodes': 'всего узлов',
     'sub.updated': 'Подписка обновлена',
     'sub.updateFailed': 'Не удалось обновить подписку',
+    'sub.neverPulled': 'ни разу не обновлялась',
     'sub.pull': 'Загрузить подписку',
     'sub.urlCopied': 'Ссылка подписки скопирована',
     'sub.busy': 'Выполняется операция с узлом — повторите обновление подписки чуть позже',

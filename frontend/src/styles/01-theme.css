@@ -119,10 +119,10 @@
     --hover-bg: #e3e7ed;
     --text: #1c232d;
     --text-dim: #5c6675;
-    --accent: #2f6fdb;
+    --accent: #2b6cda;
     /* the same two steps, taken down to where they hold against white */
-    --accent-soft: rgba(47, 111, 219, 0.14);
-    --accent-edge: rgba(47, 111, 219, 0.45);
+    --accent-soft: rgba(43, 108, 218, 0.14);
+    --accent-edge: rgba(43, 108, 218, 0.45);
     /* white, because this theme's accent and its red are both dark enough to carry
        it — see the note in :root */
     --on-fill: #fff;
@@ -210,7 +210,7 @@
        sit too close to them to read as an edge. */
     --line-strong: #616e86;
     --text: #eceff4;
-    --text-dim: #a7b0c0;
+    --text-dim: #b6bdcb;
     --accent: #88c0d0;
     /* Nord's frost blue is a light one, so the wash is a little stronger to read as
        a tint at all against its surfaces */
@@ -219,7 +219,7 @@
     /* the frost blue is nearly as light as white: white on it is 1.9:1 */
     --on-fill: var(--bg);
     --green: #a3be8c;
-    --red: #bf616a;
+    --red: #d08b91;
     --amber: #ebcb8b;
     --green-bg: rgba(163, 190, 140, 0.16);
     --green-bg-hover: rgba(163, 190, 140, 0.24);
@@ -272,7 +272,7 @@
     --line: #3a4049;
     --line-strong: #4b5263;
     --text: #abb2bf;
-    --text-dim: #7f848e;
+    --text-dim: #999da5;
     --accent: #61afef;
     /* One Dark's blue, the same two steps */
     --accent-soft: rgba(97, 175, 239, 0.18);
@@ -299,7 +299,7 @@
     --line: #504945;
     --line-strong: #665c54;
     --text: #ebdbb2;
-    --text-dim: #a89984;
+    --text-dim: #aea08d;
     --accent: #83a598;
     /* Gruvbox's aqua, the same two steps */
     --accent-soft: rgba(131, 165, 152, 0.22);
@@ -341,7 +341,7 @@
     --line: #414868;
     --line-strong: #565f89;
     --text: #c0caf5;
-    --text-dim: #8289a0;
+    --text-dim: #989eb1;
     --accent: #7aa2f7;
     --accent-soft: rgba(122, 162, 247, 0.18);
     --accent-edge: rgba(122, 162, 247, 0.50);
@@ -389,13 +389,13 @@
     --line: #344556;
     --line-strong: #4a5f74;
     --text: #c0c5ce;
-    --text-dim: #8b98a5;
+    --text-dim: #98a3af;
     --accent: #6699cc;
     --accent-soft: rgba(102, 153, 204, 0.18);
     --accent-edge: rgba(102, 153, 204, 0.50);
     --on-fill: var(--bg);
     --green: #99c794;
-    --red: #ec5f67;
+    --red: #ed646b;
     --amber: #fac863;
     --green-bg: rgba(153, 199, 148, 0.15);
     --green-bg-hover: rgba(153, 199, 148, 0.23);
@@ -439,7 +439,7 @@
     --line: #4e585e;
     --line-strong: #6b7a76;
     --text: #d3c6aa;
-    --text-dim: #98a092;
+    --text-dim: #b0b7ac;
     --accent: #a7c080;
     --accent-soft: rgba(167, 192, 128, 0.20);
     --accent-edge: rgba(167, 192, 128, 0.55);
@@ -511,7 +511,7 @@
     --line: #544238;
     --line-strong: #6a5346;
     --text: #efe2d3;
-    --text-dim: #a8907c;
+    --text-dim: #ae9885;
     --accent: #d1785a;
     --accent-soft: rgba(209, 120, 90, 0.20);
     --accent-edge: rgba(209, 120, 90, 0.55);
@@ -565,7 +565,7 @@
     --accent-edge: rgba(217, 118, 135, 0.55);
     --on-fill: var(--bg);
     --green: #8fac7e;
-    --red: #d1495b;
+    --red: #d45566;
     --amber: #d9a05c;
     --green-bg: rgba(143, 172, 126, 0.16);
     --green-bg-hover: rgba(143, 172, 126, 0.24);
@@ -589,7 +589,7 @@
     --accent-edge: rgba(217, 165, 62, 0.55);
     --on-fill: var(--bg);
     --green: #9aa878;
-    --red: #d05f42;
+    --red: #d26448;
     --amber: #e2b866;
     --green-bg: rgba(154, 168, 120, 0.16);
     --green-bg-hover: rgba(154, 168, 120, 0.24);
@@ -613,7 +613,7 @@
     --accent-edge: rgba(196, 106, 62, 0.55);
     --on-fill: var(--bg);
     --green: #9fa76e;
-    --red: #d84a3f;
+    --red: #db584e;
     --amber: #e0ae62;
     --green-bg: rgba(159, 167, 110, 0.16);
     --green-bg-hover: rgba(159, 167, 110, 0.24);
@@ -688,7 +688,7 @@
     --accent-edge: rgba(102, 217, 239, 0.55);
     --on-fill: var(--bg);
     --green: #a6e22e;
-    --red: #f92672;
+    --red: #f9327a;
     --amber: #e6db74;
     --green-bg: rgba(166, 226, 46, 0.14);
     --green-bg-hover: rgba(166, 226, 46, 0.22);
@@ -850,8 +850,10 @@
        的通栏边距、状态栏与停靠面板都读同一个数。只有把变量本身过渡，所有读它的
        盒子才会每帧一起走；只给 .appnav 的 width 加过渡时，padding 会在第一帧就
        跳到终点，展开过程中内容与仍在长的侧栏之间就会露出一条背景空带（收起时
-       反过来是内容先被侧栏盖住）。面板的 seat 仍然在下方内容上，不在这里。 */
-    transition: --rail-w .2s ease;
+       反过来是内容先被侧栏盖住）。面板的 seat 仍然在下方内容上，不在这里。
+       延迟 100ms：栏里的内容先退场（见 13-redesign 的 .rd-side.folding），宽度
+       等它走完再动，折展时不会看见文字被挤着走。 */
+    transition: --rail-w .2s ease .1s;
 }
 
 /* A drag is the width changing under the pointer, every frame, on purpose. The

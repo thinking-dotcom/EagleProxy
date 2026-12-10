@@ -14,7 +14,7 @@ import {loadTips, tip} from "./tips";
 import {errText, lsDel, lsGet, lsSet} from "./lib/shared";
 import {FILTER_ICONS, loadLogTemplates, nowStamp} from "./lib/logfilter";
 import {hueFor, metricGroup, MODE_HAS_LATENCY, MODE_HAS_PURITY, MODE_HAS_SPEED, SPEED_MODES, PROTOCOLS, setRegionLocale} from "./lib/metrics";
-import {clampScale, cssHex, CUSTOM_VARS, LIGHT_THEMES, readAccent, readCustomPalette, readHover, readVeil, THEMES, THEME_REMAP, THEME_STORE_KEY, THEME_VARIANT_STORE_KEY, UI_SCALE_MAX, UI_SCALE_MIN, wearAccent, wearCustom, wearHover, wearVeil} from "./lib/theme";
+import {clampScale, cssHex, CUSTOM_GROUND, CUSTOM_VARS, LIGHT_THEMES, readAccent, readCustomPalette, readHover, readVeil, THEMES, THEME_REMAP, THEME_STORE_KEY, THEME_VARIANT_STORE_KEY, UI_SCALE_MAX, UI_SCALE_MIN, wearAccent, wearCustom, wearHover, wearVeil} from "./lib/theme";
 import {startLanguage} from "./lib/settings-meta";
 import {SMART_PICK_MINUTES, SMART_TICK_MS, pickFastestDNS, pruneDnsLatency, roundChoice} from "./lib/dns";
 import {warmSettingsCache} from "./components/SettingsDialog.vue";
@@ -125,14 +125,26 @@ const noticeCount = ref(0);
 // What the window has said, newest first: the notifications are a list of the
 // app's own answers, and they are read in the side panel (see ConnectionsDialog)
 // rather than in a dropdown that covered a corner of the screen.
-const notices = ref<{id: number; text: string; kind: 'ok' | 'err'; at: string}[]>([]);
+const notices = ref<{id: number; text: string; kind: 'ok' | 'err'; at: string; full: string}[]>([]);
 let noticeSeq = 0;
 // How many notices are kept. Enough for a session's worth of answers, and not
 // more: the list is a reading of what the window said, not a log.
 const NOTICE_CAP = 60;
+// 卡片上只放一句话：后端的长句常是"发生了什么 + 该怎么办"两段，卡片留第一句，原文挂在
+// 悬停提示里。列表是"这窗口刚才说了什么"的清单，不是日志；一句话说不完的，读到开头
+// 就够了，要细节指针一停就有。
+const brief = (text: string): string => {
+    const s = text.trim().replace(/\s+/g, ' ');
+    const one = (/^[^。；;！？!?]*[。；;！？!?]?/.exec(s)?.[0] ?? s).replace(/[。；;]\s*$/, '');
+    if (one.length <= 42) return one;
+    // 拉丁句子在词间断开，中文照切：最后 18 个字里找一个空格，找不到就硬切。
+    const head = one.slice(0, 42);
+    const sp = head.lastIndexOf(' ');
+    return (sp > 24 ? head.slice(0, sp) : head).trimEnd() + '…';
+};
 const notify = (text: string, kind: 'ok' | 'err' = 'ok') => {
     if (!(connOpen.value && connView.value === 'notif')) noticeCount.value++;
-    notices.value = [{id: ++noticeSeq, text, kind, at: nowStamp().slice(0, 8)}, ...notices.value].slice(0, NOTICE_CAP);
+    notices.value = [{id: ++noticeSeq, text: brief(text), full: text, kind, at: nowStamp().slice(0, 8)}, ...notices.value].slice(0, NOTICE_CAP);
 };
 
 const groupsChangedSeq = {current: 0};
@@ -186,10 +198,12 @@ const toggleRail = () => {
 };
 // 与 --rail-w 的过渡同长（见 01-theme 的 .app）：这是“等宽度走完再换内容”的那一拍。
 const RAIL_FOLD_MS = 200;
+// 内容先退场的那一拍（与 --rail-w 的 100ms 延迟、.rd-side 的 opacity 过渡同一个数）。
+const RAIL_HIDE_MS = 100;
 // 展开态的整栏内容（标签、开关名、出站模式、运行卡与流量统计）在 56px 里放不下：
-// 两个方向都等宽度走完再换内容——展开时图标条等栏变宽完了再让位给内容；收起时
-// 内容先快速淡出退场（见 13-redesign 的 .folding:not(.compact)），栏空着缩完，
-// 走完了才换成图标条。多给的 20ms 是让过渡真正结束（它从下一帧才开始）。
+// 两个方向都先让内容退场，再动宽度，走完了才换内容——收起时消失的是展开态，
+// 展开时消失的是图标条，中间那一段栏是空的（见 13-redesign 的 .rd-side.folding）。
+// 多给的 20ms 是让过渡真正结束（它从下一帧才开始）。
 const railCompact = ref(!railExpanded.value);
 // 宽度动画进行中：图标条靠左站住，不在增宽的栏里被居中着漂移（见 13-redesign）。
 const railFolding = ref(false);
@@ -200,7 +214,7 @@ watch(railExpanded, wide => {
     railCompactTimer = window.setTimeout(() => {
         railCompact.value = !wide;
         railFolding.value = false;
-    }, RAIL_FOLD_MS + 20);
+    }, RAIL_HIDE_MS + RAIL_FOLD_MS + 20);
 }, {flush: 'post'});
 onBeforeUnmount(() => clearTimeout(railCompactTimer));
 const toggleDensity = () => {
@@ -938,6 +952,18 @@ const applyLanguage = (code: number) => {
         .finally(() => { langTick.value++; });
 };
 
+// The ground the cached first frame paints in. A built-in pale palette answers
+// 'light', everything else 'dark' — except the reader's own palette, whose ground is
+// the one it was built from. Writing 'dark' for every custom palette made a pale one
+// start its first frame under the dark variant's rules (and color-scheme), which is
+// the opposite of what it is.
+const storeVariant = (id: string) => {
+    const custom = id === 'custom' ? readCustomPalette()?.[CUSTOM_GROUND] : undefined;
+    lsSet(THEME_VARIANT_STORE_KEY, custom
+        ? (custom === 'pale' ? 'light' : 'dark')
+        : (LIGHT_THEMES.has(id) ? 'light' : 'dark'));
+};
+
 const syncUi = async () => {
     const s: any = await API.GetSettings();
     applyLanguage(startLanguage(s.language));
@@ -950,7 +976,7 @@ const syncUi = async () => {
         : (THEME_REMAP[Number(s.theme ?? 0)] ?? Number(s.theme ?? 0))]?.id ?? 'dark';
     theme.value = id === 'custom' && !readCustomPalette() ? 'dark' : id;
     lsSet(THEME_STORE_KEY, theme.value);
-    lsSet(THEME_VARIANT_STORE_KEY, LIGHT_THEMES.has(theme.value) ? 'light' : 'dark');
+    storeVariant(theme.value);
     // 上传测速 off means the upload direction is never measured, so a column of
     // dashes is a column that says nothing — the list drops it instead (see the
     // table's no-upload class and NodeGrid's own row).
@@ -1061,7 +1087,7 @@ const persistTheme = async (id: string) => {
     const worn = id === 'custom' && !readCustomPalette() ? 'dark' : id;
     theme.value = worn;
     lsSet(THEME_STORE_KEY, worn);
-    lsSet(THEME_VARIANT_STORE_KEY, LIGHT_THEMES.has(worn) ? 'light' : 'dark');
+    storeVariant(worn);
     const idx = THEMES.findIndex(x => x.id === worn);
     if (idx < 0) return;
     const seq = ++themePersistSeq;
@@ -2188,7 +2214,18 @@ onBeforeUnmount(() => {
             <span class="titlebar-search" @dblclick.stop>
                 <span class="status-search">
                     <span class="search-field">
-                        <svg class="search-ic" viewBox="0 0 16 16" aria-hidden="true">
+                        <!-- 框首那一格是"这框现在在做什么"：平时是放大镜（找节点），
+                             框里是订阅链接时换成拉取——同一个动作，只是从框尾搬到开头，
+                             让"取回"这件事先于文字被看见。 -->
+                        <button v-if="isSubLink" class="search-pull lead" type="button"
+                                :title="t('sub.pull')"
+                                :aria-label="t('sub.pull')"
+                                :disabled="subBusy"
+                                @mousedown.prevent
+                                @click="addSubFromSearch(query)">
+                            <Download3Filled class="ic"/>
+                        </button>
+                        <svg v-else class="search-ic" viewBox="0 0 16 16" aria-hidden="true">
                             <circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.4"/>
                             <path d="M10.6 10.6L14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
                         </svg>
@@ -2202,45 +2239,34 @@ onBeforeUnmount(() => {
                                :aria-label="t('rd.searchHint')"
                                @input="query = ($event.target as HTMLInputElement).value"
                                @keydown="onTitleSearchKey"/>
-                        <!-- The config-file import, in the field's right end: a folder
-                            that opens the system picker. The one import that starts from
-                            a file rather than from pasted text, living where the text it
-                            answers would have been typed — and pressed off the field like
-                            the clear button, so the caret the reader is typing with stays. -->
-                        <button v-if="!isSubLink" class="search-file" type="button"
-                                :title="t('btn.importFile')"
-                                :aria-label="t('btn.importFile')"
-                                @mousedown.prevent
-                                @click="configPick = configPick?.mode === 'import' ? null : {mode: 'import'}">
-                            <FolderOpenFilled class="ic"/>
-                        </button>
-                        <!-- 粘进来的是订阅链接时，这一格换成拉取：一个向下取回的
-                             图标（图标库里的 Download），点它就建订阅并拉节点，
-                             与在框里按 Enter 是同一件事。 -->
-                        <button v-else class="search-pull" type="button"
-                                :title="t('sub.pull')"
-                                :aria-label="t('sub.pull')"
-                                :disabled="subBusy"
-                                @mousedown.prevent
-                                @click="addSubFromSearch(query)">
-                            <Download3Filled class="ic"/>
-                        </button>
-                    </span>
-                    <template v-if="query.trim() !== ''">
-                        <span class="status-search-count" :title="t('search.scope')">
-                            {{ shownProfiles.length }}/{{ searchPool.length }}
-                        </span>
-                        <!-- The press is kept off the button so the field keeps the
-                            caret: clearing is followed by the next word, and a field
-                            that drops focus as it is emptied makes the reader click
-                            back into it for every correction. -->
-                        <button class="status-search-x"
+                        <!-- 清除键：框里有字时才出现，落在导入（文件夹）那一格——它回答的
+                             是框里的字，所以站在框内最右端，不到框外去。按下时保住焦点，
+                             清完接着打字。 -->
+                        <button v-if="query.trim() !== ''" class="status-search-x"
+                                type="button"
                                 :title="t('search.clear')"
                                 :aria-label="t('search.clear')"
                                 @mousedown.prevent
                                 @click="query = ''">
                             <CloseFilled class="ic"/>
                         </button>
+                        <!-- The config-file import, in the field's right end: a folder
+                            that opens the system picker. The one import that starts from
+                            a file rather than from pasted text, living where the text it
+                            answers would have been typed — and pressed off the field like
+                            the clear button, so the caret the reader is typing with stays. -->
+                        <button v-else class="search-file" type="button"
+                                :title="t('btn.importFile')"
+                                :aria-label="t('btn.importFile')"
+                                @mousedown.prevent
+                                @click="configPick = configPick?.mode === 'import' ? null : {mode: 'import'}">
+                            <FolderOpenFilled class="ic"/>
+                        </button>
+                    </span>
+                    <template v-if="query.trim() !== ''">
+                        <span class="status-search-count" :title="t('search.scope')">
+                            {{ shownProfiles.length }}/{{ searchPool.length }}
+                        </span>
                     </template>
                 </span>
             </span>

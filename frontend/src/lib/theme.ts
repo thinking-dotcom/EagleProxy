@@ -221,6 +221,31 @@ export function pickedColor(p: CustomPalette): string {
 // one. The signal colours and the latency scale keep the neutral legs the built-in
 // palettes use — a clock red has to stay believable in every palette, so that is not
 // the place for cleverness.
+// 相对亮度与对比度，只给"墨色选哪一档"用。hsl 直接算，不必先转成 #rrggbb。
+function relLum(h: number, s: number, l: number): number {
+    const sn = s / 100, ln = l / 100;
+    const k = (n: number) => (n + h / 30) % 12;
+    const a = sn * Math.min(ln, 1 - ln);
+    const f = (n: number) => ln - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+    const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * lin(f(0)) + 0.7152 * lin(f(8)) + 0.0722 * lin(f(4));
+}
+const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+
+// 墨色的亮度：文字同时落在两个面上——地面本身与抬起一档的卡片底——所以取"两个面里
+// 更差的那个"最高的那一档，而不是按 55% 一刀切。旧规则让 54% 的地面拿到 92% 的亮墨：
+// 正文在地上 3.0:1、卡片上 2.4:1，而 55% 立刻跳到 4.7:1——同一族颜色被一条布尔线劈开。
+function inkLightness(h: number, s: number, ground: number, card: number): number {
+    const textS = Math.min(s, 6);
+    let best = 92, bestC = -1;
+    for (let l = 6; l <= 94; l += 4) {
+        const lum = relLum(h, textS, l);
+        const c = Math.min(ratio(lum, relLum(h, s, ground)), ratio(lum, relLum(h, s, card)));
+        if (c > bestC) { bestC = c; best = l; }
+    }
+    return best;
+}
+
 export function buildCustomPalette(tone: string | { h: number; s: number; l: number }): CustomPalette {
     const { h, s, l } = typeof tone === 'string' ? toneOf(tone) : tone;
     const pale = l >= 55;
@@ -234,18 +259,20 @@ export function buildCustomPalette(tone: string | { h: number; s: number; l: num
     // (chips, buttons, the port number) stopped being readable on it.
     const acc = { h, s: pc(Math.max(45, s)), l: pc(pale ? Math.max(18, l - 32) : Math.min(88, Math.max(60, l + 30))) };
     const accent = `hsl(${acc.h}, ${acc.s}%, ${acc.l}%)`;
+    const cardL = pc(l + (pale ? -8 : 8));
+    const inkL = inkLightness(h, s, l, cardL);
+    // 次级文字从墨色往地面退一档，仍比主题自带的两档淡色实——它是要被读的，不是雾。
+    const dimL = pc(inkL + (cardL > inkL ? 16 : -16));
     const core: CustomPalette = {
         '--bg': `hsl(${h}, ${pc(s)}%, ${pc(l)}%)`,
         '--bg-2': surf(4),
         '--bg-3': surf(8),
         '--line': surf(12, 0.7),
         '--line-strong': surf(20, 0.85),
-        // The deep side's ink, near-neutrally coloured: the picked saturation only
-        // tints it, because a saturated blue at high lightness reads as grey-blue
-        // rather than as white. 92% is the plain reading — 97 was the correction
-        // overshooting into "too white".
-        '--text': `hsl(${h}, ${pc(Math.min(s, 6))}%, ${pale ? 12 : 92}%)`,
-        '--text-dim': `hsl(${h}, ${pc(Math.min(s, 10))}%, ${pale ? 38 : 76}%)`,
+        // The ink is near-neutrally coloured (the picked saturation only tints it) and
+        // its lightness is the measured one above, not a side of the 55% line.
+        '--text': `hsl(${h}, ${pc(Math.min(s, 6))}%, ${inkL}%)`,
+        '--text-dim': `hsl(${h}, ${pc(Math.min(s, 10))}%, ${dimL}%)`,
         '--accent': accent,
         '--accent-soft': `hsla(${acc.h}, ${acc.s}%, ${acc.l}%, ${pale ? 0.14 : 0.18})`,
         '--accent-edge': `hsla(${acc.h}, ${acc.s}%, ${acc.l}%, ${pale ? 0.45 : 0.50})`,
@@ -324,11 +351,11 @@ export function wearCustom(): boolean {
 export const HOVER_KEY = 'hover-bg';
 export const HOVER_VAR = '--hover-bg';
 
-// The hover surface's preset, worn by any reader who has not moved the dial: a
-// vivid warm amber, so a hover reads as a decided surface rather than as the
-// theme's own raised grey. Bright enough to be a colour the eye names at a glance
-// (#b45309 sat at 87%/37% and read as brown on a dark ground). A stored choice
-// always wins (see wearHover).
+// The colour field's opening value when nothing readable is on the document: a vivid
+// warm amber, bright enough to be a colour the eye names at a glance (#b45309 sat at
+// 87%/37% and read as brown on a dark ground). It is not "the default hover" — a
+// reader who never moved the dial wears the theme's own --hover-bg, and the field
+// shows that value (see wearHover and computedHex's fallback in SettingsDialog).
 export const HOVER_DEFAULT = '#f59e0b';
 
 export function readHover(): string {
@@ -383,18 +410,15 @@ export function cssHex(css: string, blendBg = ''): string {
 }
 
 export function wearHover(hex: string): void {
-    // No stored choice means the preset, not "remove the variable": the theme's own
-    // --hover-bg is a near-grey, and the preset is a colour the reader can see. The
-    // preset is not written to storage — a later change to it should reach every
-    // reader who never picked one.
-    const v = hex || HOVER_DEFAULT;
+    // 没有存过选择就回到主题自带的那一档：空值真的摘掉内联变量，主题的 --hover-bg
+    // 才轮得到。HOVER_DEFAULT 只给颜色字段读不出值时兜底，不在这里穿。
     try {
         if (hex) window.localStorage.setItem(HOVER_KEY, hex);
         else window.localStorage.removeItem(HOVER_KEY);
     } catch { /* private mode keeps its silence: this lasts for the run */ }
     // 空值 = 回到主题自带：只设成空字符串会留下一个无效的自定义属性，主题那一条
     // 规则永远轮不到，所以要真的摘掉（和 wearAccent('') 一样）。
-    if (hex) document.documentElement.style.setProperty(HOVER_VAR, v);
+    if (hex) document.documentElement.style.setProperty(HOVER_VAR, hex);
     else document.documentElement.style.removeProperty(HOVER_VAR);
 }
 
