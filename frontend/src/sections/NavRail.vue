@@ -16,6 +16,8 @@ defineProps<{
     subsBtnRef: Ref<HTMLButtonElement | null>;
     langTick: number;
     collapsed: boolean;
+    // 宽度动画进行中：内容仍是图标条（见 App.vue 的 railCompact / railFolding）。
+    folding: boolean;
     egress: string;
     egressBusy: boolean;
     connCount: number;
@@ -35,7 +37,7 @@ const MODES = ['rule', 'global', 'direct'];
 
 <template>
     <nav class="appnav" :aria-label="t('nav.title')">
-        <div class="rd-side" :class="{compact: collapsed}">
+        <div class="rd-side" :class="{compact: collapsed, folding: folding}">
             <div>
                 <div class="rd-sec-label"><span>{{ t('rd.proxy') }}</span></div>
                 <div class="rd-sw-grid">
@@ -47,7 +49,7 @@ const MODES = ['rule', 'global', 'direct'];
                     <button class="rd-sw-card" :class="{on: spMode.vpn}" :disabled="spBusy !== null"
                             :aria-pressed="spMode.vpn" :title="t('sp.tun')"
                             @click="emit('toggleSP', 'vpn', !spMode.vpn)">
-                        <ShieldFilled class="ic"/><span class="rd-sw-name">{{ t('sp.tun') }}</span>
+                        <ShieldFilled class="ic tun-ic"/><span class="rd-sw-name">{{ t('sp.tun') }}</span>
                     </button>
                 </div>
             </div>
@@ -69,7 +71,7 @@ const MODES = ['rule', 'global', 'direct'];
                         seat. -->
                     <div class="rd-hero"><slot/></div>
                     <!-- 流量统计：这一天里每小时走了多少，分别走了哪条路。 -->
-                    <div class="rd-stats"><TrafficStats/></div>
+                    <div class="rd-stats"><TrafficStats :lang-tick="langTick"/></div>
                 </div>
             </div>
             <div class="rd-nav">

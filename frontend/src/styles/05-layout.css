@@ -42,7 +42,7 @@
     order: 2;
 }
 
-.body > .content {
+.body>.content {
     order: 1;
 }
 
@@ -85,12 +85,12 @@
    the first row clean without needing :first-child resets. --line is too close
    to the sidebar background to read as a divider, so this uses a translucent
    overlay that shows up on both the dark and nord palettes. */
-.sidebar li + li {
+.sidebar li+li {
     border-top: 1px solid rgba(255, 255, 255, 0.07);
 }
 
 /* on a light background a white overlay is invisible, so flip to black */
-[data-variant="light"] .sidebar li + li {
+[data-variant="light"] .sidebar li+li {
     border-top-color: rgba(0, 0, 0, 0.09);
 }
 
@@ -116,11 +116,28 @@
    cannot express "fall, squash, rebound". The animation is applied on hover and
    removed with it, so every re-entry replays the drop. */
 @keyframes sideAddDrop {
-    0%   { transform: translateY(-150px); opacity: 0; }
-    55%  { transform: translateY(8px);   opacity: 1; }
-    72%  { transform: translateY(-5px); }
-    86%  { transform: translateY(2px); }
-    100% { transform: translateY(0);    opacity: 1; }
+    0% {
+        transform: translateY(-150px);
+        opacity: 0;
+    }
+
+    55% {
+        transform: translateY(8px);
+        opacity: 1;
+    }
+
+    72% {
+        transform: translateY(-5px);
+    }
+
+    86% {
+        transform: translateY(2px);
+    }
+
+    100% {
+        transform: translateY(0);
+        opacity: 1;
+    }
 }
 
 .side-add {
@@ -350,40 +367,6 @@
     box-shadow: inset 0 1px 0 var(--line), inset 1px 0 0 var(--line);
 }
 
-/* The batch sweeps and the outbound mode, moved up from the status bar: the
-   same word-and-list control (see .egress-trigger in 09-settings.css), seated
-   on the bar on top with the other whole-list entries. --wails-draggable keeps
-   the press from dragging the window, like every control up here. */
-.titlebar-batch,
-.titlebar-egress {
-    position: relative;
-    display: inline-flex;
-    /* stretch, not centre: the wrapper's height is the button's height, and a
-       centred wrapper collapses it to the glyph — the hover background read as a
-       34×18 rectangle where every other entry on the bar answers with a full-band
-       square. The glyph itself is centred by the button's own flex. */
-    align-items: stretch;
-    margin-left: 10px;
-    color: var(--text-dim);
-    --wails-draggable: no-drag;
-}
-
-/* The lists open downwards — the bar is the window's top edge — so the
-   trigger's triangle flips to say which way the list will go. */
-.titlebar .titlebar-batch .egress-trigger::after,
-.titlebar .titlebar-egress .egress-trigger::after {
-    border-bottom: none;
-    border-top: 4px solid currentColor;
-}
-
-/* The same 34px square the add and test entries wear: the default tb-btn width
-   is 46px, and that is the window controls' width — an egress hover that ran the
-   full 46 read as a rectangle lying on its side rather than the square the other
-   icons answer with. */
-.titlebar-egress .tb-btn {
-    width: 34px;
-}
-
 /* The LAN switch, the last of the four: it had no width of its own and took the
    window controls' 46px, which made its hover the one rectangle among four
    squares. 34 like the rest, and the row is one height and one width from end
@@ -407,10 +390,13 @@
 }
 
 @keyframes lanBreath {
-    0%, 100% {
+
+    0%,
+    100% {
         opacity: .45;
         transform: scale(.9);
     }
+
     50% {
         opacity: 1;
         transform: scale(1.08);
@@ -436,12 +422,4 @@
     color: var(--green);
     text-shadow: 0 0 3px var(--bg-2);
     pointer-events: none;
-}
-
-/* No floor of their own either: the batch words and the mode words are short,
-   and a half-empty panel beside the others would read as a different kind of
-   thing. */
-.titlebar-batch .titlebar-menu,
-.titlebar-egress .titlebar-menu {
-    min-width: 0;
 }

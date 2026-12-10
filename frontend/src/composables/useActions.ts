@@ -38,7 +38,6 @@ export interface AppActionsDeps {
     spBusyRef: Ref<boolean>;
     setSpBusyBoth: (v: 'vpn' | 'systemProxy' | null) => void;
     egress: Ref<string>;
-    setEgressOpen: (v: boolean) => void;
     // The file's own answer for the egress mode, re-read from the settings:
     // what a failed write is rolled back to (see setEgressMode's catch).
     refreshEgress: () => Promise<void>;
@@ -536,7 +535,6 @@ export function useActions(deps: AppActionsDeps) {
     // (refreshEgress itself stays in App.vue, beside the state it feeds, and is
     // handed in as deps.refreshEgress for the rollback below.)
     const setEgressMode = async (mode: string) => {
-        deps.setEgressOpen(false);
         if (mode === deps.egress.value) return;
         // The same re-entry guard the start / stop / switch handlers keep, and for the
         // same reason: this stops and restarts the core. Without it a second press —

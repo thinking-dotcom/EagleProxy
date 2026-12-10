@@ -20,7 +20,7 @@ import {flagISOOf, nameWithoutFlag} from '../components/NodeName.vue';
 import Flag from '../components/Flag.vue';
 import GroupEditorDialog from '../components/GroupEditorDialog.vue';
 import {Edit2Filled, Refresh1Filled, CloseCircleFilled, Delete2Filled, QrcodeFilled, Link3Filled,
-    FileExportFilled, CloseFilled, CheckFilled} from '../lib/icons';
+    FileExportFilled, CheckCircleFilled} from '../lib/icons';
 
 const props = defineProps<{
     groups: main.GroupInfo[];
@@ -90,7 +90,7 @@ const cards = computed(() => {
     // name's own width is the name's.
     const flagISO = flagISOOf(g.name || '');
     const rawName = g.name || t('groups.unnamed');
-    const name = flagISO ? (nameWithoutFlag(g.name || '') || rawName) : rawName;
+    const name = flagISO ? (nameWithoutFlag(g.name || '') || t('groups.unnamed')) : rawName;
     // The same seconds-or-milliseconds guess fmtTime makes, and it has to be
     // the same guess: a panel reporting milliseconds would otherwise print the
     // right date and never mark it as past.
@@ -191,8 +191,8 @@ const onCardClick = (id: number) => {
                       :title="subFlash.ok ? t('sub.updated') : t('sub.updateFailed')"
                       :aria-label="subFlash.ok ? t('sub.updated') : t('sub.updateFailed')"
                       role="status">
-                    <CheckFilled v-if="subFlash.ok" class="ic"/>
-                    <CloseFilled v-else class="ic"/>
+                    <CheckCircleFilled v-if="subFlash.ok" class="ic"/>
+                    <CloseCircleFilled v-else class="ic"/>
                 </span>
                 <span v-else class="sc-count" :title="`${c.g.profileCount} ${t('sub.nodes')}`">{{ c.g.profileCount }}</span>
                 </div>

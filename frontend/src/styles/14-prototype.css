@@ -61,27 +61,23 @@
 /* 窗口键那组同理：三个键是三只小方块，不是三根通栏的条。 */
 .app .titlebar-controls {
     align-items: center;
-    /* 折叠键改成了绝对定位（见 .rd-brand），把剩余空间吸收掉的活儿归这组，
-       窗口键于是仍然贴着窗口右缘。 */
-    margin-left: auto;
+    /* 剩余空间归折叠键（见 .rd-brand），窗口键组仍贴在窗口右缘。 */
+    margin-left: 0;
     order: 3;
 }
 
-/* 栏的折叠键站在侧栏左边框的正上方：栏在哪，折它的那颗扣就在哪。绝对定位
-   而不是靠右排——栏宽是 --rail-w，按钮的圆心要落在窗口右缘往左 --rail-w
-   的那条线上，右移半个按钮的宽度正好把它压在这条线上。 */
+/* 折叠键排在窗口键组左边，作为标题栏流里的最后一枚控件。
+   它原先绝对定位在侧栏左边框上：侧栏收起时 --rail-w 只有 56px，那个位置正
+   落在 94px 宽的窗口键组里，折叠键会盖住最大化（展开时也会压到主题/添加
+   两枚）。留在流里，两种栏宽下都不会遮住任何按钮。 */
 .app .rd-brand {
-    position: absolute;
-    top: 50%;
-    right: calc(var(--rail-w) - 14px);
-    transform: translateY(-50%);
-    /* 一只按钮那么宽，不多一分：多出来的宽度会把按钮推离那条线——它的圆心
-       要落在侧栏的左边框上。 */
+    position: static;
+    transform: none;
     width: 28px;
     min-width: 0;
     padding: 0;
     gap: 0;
-    margin: 0;
+    margin: 0 0 0 auto;
     order: 2;
 }
 
@@ -409,8 +405,10 @@
 
 .app .rd-sw-card {
     height: auto;
-    gap: 6px;
-    padding: 8px 7px;
+    /* 两卡并排时每张约 84px：把图标与名字的间距、左右内边距各收一点，
+       名字区从约 50px 增到约 57px，中文 "TUN 模式"（约 52px）能单行放下。 */
+    gap: 3px;
+    padding: 8px 5px;
     border-radius: var(--pt-r-md);
     background: var(--bg-3);
 }
@@ -419,8 +417,21 @@
     font-size: var(--fs-lg);
 }
 
+/* 盾牌轮廓在 24 单位的画布里只占中间一窄条（约 16 单位宽）；放到 1.2em
+   后其实际着色面积与地球圆接近（宽度约 11.2px 对 11.67px），视觉大小一致。
+   名字区仍够 "TUN 模式" 单行放下（约 53.7px 对 48.14px）。 */
+.app .rd-sw-card .ic.tun-ic {
+    font-size: calc(var(--fs-lg) * 1.2);
+}
+
 .app .rd-sw-name {
     font-size: var(--fs-base);
+    /* 单行：名字区已经通过收紧内边距/间距让到约 57px，仍放不下的长语言
+       （如 Системный прокси）按原设计省略，完整文案在 title 里。 */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
 }
 
 .app .rd-sw-card.on {
@@ -747,62 +758,8 @@
     height: 16px;
 }
 
-/* 流量那一块：标题与"今日"一行，柱子居中，底下两个方向各成一行——记号、
-   名字在左，读数靠右，像一张两行的表。图例的记号收成 5px 的圆角方块，它们
-   是"哪一根柱子"，不是装饰。 */
-.app .rd-runtime .ts-head {
-    padding-bottom: 3px;
-    color: var(--text-dim);
-}
-
-/* 标题行就是开关：整行可点，箭头在最右，收起时它只占这一行。 */
-.app .rd-runtime .ts-toggle {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    width: 100%;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-}
-
-.app .rd-runtime .ts-toggle .ts-today {
-    margin-left: auto;
-}
-
-/* 箭头：两根线画一个转折，收起时朝右、展开后转 90° 朝下。颜色用 currentColor
-   —— 本主题没有 --text-faint，写成它会让整条 border 声明失效，箭头便一根线也
-   画不出来。 */
-.app .rd-runtime .ts-caret {
-    flex: 0 0 auto;
-    width: 6px;
-    height: 6px;
-    margin-top: -2px;
-    border-right: 1px solid currentColor;
-    border-bottom: 1px solid currentColor;
-    transform: rotate(-45deg);
-    transition: transform .14s, margin .14s;
-}
-
-.app .rd-runtime .ts-toggle[aria-expanded="true"] .ts-caret {
-    margin-top: 0;
-    transform: rotate(45deg);
-}
-
-.app .rd-runtime .ts-title {
-    color: var(--text-faint);
-    letter-spacing: .04em;
-}
-
-.app .rd-runtime .ts-today {
-    color: var(--text-faint);
-    font-size: var(--fs-xs);
-}
-
+/* 流量那一块：柱子居中，底下两个方向各成一行——记号、名字在左，读数靠右，
+   像一张两行的表。记号收成 5px 的圆角方块，它们是"哪一根柱子"，不是装饰。 */
 .app .rd-runtime .ts-dot {
     width: 5px;
     height: 5px;
@@ -1048,7 +1005,11 @@
     color: var(--text-dim);
     font-size: var(--fs-sm);
     text-align: center;
-    white-space: nowrap;
+    /* 64px 的旋钮托不住俄语的 "Фон при наведении"（约 96px）；让标签在旋钮
+       宽度内折行，而不是压到相邻旋钮上。 */
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
 }
 
 .app .knob-read {
@@ -1448,6 +1409,10 @@
 .app .console {
     background: var(--bg-2);
     border-top: 1px solid var(--line);
+    /* 连接面板停在窗口左侧，日志面板是 .body 的兄弟而不是它的孩子，所以
+       不会跟着 --conn-open 的 padding 让位；这里补上同一栏，否则面板会
+       盖住日志的时间戳与行首。 */
+    margin-left: calc(var(--conn-w, 0px) * var(--conn-open, 0));
 }
 
 .app .console-head {
@@ -1587,7 +1552,9 @@
 
 .app .subs-cards {
     position: absolute;
-    inset: 0;
+    /* 与节点表格的框同大：表格四周留的是 var(--rd-gap) 的一圈（见 13-redesign
+       的 .app .table-wrap），这扇窗读同一个变量，四边与表格齐平。 */
+    inset: var(--rd-gap);
     z-index: 40;
     display: flex;
     flex-direction: column;
@@ -1617,7 +1584,10 @@
    重复），所以不再是一寸见方的方块，而是刚好托住一行字的高度。 */
 .app .titlebar-test .titlebar-menu {
     display: grid;
-    grid-template-columns: repeat(2, 66px);
+    /* 66px 是卡片的最小宽度，不是上限：英文（Speed Test 54px）和俄文
+       （72.6px）的名字比 52px 的内容盒宽，固定列会让文字压到相邻卡片上。
+       列宽跟内容走，菜单整体变宽，2×2 的形状不变。 */
+    grid-template-columns: repeat(2, minmax(66px, max-content));
     gap: 6px;
     padding: 7px;
     border-radius: 11px;
@@ -1750,8 +1720,11 @@
     font-size: var(--fs-base);
     line-height: 1.25;
     text-align: center;
-    /* 长名字（TUN 网卡 / DNS 解析）在格子里折行，不撑破表格。 */
+    /* 长名字（TUN 网卡 / DNS 解析）在格子里折行，不撑破表格；俄语的单个
+       长词（маршрутизации 约 84px）也允许在词内断开，而不是被裁掉半截。 */
     white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
     overflow: hidden;
 }
 
@@ -2012,22 +1985,19 @@
     display: flex;
     /* 视图铺满整条栏：分隔线于是从栏顶走到栏底，像表格里的列间线。 */
     align-items: stretch;
-    justify-content: space-between;
+    justify-content: flex-start;
     gap: 0;
-    height: 30px;
+    /* 五个页签在一栏宽的栏里排不下时换成两行，而不是横向滚动：滚动条在
+       这里被全局隐藏，英文/俄文下最后几个页签（有时正是当前打开的那个）
+       会落在可视区外。换行后每个页签都能点到，头部按需长高一行。 */
+    min-height: 30px;
+    height: auto;
+    flex-wrap: wrap;
+    align-content: flex-start;
     padding: 0;
     border-bottom: 1px solid var(--line);
     background: var(--bg-3);
-    /* 窄窗口里四个页签加关闭键可能差几个像素：多出来的那一点让这一条自己
-       滚，而不是把页签挤成两行。 */
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-}
-
-.app .conn-panel-head::-webkit-scrollbar {
-    width: 0;
-    height: 0;
+    overflow: visible;
 }
 
 /* 出口信息：从状态栏上的浮层搬进这一栏，成为连接列表上面的一张卡。同样的
@@ -2211,11 +2181,13 @@
 .app .conn-tab {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 5px;
-    /* 五个页签要在一栏宽的栏里排成一行：不折行，字与内边距各收一点，名字
-       仍写全（活跃连接 / 出口信息 / 局域网共享 / 主题 / 通知中心）。关闭键
-       已经撤掉，那条位置归页签。 */
-    flex: 0 0 auto;
+    /* 平分间距：五个页签各占栏宽的一等份，分隔线落在等分点上，与两侧
+       文字的距离一致——随文字长短排时，分隔线会偏向短页签那一边。
+       排不下就换行（见 .conn-panel-head）：字不缩、页签不藏，名字仍写全。 */
+    flex: 1 1 0;
+    min-height: 30px;
     white-space: nowrap;
     padding: 0 4px;
     border: 0;
@@ -2743,6 +2715,7 @@
 [data-density="compact"] .ctx-sep {
     margin: 4px 0;
 }
+
 /* =====================================================================
    设置页：配置行（H）
    每张卡片是一张配置表——分组名写成 `## 名称` 的等宽注释，一条设置占一行：
@@ -2754,7 +2727,16 @@
    所以这里只去掉内边距、让行通到边框，绝不能动 overflow：一改就把整页的滚动掐了，
    内容比一屏高时就只剩截断的半页。 */
 .app .set-group {
-    padding: 0 0 10px;
+    /* 底部留 22px：页底那层 20px 的渐隐（见 .set-slide::after）否则会压住
+       最后一行控件的下缘。 */
+    padding: 0 0 22px;
+}
+
+/* 嵌入页是唯一在用的设置形态（.settings-page），端口行 9px/11px 的内边距
+   却只写在 .settings-dock 下；没有它，地址、端口和两个按钮会贴着卡片边框，
+   与同页其它行（6px 12px）错开。 */
+.app .settings-page .port-stack {
+    padding: 9px 12px;
 }
 
 /* The looks box's rows have no label of their own (the frame's legend names them), so
@@ -2762,6 +2744,7 @@
 .app .set-group .look-box .jf-field {
     grid-template-columns: minmax(0, 1fr);
 }
+
 /* 自带整行结构的行（行列表、长文本、嵌套块）不能落进 104–180px 的名字列：它们自己
    就是整行，名字写在边框上。少了这条，User-Agent 那种卡片列表只剩 150px 宽，卡片
    全竖着堆成一列，右边一整片空白。 */
@@ -2797,7 +2780,7 @@
     content: none;
 }
 
-.app .set-group .kind-box + .kind-box {
+.app .set-group .kind-box+.kind-box {
     border-top: 1px solid var(--line);
 }
 
@@ -2813,12 +2796,12 @@
 }
 
 /* 第一行不画线：上面就是分组名的那条底边（分组名与首行是兄弟，不是父子） */
-.app .set-group .look-box-title + .jf-field,
-.app .set-group .look-box-title + .jsonform > .jf-field:first-child {
+.app .set-group .look-box-title+.jf-field,
+.app .set-group .look-box-title+.jsonform>.jf-field:first-child {
     border-top: 0;
 }
 
-.app .set-group .jf-field > label {
+.app .set-group .jf-field>label {
     font-size: var(--fs-base);
     color: var(--text-dim);
 }
@@ -2827,7 +2810,10 @@
    are --fs-base, so the labels and the values they name are too. Values used to be a
    step larger than their labels (fs-sm over fs-xs), which read as two type sizes in
    one row; hints stay one step down in --fs-sm (see .jf-hint). */
-.app .set-group .jf-field input,
+/* 勾选框是开关，不是文本输入：这条通用背景若连它一起改，会把 09 的
+   checked 强调色轨道覆盖成 --bg-2，亮色主题下白轨道配白圆点，开关看起来
+   像被关掉。只给真正的文本框/下拉/多行框上背景。 */
+.app .set-group .jf-field input:not([type="checkbox"]),
 .app .set-group .jf-field select,
 .app .set-group .jf-field textarea {
     background: var(--bg-2);
@@ -2852,8 +2838,8 @@
 
 /* 手写卡片里的行（路由、DNS 用的 .rt-row）和表单行同一副样子：等宽字段名 +
    行距压紧。分段开关与行表格保持各自的形状——它们不是"名字 + 值"。 */
-.app .set-group .rt-fields .rt-row > label,
-.app .set-group .rt-row > label {
+.app .set-group .rt-fields .rt-row>label,
+.app .set-group .rt-row>label {
     font-size: var(--fs-base);
     color: var(--text-dim);
     letter-spacing: .01em;
@@ -2880,7 +2866,7 @@
     padding: 6px 12px;
 }
 
-.app .set-group .rt-fields .rt-row + .rt-row {
+.app .set-group .rt-fields .rt-row+.rt-row {
     border-top: 1px solid var(--line);
 }
 

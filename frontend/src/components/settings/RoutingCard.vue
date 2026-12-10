@@ -63,7 +63,7 @@ const routeWarnings = computed<string[]>(() => {
     for (const k of Object.keys(names)) lists[k] = read(k);
     for (const [k, lines] of Object.entries(lists)) {
         for (const {line, num} of lines) {
-            const at = `${names[k]} #${num} 「${line}」`;
+            const at = `${names[k]} #${num} "${line}"`;
             if (/[，。；：、（）【】""''？！]/.test(line)) out.push(`${at} ${t('warn.fullwidth')}`);
             else if (line.includes(',')) out.push(`${at} ${t('warn.comma')}`);
             else if (/\s/.test(line)) out.push(`${at} ${t('warn.space')}`);
@@ -74,7 +74,7 @@ const routeWarnings = computed<string[]>(() => {
         for (const [k, kind] of [[proxyKey, 'proxy'], [directKey, 'direct']] as const) {
             for (const {line} of lists[k]) {
                 const key = line.toLowerCase();
-                if (claims[key] && claims[key] !== kind) out.push(`「${line}」${t('warn.both')}`);
+                if (claims[key] && claims[key] !== kind) out.push(`"${line}"${t('warn.both')}`);
                 else claims[key] = kind;
             }
         }

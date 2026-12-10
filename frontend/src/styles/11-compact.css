@@ -1164,17 +1164,6 @@ button.node-ip[aria-expanded="true"] {
     background: var(--accent-soft);
 }
 
-/* The batch list, on the bar and shaped like the outbound-mode one beside it: a word
-   with the choices above it. Same classes as that one (see .egress-trigger and
-   .egress-menu) because it is the same kind of control — one of a few things, chosen
-   from a list that opens upwards off the window's floor. */
-.batch-wrap {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    color: var(--text-dim);
-}
-
 .table-wrap {
     /* the compact pass adds nothing: the frame above is already flush */
     padding: 0;
@@ -1218,11 +1207,6 @@ table.profiles th {
 .logline {
     font-size: var(--fs-sm);
     line-height: 1.6;
-}
-
-/* compact title bar: the caption is redundant when space is tight */
-.console-title {
-    display: none;
 }
 
 .console-head {

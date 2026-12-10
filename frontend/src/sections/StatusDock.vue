@@ -1,9 +1,8 @@
 <script setup lang="ts">
 // The bottom dock and the status bar, extracted from App.tsx (the
 // bottom-dock JSX block): the logo/settings button, the live rates and the run
-// pill, and the exit-details panel. The batch and outbound-mode lists it also
-// held have moved up to the titlebar, which is where the whole-list controls
-// live now (see App.vue's titlebar-egress).
+// pill, and the exit-details panel. The batch list it also held has moved up to
+// the titlebar; the outbound mode lives in the rail and the routing cards.
 //
 // The bar's text slot is gone: what still spoke there — the run state on hover
 // over the lamp, the words for a mode switch in progress — is a line of the

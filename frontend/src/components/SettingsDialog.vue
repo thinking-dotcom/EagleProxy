@@ -44,7 +44,7 @@ import JsonForm from "../JsonForm.vue";
 import Modal from "./Modal.vue";
 import {applyRoute, errText} from "../lib/shared";
 import {rsCategoryOf, type Dict} from "../lib/metrics";
-import {buildCustomPalette, computedHex, cssHex, CUSTOM_GROUND, CUSTOM_HUE, CUSTOM_VARS, hexOf, HOVER_DEFAULT, HOVER_VAR, hueHex, hueOf, pickedColor, readAccent, readCustomPalette, readVeil, scaleFromIndex, scaleIndex, THEMES, toneOf, UI_SCALE_CELLS, UI_SCALE_MAX, UI_SCALE_MIN, VEIL_DEFAULT, VEIL_MAX, VEIL_MIN, wearAccent, wearHover, wearVeil} from "../lib/theme";
+import {computedHex, hexOf, HOVER_DEFAULT, HOVER_VAR, hueOf, readAccent, readVeil, scaleFromIndex, scaleIndex, THEMES, toneOf, UI_SCALE_CELLS, UI_SCALE_MAX, UI_SCALE_MIN, VEIL_DEFAULT, VEIL_MAX, VEIL_MIN, wearAccent, wearHover, wearVeil} from "../lib/theme";
 import Knob from './Knob.vue';
 import {FRAME_KEYS, GROUP_FULL_ROW, GROUP_IN_STARTUP, LANGUAGES, rememberLanguage, ROUTING_SLIDE, SETTING_GROUPS, SETTING_HIDDEN, SETTING_SECTIONS, startLanguage} from "../lib/settings-meta";
 import {canonicalHotkey} from "../lib/jsonform";
@@ -159,75 +159,20 @@ watch(() => obj.value?.language, () => { langTick.value++; });
 // file happens to hold. A picked language is remembered outside the file, so the same
 // call keeps answering with the reader's choice for the rest of the session.
 const shownLanguage = computed(() => Number(obj.value?.language ?? 0) || startLanguage(0));
-// The reader's own palette: one colour and one ground, both edited in the card and
-// applied the moment either changes. There is nothing to save and no panel to
-// dismiss — a palette is one pick, and a pick that needed a dialog, a save and a
-// close to take effect read as a form rather than as a colour.
-const storedHue = (): number => {
-    const p = readCustomPalette();
-    if (!p) return 210;
-    const h = Number(p[CUSTOM_HUE] ?? (p['--accent'] || '').match(/\((\d+),/)?.[1]);
-    return Number.isFinite(h) ? h : 210;
-};
-// The field opens on the colour the window is actually wearing: the picked hex while
-// the custom palette is in force, the worn theme's own accent otherwise. A leftover
-// pick from a palette nobody wears was a field showing a colour the window did not
-// have on — the very thing that read as "why light blue on a black theme".
-const storedColor = (): string => {
-    if (theme.value === 'custom') {
-        const p = readCustomPalette();
-        const picked = p ? pickedColor(p) : '';
-        if (picked) return picked;
-    }
-    return computedHex('--accent', hueHex(storedHue()));
-};
-const toneColor = ref(storedColor());
-let wearingTone = false;
 watch(theme, t2 => {
     const idx = THEMES.findIndex(x => x.id === t2);
     if (idx >= 0 && obj.value && String(obj.value.theme ?? '') !== String(idx)) {
         obj.value = {...obj.value, theme: String(idx)};
     }
-    if (wearingTone) return;
-    toneColor.value = storedColor();
     hoverColor.value = readHoverColor();
-    syncHueDials();
+    // The accent knob read the theme it was opened on: after a theme change its
+    // readout and hue still held the old palette's accent, and turning it then
+    // derived the new colour from that one (see withHue).
+    accentColor.value = readAccent() || computedHex('--accent', '#4f9cf9');
+    accentHue.value = hueOf(accentColor.value) / 360;
+    syncHoverHue();
 }, {flush: 'post'});
 
-const CUSTOM_INDEX = String(THEMES.findIndex(x => x.id === 'custom'));
-let toneFrame = 0;
-let toneSettle: number | undefined;
-
-const paintTone = () => {
-    toneFrame = 0;
-    const pal = buildCustomPalette(toneColor.value);
-    for (const k of CUSTOM_VARS) {
-        const v = pal[k];
-        if (typeof v === 'string') document.documentElement.style.setProperty(k, v);
-    }
-    document.documentElement.setAttribute('data-variant', pal[CUSTOM_GROUND] === 'pale' ? 'light' : 'dark');
-    document.documentElement.setAttribute('data-theme', 'custom');
-    clearTimeout(toneSettle);
-    toneSettle = window.setTimeout(() => {
-        const bg = cssHex(pal['--bg'] ?? '');
-        if (bg) API.SetWindowBackground(bg).catch(() => { /* an old backend without the binding */ });
-    }, 180);
-};
-
-const wearTone = () => {
-    const pal = buildCustomPalette(toneColor.value);
-    try { window.localStorage.setItem('custom-palette', JSON.stringify(pal)); } catch { /* private mode keeps its silence: this palette lives for the run */ }
-    wearingTone = true;
-    try {
-        if (theme.value !== 'custom') theme.value = 'custom';
-        if (obj.value && String(obj.value.theme ?? '') !== CUSTOM_INDEX) {
-            obj.value = {...obj.value, theme: CUSTOM_INDEX};
-        }
-    } finally {
-        Promise.resolve().then(() => { wearingTone = false; });
-    }
-    if (!toneFrame) toneFrame = requestAnimationFrame(paintTone);
-};
 // The hover surface, as its own field: the colour a row, a menu item or a button
 // paints under the pointer (see --hover-bg in 01-theme.css). It follows the same
 // shape the theme colour keeps — a field, and it applies while it is being picked.
@@ -286,10 +231,8 @@ const withHue = (hex: string, v: number) => {
         Math.min(LIGHT_CEIL, Math.max(LIGHT_FLOOR, l)),
     );
 };
-const toneHue = ref(hueOf(toneColor.value) / 360);
 const hoverHue = ref(hueOf(hoverColor.value) / 360);
-const syncHueDials = () => {
-    toneHue.value = hueOf(toneColor.value) / 360;
+const syncHoverHue = () => {
     hoverHue.value = hueOf(hoverColor.value) / 360;
 };
 // 悬停面本来近乎无色（深色主题 #151518 的饱和度只有 6%），只转色相时
@@ -315,7 +258,7 @@ const accentColor = ref(readAccent() || computedHex('--accent', '#4f9cf9'));
 const resetHover = () => {
     wearHover('');
     hoverColor.value = computedHex(HOVER_VAR, HOVER_DEFAULT);
-    syncHueDials();
+    syncHoverHue();
 };
 const accentHue = ref(hueOf(accentColor.value) / 360);
 const setAccentHue = (v: number) => {
@@ -551,7 +494,7 @@ const pickFreePort = async () => {
         if (portDraft.value === draftBefore) portDraft.value = null;
         if (obj.value) obj.value = {...obj.value, inbound_socks_port: p};
         portOk.value = true;
-        portNote.value = `${t('port.picked')} ${p}`;
+        portNote.value = `${t('port.picked')}${getLang() === 'zh' ? '' : ' '}${p}`;
     } catch (e) {
         portOk.value = false;
         portNote.value = errText(e);
@@ -608,8 +551,8 @@ const framesOf = (title: string) => {
     };
 };
 
-// 字号、主题色与悬停色现在都是旋钮（见 Knob.vue）：拖动、方向键与双击复位由
-// 那个组件自己处理，这里只剩把它们接到各自的设置上（见 scaleNorm / toneHue /
+// 字号、强调色与悬停色现在都是旋钮（见 Knob.vue）：拖动、方向键与双击复位由
+// 那个组件自己处理，这里只剩把它们接到各自的设置上（见 scaleNorm / accentHue /
 // hoverHue 三个 computed）。
 
 let alive = true;
@@ -807,8 +750,6 @@ const flushPendingEdits = () => {
 
 onBeforeUnmount(() => {
     alive = false;
-    if (toneFrame) cancelAnimationFrame(toneFrame);
-    clearTimeout(toneSettle);
     flushPendingEdits();
     void commitDataDir();
 });
@@ -1496,6 +1437,7 @@ const onPortInput = (e: Event) => {
                         <button type="button"
                                 :class="`set-nav-item${i === slide ? ' active' : ''}`"
                                 :aria-current="i === slide ? 'page' : undefined"
+                                :title="t(title)"
                                 @click="slide = i">
                             <component :is="NAV_ICONS[title] ?? Settings3Filled" class="set-nav-ic"/>
                             {{ t(title) }}
@@ -1591,7 +1533,7 @@ const onPortInput = (e: Event) => {
                                     </div>
                                     <div class="lp-cell lp-hover">
                                         <i class="lp-swatch"/>
-                                        <span>悬停</span>
+                                        <span>{{ t('settings.hoverBg') }}</span>
                                     </div>
                                     <div class="lp-cell lp-accent">
                                         <i class="lp-swatch"/>

@@ -6,6 +6,20 @@ import App from './App.vue'
 import CrashBoundary from './CrashBoundary.vue'
 import { loadTips } from './tips';
 import { initAppBg } from './lib/appbg';
+import { lsGet } from './lib/shared';
+import { THEME_STORE_KEY, THEME_VARIANT_STORE_KEY } from './lib/theme';
+
+// The first frame should already be in the palette the window was left in: the
+// settings file only answers over the bridge after the tips fetch below, and the
+// default theme would otherwise paint first. The last chosen theme is cached with
+// its ground (see persistTheme in App.vue); 'custom' is only worn when a palette
+// is actually stored, since without one it means the bare root colours.
+const cachedTheme = lsGet(THEME_STORE_KEY);
+if (cachedTheme && (cachedTheme !== 'custom' || lsGet('custom-palette'))) {
+  document.documentElement.setAttribute('data-theme', cachedTheme);
+  document.documentElement.setAttribute('data-variant',
+    lsGet(THEME_VARIANT_STORE_KEY) === 'light' ? 'light' : 'dark');
+}
 
 // The transient words live in public/fa/tips and arrive over fetch. Chinese is
 // awaited here — a few milliseconds of a blank window — so the very first word

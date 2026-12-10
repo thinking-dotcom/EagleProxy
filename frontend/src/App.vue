@@ -9,12 +9,12 @@ import './styles/index.ts';
 import * as API from "../wailsjs/go/main/App";
 import {main, setting} from "../wailsjs/go/models";
 import {EventsOn, WindowHide, WindowIsMaximised, WindowMinimise, WindowToggleMaximise} from "../wailsjs/runtime/runtime";
-import {t, langFromCode, setLang} from "./i18n";
+import {t, langFromCode, setLang, getLang} from "./i18n";
 import {loadTips, tip} from "./tips";
 import {errText, lsDel, lsGet, lsSet} from "./lib/shared";
 import {FILTER_ICONS, loadLogTemplates, nowStamp} from "./lib/logfilter";
 import {hueFor, metricGroup, MODE_HAS_LATENCY, MODE_HAS_PURITY, MODE_HAS_SPEED, SPEED_MODES, PROTOCOLS, setRegionLocale} from "./lib/metrics";
-import {clampScale, cssHex, CUSTOM_VARS, LIGHT_THEMES, readAccent, readHover, readVeil, THEMES, THEME_REMAP, UI_SCALE_MAX, UI_SCALE_MIN, wearAccent, wearCustom, wearHover, wearVeil} from "./lib/theme";
+import {clampScale, cssHex, CUSTOM_VARS, LIGHT_THEMES, readAccent, readCustomPalette, readHover, readVeil, THEMES, THEME_REMAP, THEME_STORE_KEY, THEME_VARIANT_STORE_KEY, UI_SCALE_MAX, UI_SCALE_MIN, wearAccent, wearCustom, wearHover, wearVeil} from "./lib/theme";
 import {startLanguage} from "./lib/settings-meta";
 import {SMART_PICK_MINUTES, SMART_TICK_MS, pickFastestDNS, pruneDnsLatency, roundChoice} from "./lib/dns";
 import {warmSettingsCache} from "./components/SettingsDialog.vue";
@@ -23,13 +23,11 @@ import Modal from "./components/Modal.vue";
 import EditorDialog from "./components/EditorDialog.vue";
 import ConnectionsDialog from "./components/ConnectionsDialog.vue";
 import {type Dict} from "./lib/metrics";
-import {EGRESS_MODES} from "./lib/layout";
 import {CONFIG_KINDS} from "./lib/format";
 import {FolderFilled, FolderOpenFilled, AddFilled, RightFilled, PlayFilled, StopFilled, TransferHorizontalFilled,
     DashboardFilled, FileImportFilled, Edit2Filled, CopyFilled, Link2Filled,
     Link3Filled, CodeFilled, QrcodeFilled, Delete2Filled,
-    CloseFilled, Download3Filled, WifiFilled, EraserFilled, ShuffleFilled,
-    ArrowRightFilled, ServerFilled,
+    CloseFilled, Download3Filled, WifiFilled, EraserFilled,
     LayoutRightbarCloseFilled, LayoutRightbarOpenFilled, FlashFilled, PaletteFilled} from "./lib/icons";
 import {STOPPED} from "./composables/shared-consts";
 import {useLogs} from "./composables/useLogs";
@@ -172,7 +170,8 @@ watch(running, v => {
 // localStorage like the drawer's width — they are this window's own choices.
 const railExpanded = ref(lsGet('rd-rail') !== 'compact');
 const density = ref(lsGet('rd-density') === 'compact' ? 'compact' : 'comfortable');
-const listView = ref<'table' | 'grid'>('table');
+const listView = ref<'table' | 'grid'>(lsGet('rd-view') === 'grid' ? 'grid' : 'table');
+watch(listView, v => lsSet('rd-view', v));
 // The side panel and the view of it that is on screen: the connections, the
 // themes, the notifications. One window for the three of them — the two title
 // bar dropdowns they used to be are gone, and what they opened is a view of
@@ -185,6 +184,25 @@ const toggleRail = () => {
     railExpanded.value = !railExpanded.value;
     lsSet('rd-rail', railExpanded.value ? 'wide' : 'compact');
 };
+// 与 --rail-w 的过渡同长（见 01-theme 的 .app）：这是“等宽度走完再换内容”的那一拍。
+const RAIL_FOLD_MS = 200;
+// 展开态的整栏内容（标签、开关名、出站模式、运行卡与流量统计）在 56px 里放不下：
+// 两个方向都等宽度走完再换内容——展开时图标条等栏变宽完了再让位给内容；收起时
+// 内容先快速淡出退场（见 13-redesign 的 .folding:not(.compact)），栏空着缩完，
+// 走完了才换成图标条。多给的 20ms 是让过渡真正结束（它从下一帧才开始）。
+const railCompact = ref(!railExpanded.value);
+// 宽度动画进行中：图标条靠左站住，不在增宽的栏里被居中着漂移（见 13-redesign）。
+const railFolding = ref(false);
+let railCompactTimer = 0;
+watch(railExpanded, wide => {
+    clearTimeout(railCompactTimer);
+    railFolding.value = true;
+    railCompactTimer = window.setTimeout(() => {
+        railCompact.value = !wide;
+        railFolding.value = false;
+    }, RAIL_FOLD_MS + 20);
+}, {flush: 'post'});
+onBeforeUnmount(() => clearTimeout(railCompactTimer));
 const toggleDensity = () => {
     density.value = density.value === 'compact' ? 'comfortable' : 'compact';
     lsSet('rd-density', density.value);
@@ -279,19 +297,14 @@ const setSpBusyBoth = (v: 'vpn' | 'systemProxy' | null) => {
     spBusyRef.value = v !== null;
     spBusy.value = v;
 };
-const theme = ref<string>('dark');
-// How traffic leaves — rules, direct, global (see EGRESS_MODES) — and the status
-// bar's menu for it. Held here rather than in the settings dialog because the bar
-// has to show it with no dialog open, and refetched whenever the settings are
-// saved (see refreshEgress).
+// Starts on the palette worn last time rather than on the default: the settings
+// file only answers over the bridge after the tips fetch (see main.ts), and the
+// window would otherwise paint the wrong theme for the first frame.
+const theme = ref<string>(lsGet(THEME_STORE_KEY) || 'dark');
+// How traffic leaves — rules, direct, global. Held here because the rail and the
+// routing cards both show it, and refetched whenever the settings are saved (see
+// refreshEgress).
 const egress = ref('rule');
-// One glyph per mode, the name in the tooltip: rules on the forked arrow — traffic
-// taking one of two roads by what the rules say, which is what the mode does — the
-// straight arrow for direct, the globe for everything through the node. The colour
-// still carries the mode (see .titlebar-egress[data-mode] in 05-layout.css).
-const EGRESS_ICONS: Record<string, any> = {rule: ShuffleFilled, direct: ArrowRightFilled, global: ServerFilled};
-const egressOpen = ref(false);
-const egressRef = ref<HTMLSpanElement | null>(null);
 // LAN sharing: the titlebar capsule that lets a phone on the same Wi-Fi use this
 // machine's proxy. The flag is the backend's (a restart carries it into the core's
 // config), read once at boot and after every press; the press itself is the same
@@ -356,11 +369,6 @@ const titleMenuEl = ref<HTMLDivElement | null>(null);
 const titleTestOpen = ref(false);
 const titleTestRef = ref<HTMLSpanElement | null>(null);
 const titleTestMenuEl = ref<HTMLDivElement | null>(null);
-// The outbound mode, moved up from the status bar: how traffic leaves is a fact
-// about the whole window, not about a row. Its list docks under the button like
-// the add and test lists beside it.
-const titleEgressRef = ref<HTMLSpanElement | null>(null);
-const titleEgressMenuEl = ref<HTMLDivElement | null>(null);
 
 const D = useSubsCards({groups});
 const {subsDrop, openSubs, closeSubs, hardCloseSubs, subsBtnRef} = D;
@@ -373,6 +381,9 @@ const {subsDrop, openSubs, closeSubs, hardCloseSubs, subsBtnRef} = D;
 // sweeps across the strip: keying on gid remounted the tbody on hover *and*
 // again on hover-out, replaying the entrance animation twice per pass.
 const listKey = ref(0);
+// True until the first ListProfiles answers: the table must say "loading" rather
+// than "no nodes" while the backend is still starting up.
+const listLoading = ref(true);
 
 const tableRef = ref<HTMLTableElement | null>(null);
 // Whether the upload direction is measured at all (settings: 上传测速). Off, the
@@ -561,11 +572,6 @@ const closeWorkspace = () => {
     }
     setWorkspaceMode(m);
 };
-const openRoutingSettings = () => {
-    if (leaveEditBlocked()) return;
-    subsDrop.value = false;
-    settingsOpen.value = 'routing';
-};
 const onWorkspaceKey = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') return;
     if (document.querySelector('.modal-mask, .ctxmenu, .config-bar-menu, .titlebar-menu, .log-level-menu')) return;
@@ -605,7 +611,6 @@ watch(settingsOpen, s => {
     if (showLogs.value) showLogs.value = false;
     if (connOpen.value) connOpen.value = false;
     if (subsDrop.value) subsDrop.value = false;
-    egressOpen.value = false;
     titleAddOpen.value = false;
     titleTestOpen.value = false;
     aboutOpen.value = false;
@@ -764,7 +769,7 @@ const subBusy = ref(false);
 const A = useActions({
     groups, gid, profiles, selected, running, runningIdRef, applyRunning,
     busyRef, setBusy, testingRef, setTesting, testingMode, testProgress,
-    sort, spMode, spBusyRef, setSpBusyBoth, egress, setEgressOpen: (v: boolean) => egressOpen.value = v,
+    sort, spMode, spBusyRef, setSpBusyBoth, egress,
     // Late-bound: refreshEgress is declared below with the state it feeds.
     refreshEgress: () => refreshEgress(),
     exitTick, gConfirm, importOpen, importText, scanErr, previewOpen, previewText,
@@ -859,7 +864,7 @@ const runSmartPick = async (force: boolean) => {
         if (moved.length === 0) return;
         const write: any = {...cur, ...changed};
         await API.ApplyRouting(name, new setting.Routing(write));
-        notify(`${t(cur.dns_smart_select ? 'dns.smartAuto' : 'dns.switched')} ${moved.join(' · ')}`, 'ok');
+        notify(`${t(cur.dns_smart_select ? 'dns.smartAuto' : 'dns.switched')}${getLang() === 'zh' ? '' : ' '}${moved.join(' · ')}`, 'ok');
         routeTick.value++;
     } catch {
         // A round that could not be made says nothing: it will come round again, and the
@@ -916,6 +921,10 @@ watch(running, r => {
 const applyLanguage = (code: number) => {
     const lang = langFromCode(code);
     setLang(lang);
+    // The document says what language it is in (fonts, line breaking, screen
+    // readers) and which way it reads: Persian is the one RTL interface.
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
+    document.documentElement.dir = lang === 'fa' ? 'rtl' : 'ltr';
     // The country names wear the same language as the words do (see
     // setRegionLocale): built with no locale named, they answered in the OS's
     // own language on an interface wearing another one.
@@ -934,10 +943,14 @@ const syncUi = async () => {
     applyLanguage(startLanguage(s.language));
     // Read by index rather than through a table of its own: the picker and this
     // both point at THEMES, so a palette can never be added to one and not the
-    // other.
-    theme.value = THEMES[s.theme_schema === '2'
+    // other. 'custom' only means a palette when one is stored; without it the
+    // theme is the bare root colours (the black window after a restart).
+    const id = THEMES[s.theme_schema === '2'
         ? Number(s.theme ?? 0)
         : (THEME_REMAP[Number(s.theme ?? 0)] ?? Number(s.theme ?? 0))]?.id ?? 'dark';
+    theme.value = id === 'custom' && !readCustomPalette() ? 'dark' : id;
+    lsSet(THEME_STORE_KEY, theme.value);
+    lsSet(THEME_VARIANT_STORE_KEY, LIGHT_THEMES.has(theme.value) ? 'light' : 'dark');
     // 上传测速 off means the upload direction is never measured, so a column of
     // dashes is a column that says nothing — the list drops it instead (see the
     // table's no-upload class and NodeGrid's own row).
@@ -972,21 +985,29 @@ watch(theme, t2 => {
     // 磨砂浓度也是读者的选择，换主题留着。
     wearVeil(readVeil());
     if (t2 === 'custom' && wearCustom()) {
-        wearAccent(readAccent());
+        // The palette brings its own accent; only a stored choice of the reader's
+        // own should outrank it. wearAccent('') (no stored choice) used to remove
+        // the four accent variables straight out of the palette just worn.
+        const accent = readAccent();
+        if (accent) wearAccent(accent);
         return syncWindowBackground();
     }
-    // fresh entry, nothing saved yet: fall through and wear the default until
-    // the reader saves a first palette.
+    // A theme with no palette behind it (a saved 'custom' from before the palette
+    // editor was removed) would wear the bare root colours. Fall back to the
+    // default and heal the ref, so the picker and the settings stop naming a
+    // palette that does not exist.
+    const worn = t2 === 'custom' ? 'dark' : t2;
     for (const k of CUSTOM_VARS) document.documentElement.style.removeProperty(k);
-    document.documentElement.setAttribute('data-theme', t2);
+    document.documentElement.setAttribute('data-theme', worn);
     // The ground the palette stands on, as its own attribute: the light side of
     // the two is what App.css's shared light arithmetic keys on (see
     // LIGHT_THEMES), so every pale palette inherits it without restating it.
-    document.documentElement.setAttribute('data-variant', LIGHT_THEMES.has(t2) ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-variant', LIGHT_THEMES.has(worn) ? 'light' : 'dark');
     // 换主题会摘掉 CUSTOM_VARS 里的一套内联变量，选中颜色要最后重新穿上。
     const accent = readAccent();
     if (accent) wearAccent(accent);
     syncWindowBackground();
+    if (worn !== t2) theme.value = worn;
 }, {immediate: true});
 
 // The bar's outbound mode is a setting, not a property of the active routing
@@ -1035,8 +1056,13 @@ const setTheme = (v: string | ((prev: string) => string)) => {
 };
 let themePersistSeq = 0;
 const persistTheme = async (id: string) => {
-    theme.value = id;
-    const idx = THEMES.findIndex(x => x.id === id);
+    // The card that could pick 'custom' is hidden unless a palette exists, but a
+    // caller from an older state should still land on a palette that can be worn.
+    const worn = id === 'custom' && !readCustomPalette() ? 'dark' : id;
+    theme.value = worn;
+    lsSet(THEME_STORE_KEY, worn);
+    lsSet(THEME_VARIANT_STORE_KEY, LIGHT_THEMES.has(worn) ? 'light' : 'dark');
+    const idx = THEMES.findIndex(x => x.id === worn);
     if (idx < 0) return;
     const seq = ++themePersistSeq;
     try {
@@ -1368,11 +1394,6 @@ const pickSpeedTest = (mode: number) => {
 const SPEED_HINTS: Record<number, string> = {
     0: 'speed.latencyHint', 2: 'speed.fullHint', 3: 'speed.downloadHint', 4: 'speed.purityHint',
 };
-// The outbound mode moved up from the status bar and joins the same machinery:
-// outside click, Escape, and the dock-under-the-button pass — one behaviour for
-// every list the bar holds.
-watchTitleMenu(egressOpen, titleEgressRef, titleEgressMenuEl);
-
 // Keep the node menu inside the window, measured after mount. It lists every
 // action a row has, which is tall enough to need this: the inline placement is
 // provisional, and writing the clamped offset in a layout effect means the menu
@@ -1805,7 +1826,7 @@ onBeforeUnmount(() => statusRo?.disconnect());
 
 // 模板表达式会把顶层 setup ref 解包成值，而各 section 需要拿到 ref 本体
 // （由子组件写入 .value），所以经一个普通对象转发。
-const fwd = {subsBtnRef, consoleRef, logRef, statusbarRef, egressRef};
+const fwd = {subsBtnRef, consoleRef, logRef, statusbarRef};
 
 // The root style: the same three blocks the React version wrote, plus the read of
 // langTick that makes a language change re-render this component (Vue's render
@@ -1874,16 +1895,20 @@ onMounted(() => {
                 gid.value = first;
                 profiles.value = list;
             }
+            listLoading.value = false;
             if (seq0 === stateSeq) {
                 applyRunning(rp);
             }
             bootLogs((await API.GetLogs()) ?? []);
-            const logDir = await API.GetLogDir();
-            if (logDir) notify(`${t('log.dirLine')}: ${logDir}`);
             spMode.value = await API.GetSPMode() as { vpn: boolean; systemProxy: boolean };
             refreshLanShare();
+            // Apply the saved language before the first notice is written: the
+            // notice text is captured as a string and would otherwise stay in
+            // the default Chinese for the whole session.
             await syncUi();
-        } catch (e) { console.error('startup bootstrap failed:', e); }
+            const logDir = await API.GetLogDir();
+            if (logDir) notify(`${t('log.dirLine')}${getLang() === 'zh' ? '：' : ': '}${logDir}`);
+        } catch (e) { console.error('startup bootstrap failed:', e); listLoading.value = false; }
     })();
 });
 
@@ -2279,36 +2304,6 @@ onBeforeUnmount(() => {
                     </button>
                 </div>
             </span>
-            <!-- The outbound mode, moved up from the status bar: how traffic
-                leaves is a fact about the whole window, not about the bar's
-                floor. The list is the mode choice itself, opening downwards
-                like the other lists on this bar; the colour carries the mode,
-                as it did below. -->
-            <span class="titlebar-egress" :data-mode="egress" ref="titleEgressRef">
-                <button class="tb-btn" type="button"
-                        aria-haspopup="listbox"
-                        :aria-expanded="egressOpen"
-                        :title="`${t('egress.title')} · ${t(`egress.${egress}`)}`"
-                        :aria-label="t('egress.title')"
-                        @click="egressOpen = !egressOpen">
-                    <component :is="EGRESS_ICONS[egress]" class="ic"/>
-                </button>
-                <div v-if="egressOpen" class="egress-menu titlebar-menu" role="listbox"
-                     ref="titleEgressMenuEl"
-                     :aria-label="t('egress.title')">
-                    <button v-for="m in EGRESS_MODES" :key="m" role="option"
-                            :aria-selected="egress === m"
-                            :class="egress === m ? 'on' : ''"
-                            @click="() => { egressOpen = false; setEgressMode(m); }">
-                        {{ t(`egress.${m}`) }}
-                    </button>
-                    <!-- 出站模式由路由规则决定，所以这张菜单末尾留一扇门直达路由卡片。
-                         它带着 focus=routing 打开设置页，让那一页直接站在路由卡上。 -->
-                    <button @click="() => { egressOpen = false; openRoutingSettings(); }">
-                        {{ t('dlg.routing.title') }}
-                    </button>
-                </div>
-            </span>
             <div class="rd-toggle" role="group" :aria-label="t('rd.density')">
                 <button :class="{on: density === 'comfortable'}" @click="density !== 'comfortable' && toggleDensity()">{{ t('rd.comfort') }}</button>
                 <button :class="{on: density === 'compact'}" @click="density !== 'compact' && toggleDensity()">{{ t('rd.compact') }}</button>
@@ -2408,7 +2403,8 @@ onBeforeUnmount(() => {
         <NavRail :sp-mode="spMode" :sp-busy="spBusy" :has-groups="groups.length > 0"
                  :subs-drop="subsDrop" :show-logs="showLogs" :conn-open="connOpen"
                  :proxy-engaged="proxyEngaged" :subs-btn-ref="fwd.subsBtnRef" :lang-tick="langTick"
-                 :collapsed="!railExpanded" :egress="egress" :egress-busy="busy"
+                 :collapsed="railCompact" :folding="railFolding"
+                 :egress="egress" :egress-busy="busy"
                  :conn-count="Math.round(traffic.count || 0)"
                  @open-settings="toggleWorkspace('settings')"
                  @open-about="onAbout"
@@ -2421,7 +2417,7 @@ onBeforeUnmount(() => {
                 where the modes are set. -->
             <HeroCard :profile="runningProfile" :running-id="running"
                       :running="running !== STOPPED" :busy="busy"
-                      :since="runSince" :traffic="traffic"
+                      :since="runSince" :traffic="traffic" :lang-tick="langTick"
                       @toggle="running !== STOPPED ? stop() : start(selected >= 0 ? selected : (shownProfiles[0]?.id ?? -1))"/>
         </NavRail>
 
@@ -2487,10 +2483,10 @@ onBeforeUnmount(() => {
                         <tbody :key="listKey" ref="tbodyRef">
                         <ProfileRow v-for="p in shownProfiles" :key="p.id" :p="p"
                                     :selected="p.id === selected"
-                                    :running="p.id === running"
+                                    :running="p.id === running" :lang-tick="langTick"
                                     @select="selectRow" @start="startRow" @ctx="ctxRow"/>
                         <tr v-if="searchPool.length === 0">
-                            <td colspan="12" class="empty">{{ t('table.empty') }}</td>
+                            <td colspan="12" class="empty">{{ listLoading ? t('common.loading') : t('table.empty') }}</td>
                         </tr>
                         <!-- Two different emptinesses: a group with no nodes is the
                             group's own state, while nothing matching a search means
@@ -2505,7 +2501,9 @@ onBeforeUnmount(() => {
                 </div>
                 <NodeGrid v-else :profiles="shownProfiles" :selected="selected" :running="running"
                           :upload-test="uploadTest"
-                          :empty-text="searchPool.length === 0 ? t('table.empty') : t('search.none')"
+                          :empty-text="searchPool.length === 0
+                              ? (listLoading ? t('common.loading') : t('table.empty'))
+                              : t('search.none')"
                           @select="selectRow" @start="startRow"
                           @ctx="(e, id) => ctxRow(e, id)"/>
                 <!-- The workspace: the subscriptions and the settings share this

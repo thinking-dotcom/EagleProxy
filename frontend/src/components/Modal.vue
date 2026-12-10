@@ -319,6 +319,12 @@ const modalClass = computed(() =>
 </script>
 
 <template>
+    <!-- Teleported to the body: a dialog opened from inside the workspace (the
+         settings page) otherwise lives inside .subs-cards' stacking context
+         (z-index 40), so its mask (z-index 100) still sits below the rail (90)
+         and, with a background image, the backdrop-filter turns the workspace
+         into the containing block for this fixed box. -->
+    <Teleport to="body">
     <div :class="`modal-mask${anchor ? ' anchored' : ''}`" ref="maskRef"
          tabindex="-1" @mousedown="onMaskDown" @click="onMaskClick">
         <div ref="paneRef"
@@ -344,4 +350,5 @@ const modalClass = computed(() =>
             <div v-if="$slots.bar" class="modal-bar"><slot name="bar"/></div>
         </div>
     </div>
+    </Teleport>
 </template>

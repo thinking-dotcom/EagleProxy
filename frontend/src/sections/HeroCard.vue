@@ -23,6 +23,10 @@ const props = defineProps<{
     busy: boolean;
     since: number;
     traffic: { up: number; down: number; upRate: number; downRate: number; count: number };
+    // Bumped by the window on a language change: t() reads a module table, and
+    // the card's props stop changing while the node is stopped, so without this
+    // it kept speaking the language it was last drawn in.
+    langTick: number;
 }>();
 const emit = defineEmits<{toggle: []}>();
 
@@ -157,7 +161,7 @@ const purityTone = computed(() => {
         </button>
         <div class="hero-body">
             <div class="hero-line">
-                <span class="hero-name">{{ profile?.name || t('rd.noNode') }}</span>
+                <span class="hero-name">{{ profile?.name || (running ? '—' : t('rd.noNode')) }}</span>
             </div>
             <div class="hero-sub">
                 <span class="hero-state"><i/>{{ running ? `${t('rd.running')} · ${uptime}` : t('rd.idle') }}</span>

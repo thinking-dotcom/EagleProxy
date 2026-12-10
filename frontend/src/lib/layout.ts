@@ -1,13 +1,3 @@
-// How traffic leaves, in the order the status bar's list shows it: the routing profile
-// decides (the default), everything goes out unproxied, or everything goes through the
-// proxy — and in all three the block lists refuse their matches first, which is why
-// there is no fourth "block" mode. The strings are what the settings file carries and
-// what configbuilder reads — a contract with the config, not labels, which is why they
-// are not translated; the words shown beside them are, see egress.* in i18n. A settings
-// file still carrying the retired "block" is read as "rule" (see the migration in
-// buildRoute).
-export const EGRESS_MODES = ['rule', 'direct', 'global'];
-
 // How far the log panel may be dragged. The floor keeps it a panel rather than a
 // peephole; the ceiling is a share of the window, because past it the node list
 // above — the thing the log is about — is the part that gets squeezed out. Both

@@ -15,6 +15,9 @@ const props = defineProps<{
     p: main.ProfileInfo;
     selected: boolean;
     running: boolean;
+    // A language change re-renders this row even when its profile object is the
+    // same one: latency/purity text and tooltips are t() strings (see App.vue).
+    langTick: number;
 }>();
 
 const emit = defineEmits<{

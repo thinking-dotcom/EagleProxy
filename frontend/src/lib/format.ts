@@ -124,6 +124,11 @@ export function parseSubUsage(info: string | undefined | null): SubUsage | null 
             : raw && !/^-?\d+(\.\d+)?$/.test(raw) ? Date.parse(raw) : NaN;
         expire = Number.isFinite(d) ? Math.floor(d / 1000) : 0;
     }
+    // 9999-12-31 is the common "never expires" sentinel (253402300799 seconds,
+    // or the date string just parsed). It is a seconds value above 1e11, which
+    // the display side's ms/seconds guess would read as 1978 and mark expired;
+    // no real plan expires this far out, so treat it as no expiry at all.
+    if (expire > 1e11 && expire < 1e12) expire = 0;
     if (!used && !total && !expire) return null;
     return {used, total, left, expire};
 }

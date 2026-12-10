@@ -2270,54 +2270,7 @@
     color: var(--green);
 }
 
-/* The status bar's outbound mode: a route glyph, the mode in force beside it, and the
-   three modes on a list. The list opens upwards — the bar is the window's floor, so a
-   list that dropped down would open past the edge of the window — and the trigger
-   carries an upward triangle for that reason rather than a chevron: it says which way
-   the list will go. */
-.egress {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    color: var(--text-dim);
-}
-
-/* The trigger is dressed as a bar value rather than as a field: no border at rest, the
-   bar's own type size, and a background only while the pointer is on it. */
-.egress-trigger {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    background: none;
-    border: 1px solid transparent;
-    border-radius: 4px;
-    color: inherit;
-    font: inherit;
-    font-size: var(--fs-xs);
-    padding: 1px 5px;
-    cursor: pointer;
-    outline: none;
-}
-
-.egress-trigger::after {
-    content: "";
-    width: 0;
-    height: 0;
-    border-left: 3px solid transparent;
-    border-right: 3px solid transparent;
-    border-bottom: 4px solid currentColor;
-}
-
-.egress-trigger:hover {
-    background: var(--hover-bg);
-}
-
-.egress-trigger:focus-visible {
-    border-color: var(--accent);
-}
-
-/* The list, above the trigger and flush with its right edge, so it opens towards the
+/* The list, above its trigger and flush with its right edge, so it opens towards the
    empty half of the bar rather than over the controls beside it. */
 .egress-menu {
     position: absolute;
@@ -2356,47 +2309,6 @@
 
 .egress-menu button:hover {
     background: var(--hover-bg);
-}
-
-/* A rule inside one of these lists, where the items below it are a different kind of
-   act from the items above (the batch list: sweeping nodes, then clearing what is known
-   about them). One pixel of --line, inset to the items' own text edge, and held apart by
-   a couple of pixels so it separates rather than joins. */
-.egress-menu .menu-sep {
-    height: 1px;
-    margin: 2px 4px;
-    background: var(--line);
-}
-
-/* The mode in force wears the accent wash — the same mark the rest of the app puts on
-   the chosen one, in whatever colour the theme gives it. */
-.egress-menu button.on {
-    color: var(--accent);
-    background: var(--accent-soft);
-}
-
-/* Where the mode is written. Plain while the routing profile decides — the default is
-   not news — amber for direct, the accent for global: the two departures from the
-   profile are the states worth noticing, one because it is how a leak stays
-   invisible, the other because it is every packet on the machine going one way. Set
-   on the wrapper so the glyph and the value are one colour. The titlebar's own
-   outbound-mode entry joins the same reading (see .titlebar-egress in 05-layout.css). */
-.egress[data-mode="direct"],
-.titlebar-egress[data-mode="direct"] {
-    color: var(--amber);
-}
-
-.egress[data-mode="global"],
-.titlebar-egress[data-mode="global"] {
-    color: var(--accent);
-}
-
-/* Blocked wears the alarm colour: it is the one mode in which nothing works, and the
-   reader who chose it by accident has to be able to see that from the bar without
-   opening the list. */
-.egress[data-mode="block"],
-.titlebar-egress[data-mode="block"] {
-    color: var(--red);
 }
 
 /* The running-test pill. It is mostly a readout — a spinner, the word, the count —
@@ -2742,6 +2654,7 @@
     padding: 2px 0;
     text-align: left;
 }
+
 /* DNS 规则的一行：匹配键 / 值 / 去向 / 删除，与服务器的行同一副尺子。 */
 .dns-rule-row {
     display: grid;
@@ -2751,7 +2664,7 @@
     padding: 5px 8px;
 }
 
-.dns-rule-row + .dns-rule-row {
+.dns-rule-row+.dns-rule-row {
     border-top: 1px solid var(--line);
 }
 
@@ -2826,7 +2739,7 @@
     border-top: 0;
 }
 
-.dns-card-f > span {
+.dns-card-f>span {
     font-size: var(--fs-base);
     color: var(--text-dim);
     white-space: nowrap;
@@ -2909,15 +2822,15 @@
     line-height: 1.45;
     color: var(--text-dim);
     text-align: left;
-    /* 一句话就该是一行：放不下时省略，完整内容在 tooltip 里（见模板的 :title）。 */
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    /* 状态/错误是这一行要传达的内容，不能被省略号裁掉：放不下时换行，
+       完整内容同时留在 tooltip 里（见模板的 :title）。 */
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 /* 名称直接写，不再带 `›` 一类的前缀。 */
 
-/* 关着时的说明与开着时的红字都接在名称后面，中间只有一个中文逗号。 */
+/* 关着时的说明与开着时的红字都接在名称后面，中间只有一个分隔点。 */
 .dns-custom-note {
     color: var(--text-faint);
 }

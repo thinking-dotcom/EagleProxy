@@ -41,18 +41,6 @@ export function hueOf(hex: string): number {
     return Math.round((h * 60 + 360) % 360);
 }
 
-// The colour the picker opens on, from a hue: the accent's own lightness, so the
-// field shows the palette's accent rather than an unrelated chip of the wheel.
-export function hueHex(h: number): string {
-    const s = 0.62, l = 0.62;
-    const k = (n: number) => (n + h / 30) % 12;
-    const a = s * Math.min(l, 1 - l);
-    const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
-    const hex = (v: number) => Math.round(v * 255).toString(16).padStart(2, '0');
-    return `#${hex(f(0))}${hex(f(8))}${hex(f(4))}`;
-}
-
-
 // The palettes the app ships, in the order the picker shows them. Two things read
 // this list and nothing else duplicates it: the index is what the settings file's
 // `theme` key holds (the first three are NekoRay's own numbering, so a file written
@@ -62,6 +50,13 @@ export function hueHex(h: number): string {
 // — the label the settings row groups it under — not its brightness: the pale
 // entries sit beside the deep ones of their own family, and which of them pools the
 // light-theme special cases is LIGHT_THEMES's business, below.
+// Where the worn theme is cached for the first frame: the settings file answers
+// over the bridge only after the tips fetch, and the window would otherwise paint
+// the default palette before the reader's own arrives (see main.ts). Written only
+// on a real choice, never by a hover preview.
+export const THEME_STORE_KEY = 'rd-theme';
+export const THEME_VARIANT_STORE_KEY = 'rd-theme-variant';
+
 export const THEMES: { id: string; label: string; tone: 'cool' | 'warm' | 'custom' }[] = [
     { id: 'dark', label: 'settings.theme.dark', tone: 'cool' },
     { id: 'light', label: 'settings.theme.light', tone: 'cool' },

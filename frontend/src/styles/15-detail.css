@@ -153,3 +153,50 @@
 .app .statusbar {
     font-variant-numeric: tabular-nums;
 }
+
+/* =====================================================================
+   7. 收口：等宽文本、表格滚动条、亮色徽章、禁用开关
+   ===================================================================== */
+/* The .mono class was only honoured on settings inputs, so spans carrying it
+   (exit address, LAN endpoint, quota) stayed in the UI face. Addresses and
+   counters are the one kind of text that has to line up. */
+.mono {
+    font-family: var(--font-mono);
+}
+
+/* 14's protocol badge colour is tuned for dark surfaces and outranks 06's
+   light-theme darkening (higher specificity, later in the cascade). Put the
+   readable light values back for both the table badge and the card head. */
+[data-variant="light"] .app .profiles td.type .type-tag {
+    background: hsl(var(--tag-hue) 60% 50% / .12);
+    border-color: hsl(var(--tag-hue) 45% 42% / .45);
+    color: hsl(var(--tag-hue) 58% 36%);
+}
+
+[data-variant="light"] .app .node-card-head em {
+    color: hsl(var(--tag-hue) 58% 36%);
+}
+
+/* A switch that cannot be pressed has to say so; the UWP row disables its box
+   while the registry call runs, and it used to keep the full on/off look and
+   the pointer cursor. */
+.jf-check input[type="checkbox"]:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+
+/* =====================================================================
+   8. RTL：内容镜像，窗口边框保持物理方向
+   ===================================================================== */
+/* fa is written right-to-left. Mirror the content (tables, cards, settings,
+   dialogs) but keep the window chrome in its physical order: Windows keeps
+   its caption buttons on the right, and the navigation rail is fixed to the
+   right edge, so reversing the titlebar would put the search under the rail
+   and the window keys on the left. */
+:root[dir="rtl"] .titlebar,
+:root[dir="rtl"] .appnav,
+:root[dir="rtl"] .statusbar,
+:root[dir="rtl"] .console,
+:root[dir="rtl"] .config-bar-menu {
+    direction: ltr;
+}

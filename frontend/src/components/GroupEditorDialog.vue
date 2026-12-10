@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, onBeforeUnmount, ref, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
 import * as API from "../../wailsjs/go/main/App";
 import {db, main} from "../../wailsjs/go/models";
 import {t} from "../i18n";
@@ -21,8 +21,18 @@ const g = ref<any>(null);
 const profiles = ref<main.ProfileInfo[]>([]);
 const err = ref("");
 const busy = ref(false);
+const root = ref<HTMLElement | null>(null);
 let mounted = true;
 onBeforeUnmount(() => { mounted = false; });
+
+// The editor is absolutely positioned under its card; on the last row it opens
+// below the grid's scrollport and the press looks like it did nothing. Bring it
+// into view as soon as it has data.
+watch(g, async v => {
+    if (!v) return;
+    await nextTick();
+    root.value?.scrollIntoView({block: "nearest", inline: "nearest"});
+});
 
 watch(() => props.gid, (gid, _, onCleanup) => {
     let alive = true;
@@ -94,7 +104,7 @@ const save = async () => {
         nothing at all while the cursor was in one of these fields. -->
     <!-- contextmenu is stopped as well as clicks: the card around this form cancels the
         native menu, and cancelling it here took right-click paste out of these fields. -->
-    <div class="sub-edit-body" v-if="g" @click.stop @contextmenu.stop @keydown.stop @keydown.esc="emit('done')">
+    <div class="sub-edit-body" ref="root" v-if="g" @click.stop @contextmenu.stop @keydown.stop @keydown.esc="emit('done')">
         <div class="gform">
             <label class="gf-row">
                 <span>{{ t("groups.name") }}</span>

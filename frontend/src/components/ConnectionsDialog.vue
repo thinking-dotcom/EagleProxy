@@ -18,7 +18,7 @@ import {t} from "../i18n";
 import {tip} from "../tips";
 import {errText} from "../lib/shared";
 import {fmtBytes} from "../lib/format";
-import {LIGHT_THEMES, THEME_CARDS} from "../lib/theme";
+import {LIGHT_THEMES, readCustomPalette, THEME_CARDS} from "../lib/theme";
 import {CellphoneFilled, CloseFilled} from '../lib/icons';
 import ExitInfo from './ExitInfo.vue';
 import LanShare from './LanShare.vue';
@@ -134,7 +134,7 @@ const onKey = (e: KeyboardEvent) => {
 const onDocDown = (e: PointerEvent) => {
     const el = e.target as HTMLElement | null;
     if (!el) return;
-    if (el.closest('.conn-panel, .appnav-conns, .panel-toggle, .node-ip, .lan-ip, .modal-mask')) return;
+    if (el.closest('.conn-panel, .appnav-conns, .panel-toggle, .lan-toggle, .node-ip, .lan-ip, .modal-mask')) return;
     emit('close');
 };
 
@@ -196,6 +196,10 @@ const isLan = (c: any) => {
 // puts it back — a preview is not a choice, and the reader who only looked
 // around must find the window as they left it.
 const previewFrom = ref<string | null>(null);
+// The reader's own slot is only a card once a palette exists behind it: without
+// one the card painted the worn theme, and picking it fell through to the bare
+// root colours, with nothing left in the window to create a palette.
+const themeCards = computed(() => THEME_CARDS.filter(th => th.id !== 'custom' || !!readCustomPalette()));
 const enterTheme = (id: string) => {
     if (previewFrom.value === null) previewFrom.value = props.theme;
     emit('preview', id);
@@ -283,7 +287,7 @@ const pickTheme = (id: string) => {
                         </button>
                     </div>
                     <div class="conn-row-figures">
-                        <span>{{ c.metadata?.network }}/{{ c.metadata?.type }}</span>
+                        <span>{{ [c.metadata?.network, c.metadata?.type].filter(Boolean).join('/') || '-' }}</span>
                         <template v-if="showStat">
                           <span class="dim fig-bytes">↑ {{ fmtBytes(c.upload) }}</span>
                           <span class="dim fig-bytes">↓ {{ fmtBytes(c.download) }}</span>
@@ -295,13 +299,14 @@ const pickTheme = (id: string) => {
                         <span v-if="chainOf(c)" class="dim" :title="chainOf(c)">{{ chainOf(c) }}</span>
                     </div>
                 </div>
-                <div v-if="!err && conns.length === 0" class="conn-empty">{{ t('conn.empty') }}</div>
+                <div v-if="!err && data === null" class="conn-empty">{{ t('common.loading') }}</div>
+                <div v-else-if="!err && conns.length === 0" class="conn-empty">{{ t('conn.empty') }}</div>
                 <div v-else-if="!err && hiddenConns > 0" class="conn-empty dim">{{ t('conn.more', hiddenConns) }}</div>
             </div>
             <!-- The totals and the refresh, at the panel's foot: what is left is
                  read at a glance, and the run of it is the one thing worth
                  repeating on demand. -->
-            <div v-if="!err" class="conn-foot">
+            <div v-if="!err && data !== null" class="conn-foot">
                 <div class="conn-total dim">
                     <template v-if="showStat">{{ t('traffic.upDown', fmtBytes(data?.uploadTotal ?? 0), fmtBytes(data?.downloadTotal ?? 0)) }} · </template>{{ t('conn.total', conns.length) }}
                 </div>
@@ -325,7 +330,7 @@ const pickTheme = (id: string) => {
         <!-- 主题：每张卡一套配色，指针划过即换上。 -->
         <template v-else-if="view === 'theme'">
             <div class="theme-grid" @mouseleave="leaveThemes" @focusout="onThemeFocusOut">
-                <button v-for="th in THEME_CARDS" :key="th.id" class="theme-card"
+                <button v-for="th in themeCards" :key="th.id" class="theme-card"
                         :data-theme="th.id"
                         :data-variant="LIGHT_THEMES.has(th.id) ? 'light' : undefined"
                         :class="{on: theme === th.id}"

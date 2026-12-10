@@ -103,20 +103,21 @@
     margin-left: auto;
 }
 
+/* 栏上裸按钮的底色块（悬停、面板开着的那一档）与密度/视图两组开关里选中
+   的那一格同一个高：28px 的整块底色比开关里 22px 的绿格高出一截，同一排
+   绿块就高低不齐。22px 高、4px 圆角（--pt-r-sm），居中站——绿块落进与
+   开关格同一条横带里。窗口键（14-prototype）仍回到 28px 整高。 */
 .app .titlebar .tb-btn {
     width: 28px;
-    height: 28px;
-    border-radius: var(--rd-r);
+    height: 22px;
+    align-self: center;
+    border-radius: var(--pt-r-sm);
     transition: background .14s, color .14s;
 }
 
 .app .titlebar .tb-btn:hover {
     background: var(--hover-bg);
     color: var(--text);
-}
-
-.app .titlebar-egress {
-    display: none;
 }
 
 .app .titlebar-controls .tb-btn {
@@ -249,7 +250,9 @@
     z-index: 20;
     background: var(--bg-2);
     border-left: 1px solid var(--line);
-    transition: width .2s ease;
+    /* 宽度读 --rail-w，折叠时由 .app 上那个已注册的变量过渡带动（见 01-theme）：
+       这里不再单独过渡 width，否则会在动画中反复追赶一个已经动着的目标，
+       而内容、状态栏等只读变量的盒子仍会与它错开。 */
 }
 
 .rd-side {
@@ -360,11 +363,19 @@
 
 .rd-egress button {
     height: 24px;
+    /* 三格每格约 55px；按钮没有重置 UA 的 1px 6px 内边距时，内容只剩
+       43px，俄语 "Напрямую"（55.7px）会压到相邻格。收窄内边距并降一档
+       字号，三个名字都能完整放下。 */
+    padding: 0 1px;
     border: 0;
     border-radius: 4px;
     background: none;
     color: var(--text-dim);
-    font-size: var(--fs-base);
+    font-size: var(--fs-sm);
+    line-height: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     cursor: pointer;
 }
 
@@ -486,6 +497,36 @@
     align-items: center;
 }
 
+/* 宽度动画途中仍旧是图标条：靠左站住，不要在这个正在变宽/变窄的盒子里被居中
+   着一路漂移（换内容时会跳一下）。左起位置与展开态的左内边距只差几像素。 */
+.appnav .rd-side.compact.folding {
+    align-items: flex-start;
+}
+
+.appnav .rd-side.compact.folding .rd-sw-grid,
+.appnav .rd-side.compact.folding .rd-nav {
+    justify-items: start;
+}
+
+.appnav .rd-side.compact.folding .rd-run {
+    align-items: flex-start;
+}
+
+/* 收起途中（宽度已在缩、内容还在台上）：内容立即快速淡出退场——内容每行的
+   首图标在裁切途中一直露着，会被当成提前出现的图标条；栏空着缩完，图标条
+   等收起完成后才出现。淡出的这一拍里每段仍按展开态的内容宽站住（读不参与
+   过渡的 --rd-rail-w；若读动画中的 --rail-w，min-width 会跟着缩，裁切就成了
+   挤压），由变窄的栏裁掉而不是换行挤压。 */
+.appnav .rd-side.folding:not(.compact) {
+    opacity: 0;
+    transition: opacity .12s ease;
+    overflow-x: hidden;
+}
+
+.appnav .rd-side.folding:not(.compact)>div {
+    min-width: calc(var(--rd-rail-w) - 20px);
+}
+
 /* 当前节点 Hero：它住在右侧功能栏里（见 .rd-hero），不再浮在节点列表上方。 */
 .hero-card {
     position: relative;
@@ -584,22 +625,6 @@
     background: var(--bg-3);
 }
 
-.ts-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex: 0 0 auto;
-    flex-wrap: wrap;
-    gap: 4px 8px;
-    color: var(--text-dim);
-    font-size: var(--fs-sm);
-}
-
-.ts-title {
-    color: var(--text-faint, var(--text-dim));
-}
-
-.ts-legend,
 .ts-foot-item {
     display: flex;
     align-items: center;

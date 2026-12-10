@@ -8,6 +8,20 @@
    YaHei on Windows, SF on macOS, and whatever the desktop names elsewhere.
    system-ui is the one entry that asks the platform rather than a family name;
    --font-mono below asks it the same way where characters must line up. */
+/* 侧栏宽度注册成可过渡的长度：内容让位、标题栏的通栏边距与状态栏都读这一个
+   变量，只有变量本身连续变化，它们才会每一帧一起走（见 01-theme 的 .app）。 */
+@property --rail-w {
+    syntax: '<length>';
+    inherits: true;
+    initial-value: 196px;
+}
+
+/* 原生控件（滚动条、下拉弹层、数字输入的步进器）跟随实际主题，而不是
+   index.html 里写死的深色；data-variant 由主题效果写在 <html> 上。 */
+:root[data-variant="light"] {
+    color-scheme: light;
+}
+
 :root {
     --font-ui: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei UI",
         "Microsoft YaHei", "PingFang SC", sans-serif;
@@ -22,14 +36,22 @@
        and the reader's --ui-scale together. Nothing sets font-size in px: a px size
        would sit still while the rest of the window grew or shrank. The numbers in
        the comments are the size at the default 14px base. */
-    --fs-2xs: 0.625rem;   /* 8.75px  badges, sort marks */
-    --fs-xs: 0.6875rem;   /* 9.6px   dense labels, table meta */
-    --fs-sm: 0.75rem;     /* 10.5px  secondary text */
-    --fs-base: 0.8125rem; /* 11.4px  body, table cells */
-    --fs-md: 0.875rem;    /* 12.25px section titles, form labels */
-    --fs-lg: 1rem;        /* 14px    headings, prominent values */
-    --fs-xl: 1.125rem;    /* 15.75px large values, icons */
-    --fs-2xl: 1.4286rem;  /* 20px    display figures */
+    --fs-2xs: 0.625rem;
+    /* 8.75px  badges, sort marks */
+    --fs-xs: 0.6875rem;
+    /* 9.6px   dense labels, table meta */
+    --fs-sm: 0.75rem;
+    /* 10.5px  secondary text */
+    --fs-base: 0.8125rem;
+    /* 11.4px  body, table cells */
+    --fs-md: 0.875rem;
+    /* 12.25px section titles, form labels */
+    --fs-lg: 1rem;
+    /* 14px    headings, prominent values */
+    --fs-xl: 1.125rem;
+    /* 15.75px large values, icons */
+    --fs-2xl: 1.4286rem;
+    /* 20px    display figures */
     --bg: #000000;
     --bg-2: #000000;
     --bg-3: #000000;
@@ -824,8 +846,12 @@
        table has arrived the two borders are one border; during the move the table is
        still short of it, and a folded panel does not cover the difference. The curve is
        the swing's own, so the two parts are visibly the same motion. */
-    /* Nothing here is left to animate: this padding is the rail width whatever the
-       panels do. The seat moved on to the content below. */
+    /* 侧栏的折叠是 --rail-w 从 196px 到 56px 的变化：内容让位的 padding、标题栏
+       的通栏边距、状态栏与停靠面板都读同一个数。只有把变量本身过渡，所有读它的
+       盒子才会每帧一起走；只给 .appnav 的 width 加过渡时，padding 会在第一帧就
+       跳到终点，展开过程中内容与仍在长的侧栏之间就会露出一条背景空带（收起时
+       反过来是内容先被侧栏盖住）。面板的 seat 仍然在下方内容上，不在这里。 */
+    transition: --rail-w .2s ease;
 }
 
 /* A drag is the width changing under the pointer, every frame, on purpose. The

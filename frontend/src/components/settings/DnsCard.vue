@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, ref, shallowRef, watch} from 'vue';
 import * as API from '../../../wailsjs/go/main/App';
-import {t} from '../../i18n';
+import {t, getLang} from '../../i18n';
 import {DIRECT_DNS_PRESETS, DNS_FAKEIP_RANGE, DNS_RULE_KINDS, parseQueryTypes, DNS_SERVER_TYPES, dnsRuleToRow, dnsRowToRule, type DnsRuleRow, type DnsServerRow, dnsAddrPortBad, dnsRowToServer, dnsServerToRow, dnsTypeResolvesItself, dnsTypeUsesPath, pickFastestDNS, pruneDnsLatency, REMOTE_DNS_PRESETS, roundChoice, SMART_PICK_MINUTES, type PickWin, type Side} from '../../lib/dns';
 import EitherSwitch from '../EitherSwitch.vue';
 import ResolverTable from '../ResolverTable.vue';
@@ -542,7 +542,7 @@ const smartPick = async (sides: Side[], justOn?: 'select' | 'switch') => {
             .map(s => (s === 'remote' ? round.remote : round.direct))
             .find(w => w !== null);
         emit('notify', won.length > 0
-                       ? t('dns.smartPicked') + ' ' + won.map(p => `${p.name} ${p.ms}ms`).join(' · ')
+                       ? t('dns.smartPicked') + (getLang() === 'zh' ? '' : ' ') + won.map(p => `${p.name} ${p.ms}ms`).join(' · ')
                        : measured ? t('dns.smartKept') : t('dns.smartNone'),
                    won.length > 0 || measured ? 'ok' : 'err');
         if (round.note) emit('notify', round.note, 'err');
@@ -681,18 +681,18 @@ const onSmartMinutesChange = (e: Event) => {
                 <div v-if="isCustom" class="dns-panel standalone">
                     <!-- 独立成页时，开关也在这里：这一页本身就是"要不要用自己写的 DNS"，
                          而其内容只有打开后才有意义。DNS 解析页上这个开关在开关框里。 -->
-                    <!-- 开关读成一句话：名称、逗号、然后是它此刻的状态。开着而对象有问题时
+                    <!-- 开关读成一句话：名称、分隔点、然后是它此刻的状态。开着而对象有问题时
                          后半句就是那条问题（红字），关着时是"未启用…"的说明——两者互斥，
-                         都跟在名称同一行，不再各占一行。 -->
+                         都跟在名称同一行，放不下时换行，不再各占一行。 -->
                     <div v-if="isCustom" class="jf-field dns-custom-switch">
-                        <span class="dns-custom-line" :title="t('routing.dnsObjectHint')">
+                        <span class="dns-custom-line" :title="dnsObjectError || t('routing.dnsObjectHint')">
                             <span class="dns-custom-name">{{ t('routing.useDNSObject') }}</span>
                             <span v-if="!form.use_dns_object" class="dns-custom-note"
                                   :title="t('dns.customOff')">
-                                ，{{ t('dns.customOff') }}
+                                · {{ t('dns.customOff') }}
                             </span>
                             <span v-else-if="dnsObjectError" class="dns-custom-warn"
-                                  :title="dnsObjectError">，{{ dnsObjectError }}</span>
+                                  :title="dnsObjectError">· {{ dnsObjectError }}</span>
                         </span>
                         <label class="jf-check" :aria-label="t('routing.useDNSObject')">
                             <input type="checkbox" :checked="!!form.use_dns_object"
@@ -823,7 +823,7 @@ const onSmartMinutesChange = (e: Event) => {
                                 <label class="dns-card-f">
                                     <span :title="t('dns.ruleValues')">{{ t('dns.fValues') }}</span>
                                     <input class="dns-obj-in" :value="rule.values"
-                                           :placeholder="rule.kind === 'query_type' ? '1 28 或 A AAAA' : '.example.com'"
+                                           :placeholder="rule.kind === 'query_type' ? '1 28 A AAAA' : '.example.com'"
                                            :spellcheck="false"
                                            @input="patchDnsRule(i, {values: ($event.target as HTMLInputElement).value})"/>
                                 </label>

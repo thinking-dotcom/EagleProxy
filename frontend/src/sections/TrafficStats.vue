@@ -13,20 +13,32 @@ import {fmtBytes} from '../lib/format';
 
 type Hour = {hour: string; direct: number; proxy: number};
 
+// The attribute in the template keeps the label repaint tied to a language change
+// rather than to the next 20-second poll.
+defineProps<{langTick: number}>();
+
 const hours = ref<Hour[]>([]);
+// True when the last load failed: with no hours yet the chart otherwise draws
+// 24 zero bars and the footer prints 0 B, which is indistinguishable from an
+// honest "no traffic". The footer shows a dash in that state instead.
+const failed = ref(false);
 let timer = 0;
 let alive = true;
 
 // 柱图常驻，不再折叠：标题行（“流量统计 / 今日”）省下来给柱子，这一段
 // 只占三行——柱、直连、代理。数据挂载时取一次，之后每 20 秒刷新。
-let lastLoad = 0;
 
 async function load() {
     try {
         const list = JSON.parse((await API.GetTrafficStats()) || '[]') as Hour[];
-        if (alive) hours.value = Array.isArray(list) ? list : [];
+        if (alive) {
+            hours.value = Array.isArray(list) ? list : [];
+            failed.value = false;
+        }
     } catch {
-        // The backend is not answering: the chart keeps the hours it had.
+        // The backend is not answering: the chart keeps the hours it had, and
+        // the footer says the reading is unavailable rather than 0 B.
+        if (alive) failed.value = true;
     }
 }
 
@@ -77,13 +89,9 @@ const barPcts = (direct: number, proxy: number): {direct: number; proxy: number}
 };
 
 onMounted(() => {
-    lastLoad = Date.now();
     void load();
     timer = window.setInterval(() => {
-        if (!document.hidden) {
-            lastLoad = Date.now();
-            void load();
-        }
+        if (!document.hidden) void load();
     }, 20000);
 });
 onBeforeUnmount(() => {
@@ -93,7 +101,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <section class="ts-panel">
+    <section class="ts-panel" :data-lang-tick="langTick">
         <div class="ts-chart">
             <div v-for="s in series" :key="s.key" class="ts-bar"
                  :title="`${pad(s.hour)}:00 · ${t('ts.direct')} ${fmtBytes(s.direct)} · ${t('ts.proxy')} ${fmtBytes(s.proxy)}`">
@@ -106,10 +114,12 @@ onBeforeUnmount(() => {
         <!-- 两个方向各一行，像一张两行的表：记号、名字在左，读数在右对齐。 -->
         <footer class="ts-foot">
             <span class="ts-foot-item">
-                <i class="ts-dot ts-direct"/><em>{{ t('ts.direct') }}</em><b>{{ fmtBytes(today.direct) }}</b>
+                <i class="ts-dot ts-direct"/><em>{{ t('ts.direct') }}</em>
+                <b :title="failed ? t('metrics.unavailable') : undefined">{{ failed ? '—' : fmtBytes(today.direct) }}</b>
             </span>
             <span class="ts-foot-item">
-                <i class="ts-dot ts-proxy"/><em>{{ t('ts.proxy') }}</em><b>{{ fmtBytes(today.proxy) }}</b>
+                <i class="ts-dot ts-proxy"/><em>{{ t('ts.proxy') }}</em>
+                <b :title="failed ? t('metrics.unavailable') : undefined">{{ failed ? '—' : fmtBytes(today.proxy) }}</b>
             </span>
         </footer>
     </section>
