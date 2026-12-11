@@ -33,7 +33,7 @@ export interface AppActionsDeps {
     setTesting: (v: boolean) => void;
     testingMode: Ref<number>;
     testProgress: Ref<{ done: number; total: number }>;
-    sort: Ref<{ key: 'latency' | 'downSpeed' | 'upSpeed'; dir: 1 | -1 } | null>;
+    sort: Ref<{ key: 'latency' | 'downSpeed' | 'purity'; dir: 1 | -1 } | null>;
     spMode: Ref<{ vpn: boolean; systemProxy: boolean }>;
     spBusyRef: Ref<boolean>;
     setSpBusyBoth: (v: 'vpn' | 'systemProxy' | null) => void;

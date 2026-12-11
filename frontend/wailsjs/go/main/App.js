@@ -366,10 +366,6 @@ export function SuspendHotkeys() {
   return window['go']['main']['App']['SuspendHotkeys']();
 }
 
-export function SystemFontScale() {
-  return window['go']['main']['App']['SystemFontScale']();
-}
-
 export function TestDNS(arg1, arg2) {
   return window['go']['main']['App']['TestDNS'](arg1, arg2);
 }

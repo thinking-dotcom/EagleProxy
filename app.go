@@ -609,6 +609,18 @@ func (a *App) startup(ctx context.Context) {
 	// store, the core's own log and the crash record all name it, and a folder
 	// that appears later is a folder the first lines went missing from.
 	a.setupLogDir()
+	// 首次运行还没有指定内核。先按老规矩找标准名（sing-box.exe），找不到再从程序目录
+	// 与 sing-box/ 里按版本挑一个——发布包里是带版本号的文件名，标准名一个都对不上，
+	// 全新解压因此曾经"有内核却起不来"（见 core.PickCore）。选定的写入 app.json，
+	// 设置页的内核字段于是与真正在跑的是同一行字，而不是界面空着、背后用着另一个。
+	if a.curCorePathRaw() == "" {
+		if _, err := core.ResolveCore("", a.curDataDir()); err != nil {
+			if p := core.PickCore(a.curDataDir()); p != "" {
+				a.setCorePath(p, relToExec(p))
+				a.logf("[core] 首次运行未指定内核，已自动选择: " + p)
+			}
+		}
+	}
 	// A file that is there but will not parse is a torn write: it is set aside as
 	// .corrupt before the defaults are written, so the reader's only record of where
 	// the library lives is still on disk in a form someone can look into, while the

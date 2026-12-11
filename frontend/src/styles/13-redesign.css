@@ -332,7 +332,7 @@
     background: var(--bg-3);
     color: var(--text-dim);
     cursor: pointer;
-    transition: border-color .14s, color .14s, background .14s;
+    transition: border-color .14s, color .14s, background .14s, opacity .18s;
 }
 
 .rd-sw-card:hover {
@@ -341,14 +341,89 @@
 }
 
 .rd-sw-card.on {
+    position: relative;
     border-color: var(--green);
     background: var(--green-soft);
     color: var(--green);
 }
 
+/* 开启的那一格一直"呼吸"：一圈绿光沿边线明暗起伏，和列表里正在运行的那张
+   节点卡是同一种记号——同一个绿色、同一个 2.6s 节拍（见 .node-card.live::after）。
+   画在 ::after 的独立图层上而不是卡片自己的边框上：边框里只有几成绿可动，
+   起伏看过去等于没动；一圈只在透明度上走的线能一路到全亮，也比改边框省。
+   inset -1px 让这圈线正好压住卡片自己的边框，读者看到的仍是"一条线在呼吸"，
+   而不是两条。 */
+.rd-sw-card.on::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border: 1px solid var(--green);
+    border-radius: inherit;
+    box-shadow: 0 0 9px color-mix(in srgb, var(--green) 50%, transparent);
+    pointer-events: none;
+    animation: swLiveBreath 2.6s ease-in-out infinite;
+}
+
+@keyframes swLiveBreath {
+
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: .28;
+    }
+}
+
+/* 按下那一下：卡片先缩再回到原大，一圈绿光同时从边缘散开——是动作的回应，
+   不是常驻的状态样式。.pulse 只在按下的瞬间挂上、播完就摘（见 NavRail），所以
+   连着按两次时，第一次的尾巴不会压在第二次上。两个方向都播，幅度也给得比
+   "刚好看见"大：播的时候卡片正被 :disabled 压到 55% 不透明，本身又只有三十来
+   像素高，上一版 10% 的缩放直接被看漏了。 */
+.rd-sw-card.pulse {
+    animation: swPulse .6s cubic-bezier(.34, .8, .4, 1);
+}
+
+@keyframes swPulse {
+    0% {
+        transform: scale(1);
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--green) 46%, transparent);
+    }
+
+    26% {
+        transform: scale(.86);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 34%, transparent);
+    }
+
+    62% {
+        transform: scale(1.05);
+        box-shadow: 0 0 0 9px color-mix(in srgb, var(--green) 0%, transparent);
+    }
+
+    100% {
+        transform: scale(1);
+        box-shadow: 0 0 0 9px color-mix(in srgb, var(--green) 0%, transparent);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .rd-sw-card.pulse {
+        animation: none;
+    }
+}
+
 .rd-sw-card:disabled {
     opacity: .55;
     cursor: progress;
+}
+
+/* 但脉冲这一下要看得见：按下后 spBusy 立刻把它压到 55%，46% 的绿光叠在
+   这层之上只剩四分之一，缩放在一片灰里也读不出来。所以只在这一拍里把
+   卡片提回接近不透明，播完（或忙碌结束）再用上面的 opacity 过渡落回去，
+   不会有一帧突变。 */
+.rd-sw-card.pulse:disabled {
+    opacity: .92;
 }
 
 .rd-sw-card .ic {

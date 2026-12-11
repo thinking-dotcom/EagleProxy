@@ -92,10 +92,6 @@ const props = defineProps<{
     // the routing card by name rather than for the dialog in general, and the card is
     // scrolled to rather than left below the fold.
     focus?: 'routing';
-    // The size a fresh install opens at — the system's own text scale, clamped
-    // into the slider's range. The double click hands it back, so "default"
-    // keeps meaning what it meant on first run: the machine's own size.
-    systemScale: number;
     // Whether this is a page inside the workspace (see Workspace.vue) rather
     // than a panel of its own. Embedded, the window around it carries the head
     // and the ways out, so this one brings only its two columns and does not
@@ -207,7 +203,7 @@ const scaleNorm = computed({
     get: () => scaleIndex(uiScale.value) / (UI_SCALE_CELLS - 1),
     set: (v: number) => { uiScale.value = scaleFromIndex(Math.round(v * (UI_SCALE_CELLS - 1))); },
 });
-const sysScaleNorm = computed(() => scaleIndex(props.systemScale) / (UI_SCALE_CELLS - 1));
+const DEFAULT_SCALE_NORM = scaleIndex(1) / (UI_SCALE_CELLS - 1);
 
 // The two colour dials. Their position is kept here rather than derived from the
 // colour on every read, and that is not a shortcut: a grey has no hue — an 8-bit hex
@@ -1475,9 +1471,10 @@ const onPortInput = (e: Event) => {
                             the hover surface, plus the frost dial for the panel veil over the
                             background image. A needle shows where the value sits between its
                             ends — which is what these ask in common — and the ring fills
-                            behind it as it turns. Double-stops: the scale goes back to the
-                            machine's own size, the frost back to its default, the colours do
-                            not reset (a colour has no default that is not the theme's). -->
+                            behind it as it turns. Double-stops: the scale goes back to
+                            100% (its value on every fresh install), the frost back to its
+                            default, the colours do not reset (a colour has no default that
+                            is not the theme's). -->
                         <div class="jf-field">
                             <div class="look-knobs">
                             <div class="knob-row">
@@ -1486,7 +1483,7 @@ const onPortInput = (e: Event) => {
                                       :hint="t('settings.uiFontHint')"
                                       :readout="`${Math.round(uiScale * 100)}%`"
                                       :step="1 / (UI_SCALE_CELLS - 1)"
-                                      :reset-value="sysScaleNorm"
+                                      :reset-value="DEFAULT_SCALE_NORM"
                                       :aria-min="UI_SCALE_MIN * 100" :aria-max="UI_SCALE_MAX * 100"
                                       :aria-text="`${Math.round(uiScale * 100)}%`"
                                       tone="var(--accent)"/>

@@ -37,9 +37,8 @@ const emit = defineEmits<{
 const rowClass = () => [props.selected ? 'selected' : '', props.running ? 'running' : ''].join(' ');
 
 // 优秀的速度与优秀的净度各自回到自己的列里，一个格子戴一枚：两者互不占位，
-// 同一节点可以同时戴上点赞（速度）和徽章（净度）。
+// 同一节点可以同时戴上点赞（下行速度）和徽章（净度）。上行速度只报数，不戴记号。
 const fast = computed(() => isGoodSpeed(props.p.downSpeed));
-const fastUp = computed(() => isGoodSpeed(props.p.upSpeed, true));
 const clean = computed(() => isGoodPurity(props.p.purity));
 
 // The speed cell is a figure and its unit: "5.34 MB/s". The prototype reads a
@@ -78,7 +77,7 @@ const speedParts = (v: number) => {
             <span>{{ speedParts(p.downSpeed).v }}</span><span class="unit" v-if="speedParts(p.downSpeed).u"> {{ speedParts(p.downSpeed).u }}</span><ThumbUpFilled v-if="fast" class="cell-ok"/>
         </td>
         <td class="speed" :class="speedClass(p.upSpeed, true)" :title="p.report || ''">
-            <span>{{ speedParts(p.upSpeed).v }}</span><span class="unit" v-if="speedParts(p.upSpeed).u"> {{ speedParts(p.upSpeed).u }}</span><ThumbUpFilled v-if="fastUp" class="cell-ok"/>
+            <span>{{ speedParts(p.upSpeed).v }}</span><span class="unit" v-if="speedParts(p.upSpeed).u"> {{ speedParts(p.upSpeed).u }}</span>
         </td>
         <td class="ptraffic"
             :title="p.up || p.down ? t('traffic.upDown', fmtBytes(p.up), fmtBytes(p.down)) : ''">

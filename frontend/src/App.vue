@@ -11,10 +11,10 @@ import {main, setting} from "../wailsjs/go/models";
 import {EventsOn, WindowHide, WindowIsMaximised, WindowMinimise, WindowToggleMaximise} from "../wailsjs/runtime/runtime";
 import {t, langFromCode, setLang, getLang} from "./i18n";
 import {loadTips, tip} from "./tips";
-import {errText, lsDel, lsGet, lsSet} from "./lib/shared";
+import {errText, lsGet, lsSet} from "./lib/shared";
 import {FILTER_ICONS, loadLogTemplates, nowStamp} from "./lib/logfilter";
 import {hueFor, metricGroup, MODE_HAS_LATENCY, MODE_HAS_PURITY, MODE_HAS_SPEED, SPEED_MODES, PROTOCOLS, setRegionLocale} from "./lib/metrics";
-import {clampScale, cssHex, CUSTOM_GROUND, CUSTOM_VARS, LIGHT_THEMES, readAccent, readCustomPalette, readHover, readVeil, THEMES, THEME_REMAP, THEME_STORE_KEY, THEME_VARIANT_STORE_KEY, UI_SCALE_MAX, UI_SCALE_MIN, wearAccent, wearCustom, wearHover, wearVeil} from "./lib/theme";
+import {cssHex, CUSTOM_GROUND, CUSTOM_VARS, LIGHT_THEMES, readAccent, readCustomPalette, readHover, readVeil, THEMES, THEME_REMAP, THEME_STORE_KEY, THEME_VARIANT_STORE_KEY, UI_SCALE_MAX, UI_SCALE_MIN, wearAccent, wearCustom, wearHover, wearVeil} from "./lib/theme";
 import {startLanguage} from "./lib/settings-meta";
 import {SMART_PICK_MINUTES, SMART_TICK_MS, pickFastestDNS, pruneDnsLatency, roundChoice} from "./lib/dns";
 import {warmSettingsCache} from "./components/SettingsDialog.vue";
@@ -436,36 +436,13 @@ const needExitDetail = () => {
 // what a size looks like would defeat the point of picking it by eye.
 // Guarded on read, because a stale or hand-edited number outside the range would
 // leave the app unreadably small or large with no way back through the UI.
-// The window's type scale. 0 is not a size: it is "not written down and not
-// yet read from the system", and the effect below resolves it once — to the
-// system's own text size, so a fresh install opens at the size the machine
-// already chose, not at this app's guess of it.
+// The window's type scale. A fresh install opens at 100% on every machine: the
+// display's own DPI is already applied to everything the window draws, so seeding
+// this slider from it multiplied the two — a 150% display got 150% type on top of
+// already-scaled pixels. Only what the reader picks here moves it.
 const savedScale = Number(lsGet('ui-scale'));
-const uiScale = ref(savedScale >= UI_SCALE_MIN && savedScale <= UI_SCALE_MAX ? savedScale : 0);
-// The machine's own text size, asked for once per launch. It is the default the
-// slider's double-click goes back to, so it is asked for whether or not the
-// reader has a size of their own: asked only when there was none, it stayed at
-// 1 from the second launch on, and "back to default" meant 100% for good — and
-// the app stopped following the machine when the machine's size changed.
-const sysScale = ref(1);
-const sysAnswered = API.SystemFontScale()
-    .then(v => {
-        sysScale.value = v > 0 ? clampScale(v) : 1;
-        // A size equal to the machine's is the machine's, and it is not kept
-        // as the reader's choice: the window would be pinned to a size the
-        // machine has since moved away from, and the reader never picked it.
-        const stored = Number(lsGet('ui-scale'));
-        if (stored >= UI_SCALE_MIN && stored <= UI_SCALE_MAX && Math.abs(stored - sysScale.value) < 1e-6) {
-            lsDel('ui-scale');
-        }
-    })
-    .catch(() => { sysScale.value = 1; });
+const uiScale = ref(savedScale >= UI_SCALE_MIN && savedScale <= UI_SCALE_MAX ? savedScale : 1);
 watch(uiScale, scale => {
-    if (scale === 0) {
-        // Not a size yet: take the machine's own, once it has answered.
-        void sysAnswered.then(() => { uiScale.value = sysScale.value; });
-        return;
-    }
     document.documentElement.style.setProperty('--ui-scale', String(scale));
 }, {immediate: true});
 
@@ -743,14 +720,17 @@ onBeforeUnmount(() => {
 // and a high speed are both "better", so each column is read with its best
 // values on top. A speed column sorted the other way would put the slowest node
 // in the first row, which is the one row the reader is looking at.
-const sort = ref<{ key: 'latency' | 'downSpeed' | 'upSpeed'; dir: 1 | -1 } | null>(null);
+// 净度也是"越高越好"，跟着速度一起降序；它只在净度扫描（模式 4）跑过之后才有值，
+// 没测过的行由 metricGroup 排在已测行的后面。上行速度不参与排序：它列在那两列旁边
+// 只是读数，点不动。
+const sort = ref<{ key: 'latency' | 'downSpeed' | 'purity'; dir: 1 | -1 } | null>(null);
 
 // The direction each column's first press sorts in: latency ascending (the
 // lowest first), both speeds descending (the highest first).
-const FIRST_SORT_DIR: Record<'latency' | 'downSpeed' | 'upSpeed', 1 | -1> =
-    {latency: 1, downSpeed: -1, upSpeed: -1};
+const FIRST_SORT_DIR: Record<'latency' | 'downSpeed' | 'purity', 1 | -1> =
+    {latency: 1, downSpeed: -1, purity: -1};
 
-const toggleSort = (key: 'latency' | 'downSpeed' | 'upSpeed') => {
+const toggleSort = (key: 'latency' | 'downSpeed' | 'purity') => {
     const cur = sort.value;
     const first = FIRST_SORT_DIR[key];
     if (!cur || cur.key !== key) sort.value = {key, dir: first};
@@ -758,11 +738,11 @@ const toggleSort = (key: 'latency' | 'downSpeed' | 'upSpeed') => {
     else sort.value = null;
 };
 
-// The grid view's two sort buttons (see the titlebar): the first press gives the same
-// order the table's own header gives — the lowest latency and the highest speed first —
-// the second flips it, the third puts the list back in its own order. The two views
-// never disagree about what is sorted or which way it runs.
-const sortBy = (key: 'downSpeed' | 'latency') => {
+// The grid view's sort buttons (see the titlebar): the first press gives the same
+// order the table's own header gives — the lowest latency, the highest speed, the
+// cleanest exit first — the second flips it, the third puts the list back in its own
+// order. The two views never disagree about what is sorted or which way it runs.
+const sortBy = (key: 'downSpeed' | 'latency' | 'purity') => {
     const cur = sort.value;
     const first = FIRST_SORT_DIR[key];
     if (!cur || cur.key !== key) sort.value = {key, dir: first};
@@ -1065,16 +1045,9 @@ const setDnsLatency = (v: Record<string, number> | ((prev: Record<string, number
 const setUiScale = (v: number | ((prev: number) => number)) => {
     const next = typeof v === 'function' ? v(uiScale.value) : v;
     uiScale.value = next;
-    // Only a size of the reader's own is written down. The machine's own size
-    // is a default and not a choice: writing it down made the slider's "back
-    // to default" mean 100% from the second launch on, and the app stopped
-    // following the machine when the machine's size changed. So a size equal
-    // to the machine's is not stored at all — the machine is asked again next
-    // time, which is what "back to default" is asking for.
-    if (Math.abs(next - sysScale.value) < 1e-6) {
-        lsDel('ui-scale');
-        return;
-    }
+    // Whatever the reader picked is theirs and written down; 100% is written the
+    // same way as any other cell, because there is no machine answer left for it
+    // to be confused with (see uiScale above).
     lsSet('ui-scale', String(next));
 };
 const setTheme = (v: string | ((prev: string) => string)) => {
@@ -1197,7 +1170,8 @@ const sortedProfiles = computed<main.ProfileInfo[]>(() => {
     // a ranked column sitting on top of an unranked one: the reader reads the second
     // column as a second ranking and finds it arbitrary. So the speed is the tie-break
     // of a latency sort and the latency of a speed sort, each read with its own better
-    // end on top (a low latency, a high speed — see FIRST_SORT_DIR).
+    // end on top (a low latency, a high speed — see FIRST_SORT_DIR). 净度同样落在
+    // latency 上：两个一样干净的出口，先给近的那个。
     const other: 'latency' | 'downSpeed' = key === 'latency' ? 'downSpeed' : 'latency';
     const otherDir: 1 | -1 = FIRST_SORT_DIR[other];
     const arr = [...searchPool.value];
@@ -2343,13 +2317,14 @@ onBeforeUnmount(() => {
                 </button>
             </div>
             <!-- The grid's sorting: the table sorts from its column headers, and the
-                 cards have no headers — these two carry the same two readings. Shown
-                 only while the cards are (a table sorted twice is one state written in
-                 two places, and the headers are already the right place there). -->
+                 cards have no headers — these three carry the same readings, in the
+                 same order and the same first direction. Shown only while the cards are
+                 (a table sorted twice is one state written in two places, and the
+                 headers are already the right place there). -->
             <div v-if="listView === 'grid'" class="rd-toggle titlebar-sort" role="group"
-                 :aria-label="`${t('col.speedDown')} / ${t('col.latency')}`">
-                <!-- 两格写词不写图：同一排里已经有闪电（测速）、向下箭头（拉取订阅）
-                     与表盘（测速菜单里的延迟），再挑任何"速度/延迟"类图标都会撞形，
+                 :aria-label="`${t('col.speedDown')} / ${t('col.latency')} / ${t('col.purity')}`">
+                <!-- 三格写词不写图：同一排里已经有闪电（测速）、向下箭头（拉取订阅）
+                     与表盘（测速菜单里的延迟），再挑任何"速度/延迟/净度"类图标都会撞形，
                      按错一下真的会去排序或测速。写词与旁边的"舒适/紧凑"同组同风格。 -->
                 <button :class="{on: sort?.key === 'downSpeed'}"
                         :title="t('col.speedDown')" :aria-label="t('col.speedDown')"
@@ -2362,6 +2337,12 @@ onBeforeUnmount(() => {
                         @click="sortBy('latency')">
                     {{ t('rd.sortLatency') }}
                     <span v-if="sort?.key === 'latency'" class="sort-dir">{{ sort.dir < 0 ? '↓' : '↑' }}</span>
+                </button>
+                <button :class="{on: sort?.key === 'purity'}"
+                        :title="t('col.purity')" :aria-label="t('col.purity')"
+                        @click="sortBy('purity')">
+                    {{ t('rd.sortPurity') }}
+                    <span v-if="sort?.key === 'purity'" class="sort-dir">{{ sort.dir < 0 ? '↓' : '↑' }}</span>
                 </button>
             </div>
             <!-- The theme and the notifications are two views of the side panel now
@@ -2488,13 +2469,13 @@ onBeforeUnmount(() => {
                                 {{ t('col.speedDown') }}
                                 <span v-if="sort?.key === 'downSpeed'" class="sort-mark">{{ sort.dir === 1 ? '▲' : '▼' }}</span>
                             </th>
-                            <th :class="`speed sortable${sort?.key === 'upSpeed' ? ' sorted' : ''}`"
-                                @click="toggleSort('upSpeed')">
-                                {{ t('col.speedUp') }}
-                                <span v-if="sort?.key === 'upSpeed'" class="sort-mark">{{ sort.dir === 1 ? '▲' : '▼' }}</span>
-                            </th>
+                            <th class="speed">{{ t('col.speedUp') }}</th>
                             <th class="ptraffic">{{ t('col.traffic') }}</th>
-                            <th class="purity">{{ t('col.purity') }}</th>
+                            <th :class="`purity sortable${sort?.key === 'purity' ? ' sorted' : ''}`"
+                                @click="toggleSort('purity')">
+                                {{ t('col.purity') }}
+                                <span v-if="sort?.key === 'purity'" class="sort-mark">{{ sort.dir === 1 ? '▲' : '▼' }}</span>
+                            </th>
                             <th>{{ t('col.group') }}</th>
                         </tr>
                         </thead>
@@ -2560,7 +2541,6 @@ onBeforeUnmount(() => {
                                     :node-on="running !== STOPPED"
                                     :focus="settingsOpen === 'routing' ? 'routing' : undefined"
                                     :ui-scale="uiScale" @update:ui-scale="setUiScale"
-                                    :system-scale="sysScale"
                                     :theme="theme" @update:theme="setTheme"
                                     :tun-on="spMode.vpn"
                                     :egress="egress" @update:egress="setEgressMode"

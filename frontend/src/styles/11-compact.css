@@ -3547,7 +3547,10 @@ table.rt-table {
     position: fixed;
     z-index: 210;
     display: flex;
-    align-items: center;
+    /* 每格撑满整条的高度，而不是各自按文字高低居中：这条菜单被 App.vue 拉成状态栏
+       那么高，居中时按钮只有 18px，悬停底色便在上下各留一道空——一处滑入只覆盖了
+       一格中间的一条。stretch 之后悬停/聚焦的底色就是这一格的全部面积。 */
+    align-items: stretch;
     border: 1px solid var(--line-strong);
     border-radius: 6px;
     /* the cells' own hover fills are clipped to the outline's corners, so the

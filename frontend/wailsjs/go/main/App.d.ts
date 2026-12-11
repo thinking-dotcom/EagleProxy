@@ -190,8 +190,6 @@ export function StopProfile():Promise<void>;
 
 export function SuspendHotkeys():Promise<void>;
 
-export function SystemFontScale():Promise<number>;
-
 export function TestDNS(arg1:Array<string>,arg2:boolean):Promise<Array<dnstest.Result>>;
 
 export function TestDNSServers(arg1:string):Promise<Array<main.DNSServerProbe>>;
