@@ -679,6 +679,9 @@
     border-radius: var(--pt-r-lg);
     background: var(--bg-3);
     overflow: hidden;
+    /* 三张图的基准高度：两张曲线与柱图从同一个起点长起（下限 30、上限 64），
+       剩余高度再按 rd-hero : rd-stats = 2 : 1 分配，让三张图始终等高。 */
+    --graph-h: clamp(30px, 7vh, 64px);
 }
 
 /* 跑着的时候整张卡染绿。 */
@@ -687,14 +690,30 @@
 }
 
 .app .rd-runtime .rd-hero {
-    flex: 0 0 auto;
+    /* 上半段是两张曲线（2 份），下半段是一张柱图（1 份）：两段按 2 : 1 分
+       剩余高度，曲线各长 S、柱图也长 S，三张图在任意窗高下都等高。
+       basis auto 让文字行先按内容站住，图形只分剩下的那一块。 */
+    flex: 2 1 auto;
     min-height: 0;
+    display: flex;
+    flex-direction: column;
 }
 
 /* 卡里的两段卸掉各自的框：这一节只有一个外框，里面是内容，不是卡中卡。 */
-/* 运行中，启停键里写的是这个节点的净度：28px 的小方块里，三个字符加一个百分
-   号是能放下又不挤的最大字号。颜色走表格那一列同一把六档尺。 */
+/* 运行中，启停键里写的是这个节点的净度：风车在背后转，数字压在一枚静止的
+   圆芯上——三个字符加一颗芯正好放得下，也不会跟着叶片转。颜色走表格那一列
+   同一把六档尺。 */
 .app .rd-runtime .hero-purity {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 2px;
+    border-radius: 999px;
+    background: var(--bg-3);
+    box-shadow: 0 0 0 1px var(--line);
     /* 只写数字，不带百分号——这一格说的是"这个节点的净度"，不是一道算式。
        没有百分号之后 10px 也放得下三个数字（"100" 约 17px）。 */
     font-size: var(--fs-sm);
@@ -731,6 +750,10 @@
 /* 卡里两段各自让出一圈气口（10px）：启停键与「剩余流量」原来顶在卡片的上缘
    和左缘上，字是贴着边框写的；下面那一段的读数也贴着底边收尾。 */
 .app .rd-runtime .hero-card {
+    flex: 1 1 auto;
+    /* 名字与速率各占自己那一行，剩下的高度整段给曲线——曲线跟着上半段一起
+       伸缩，而不是固定 22px 后在下面留一块空白。 */
+    grid-template-rows: auto minmax(0, 1fr);
     min-height: 0;
     padding: 10px;
     border: 0;
@@ -739,8 +762,9 @@
 }
 
 .app .rd-runtime .ts-panel {
-    /* 底部不留气口：读数行贴住卡片的底边。 */
-    padding: 0 10px 0;
+    /* 底部不留气口：读数行贴住卡片的底边。左右只留 8px：24 根柱子分 196px，
+       每多让出 1px 内边距，每根柱子就粗一点。 */
+    padding: 0 8px 0;
     border: 0;
     border-radius: 0;
     background: none;
@@ -748,34 +772,62 @@
     flex: 1 1 auto;
 }
 
-/* 柱图没有高度上限：窗口拉高，柱子跟着长；窗口矮，它先让。 */
+/* 柱图没有高度上限：窗口拉高，柱子跟着长；窗口矮，它先让。
+   柱与柱之间不再留缝：24 根柱在 176px 的栏里本就只有六七像素宽，1px 的缝
+   让它们读起来像一排细签；贴在一起、靠圆角分开，才是柱面。 */
 .app .rd-runtime .ts-chart {
     flex: 1 1 auto;
-    min-height: 40px;
+    /* 基准高交给统一变量：三张图从同一高度起长，min-height 不再另立一档。 */
+    min-height: var(--graph-h);
     max-height: none;
+    gap: 0;
+    /* 25% 一档的参考线：全空的日子也不至于是一块纯黑，柱高读得出量级；
+       线从柱后面透出来，有数据时只作背景。 */
+    background: repeating-linear-gradient(to top,
+            var(--line) 0 1px, transparent 1px 25%);
+    background-position: 0 0;
 }
 
-/* 读数是一张两行的表：方向在左（一行"下行"、一行"上行"），数字与单位靠右，
-   两行的数字因此落在同一条竖线上。原来的写法是两个箭头各带一个数，两行数字
-   的左缘随位数前后跳。 */
+/* 当前小时：一根淡色竖槽压满柱子的整列，像时间轴上的一枚"现在"游标。
+   槽在柱后面，不盖颜色，只把这一列从邻居里标出来。 */
+.app .rd-runtime .ts-bar.is-now {
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
+    border-radius: 2px;
+}
+
+/* 读数并排成两列：下行与上行各占一半——方向在左，数字与单位靠右，两列的数字
+   各自贴住自己那半的右缘。原来上下两行，在栏里白占一行高度；并排之后同样的
+   宽度读得下，省下的高度让给柱图。 */
 .app .rd-runtime .hero-metrics {
     display: flex;
     flex-direction: column;
     align-items: stretch;
+    /* 主卡按行居中（见 .appnav .rd-side .hero-card 的 align-items），这一行若也
+       跟着居中，曲线只拿到自己的内容高，格子里剩下的空白就没人吃。让它撑满
+       第二行，曲线才能真正分到那一半高度。 */
+    align-self: stretch;
+    flex: 1 1 auto;
+    min-height: 0;
     gap: 6px;
 }
 
 .app .rd-runtime .hero-metrics .hero-rates {
     display: grid;
-    gap: 2px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* 两列之间只留 6px：数字从 "0" 长到 "999.9 MB/s" 时，两列的全部宽度
+       都先让给标签、数字与单位这一整行。 */
+    gap: 2px 6px;
 }
 
 .app .rd-runtime .hero-metrics .hero-rates div {
     display: grid;
     grid-template-columns: 1fr auto auto;
     align-items: baseline;
-    gap: 4px;
+    gap: 3px;
     font-size: var(--fs-sm);
+    /* 标签、数字、单位各是一整块：数字出现时「下行/上行」不再被挤成
+       两行。放宽的只是行内间距，整行仍贴在自己那一列的右缘。 */
+    white-space: nowrap;
 }
 
 .app .rd-runtime .hero-rate-k {
@@ -793,26 +845,40 @@
     letter-spacing: .02em;
 }
 
-/* 曲线独佔一行，铺满整格：两行读数之下，它才是"这一分钟怎么走的"。高度收到
-   16px——栏不高时，这一行比一条粗一点的分隔线贵不了多少。 */
-.app .rd-runtime .hero-metrics .hero-spark {
-    width: 100%;
-    height: 16px;
+/* 两条曲线上下各占一半：下行在上、上行在下，各自铺满自己那一格，与下面的
+   柱图同高；窗口拉高时三张图一起长，而不是曲线永远 16px、空白都堆在它下面。 */
+.app .rd-runtime .hero-graphs {
+    display: grid;
+    grid-template-rows: 1fr 1fr;
+    gap: 4px;
+    flex: 1 1 auto;
+    /* 两张图的基准总高：grow 2 拿到的增量在此之上均分，每张 = --graph-h + S。 */
+    min-height: calc(var(--graph-h) * 2 + 4px);
 }
 
-/* 流量那一块：柱子居中，底下两个方向各成一行——记号、名字在左，读数靠右，
-   像一张两行的表。记号收成 5px 的圆角方块，它们是"哪一根柱子"，不是装饰。 */
+.app .rd-runtime .hero-graphs .hero-spark {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+}
+
+/* 流量那一块：柱子居中，底下两个方向并排成一行——记号、名字在左，读数靠右。
+   记号收成 4px 的圆角方块，它们是"哪一根柱子"，不是装饰。 */
 .app .rd-runtime .ts-dot {
-    width: 5px;
-    height: 5px;
+    width: 4px;
+    height: 4px;
     border-radius: 2px;
 }
 
-/* 一列，撑满整格：默认的隐式列按内容宽排，读数便缩在中间，靠不到右缘。 */
+/* 两列各按内容宽排，余量落在两列之间：读数再长也不把「代理」折成竖排。
+   两列的总宽必须小于卡片内宽（约 178px）：读数是 "818.4 MB" 这种长度时，
+   原来的 10px 列距会把右列挤出卡片、裁掉单位尾字，所以列距收到 4px，
+   列内也只留 3px——记号、名字、读数仍是一整行。 */
 .app .rd-runtime .ts-foot {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 3px;
+    grid-template-columns: max-content max-content;
+    justify-content: space-between;
+    gap: 3px 4px;
     padding-top: 7px;
 }
 
@@ -820,8 +886,9 @@
     display: grid;
     grid-template-columns: auto 1fr auto;
     align-items: baseline;
-    gap: 6px;
+    gap: 3px;
     font-size: var(--fs-sm);
+    white-space: nowrap;
 }
 
 .app .rd-runtime .ts-foot-item em {
@@ -842,18 +909,18 @@
     position: relative;
     display: flex;
     flex-direction: column;
+    /* 与上半段按 2 : 1 分剩余高度：这一份整体就是柱图的增量，柱图与两张
+       曲线等高（见 .rd-hero 的注释）。basis auto 让读数行不再抬高基准。 */
     flex: 1 1 auto;
-    /* 收起时这一段只有标题一行，高度跟着内容走；展开后才有下限：标题、一排柱
-       子、两行读数，压不到这个高度以下，窗口矮就由栏去滚（见 .rd-side），而
-       不是把柱子与读数压没（那会把它们从卡片的 overflow 里裁掉）。 */
     min-height: 0;
     padding-top: 12px;
     border-top: 0;
 }
 
 .app .rd-runtime .rd-stats:has(.ts-chart) {
-    /* 柱图常驻后这一段的高度就是柱、直连、代理三行，不再留标题行那份余量。 */
-    min-height: 82px;
+    /* 柱图常驻后这一段的高度就是柱、直连、代理三行；下限由 .ts-chart 的
+       --graph-h 统一给出，这里不再另设，免得抬高基准、破坏三图等高。 */
+    min-height: 0;
 }
 
 .app .rd-runtime .rd-stats::before {
@@ -882,6 +949,12 @@
     border: 0;
     border-radius: 0;
     background: none;
+}
+
+/* 折叠时统计图收起来了，上半段不该再按"分一半"去撑：容器高度跟着内容走，
+   flex-basis: 0 会让启停键连高度都分不到。 */
+.app .rd-side.compact .rd-runtime .rd-hero {
+    flex: 0 0 auto;
 }
 
 /* 外观这一行不随指针铺底色。整行是一块东西（三枚旋钮加样张），铺上悬停色
@@ -1717,7 +1790,7 @@
     flex-direction: column;
     flex: 1;
     min-height: 0;
-    background: var(--bg);
+    background: var(--bg-grad);
 }
 
 .app .settings-page .set-dock-body {
@@ -2299,7 +2372,8 @@
     padding: 7px;
     border: 1px solid var(--line);
     border-radius: var(--pt-r-md);
-    background: var(--bg-3);
+    /* 卡片的地面读主题背景：每张卡的卡面都带上自己那套渐变。 */
+    background: var(--bg-grad);
     color: var(--text-dim);
     text-align: left;
     cursor: pointer;
@@ -2311,7 +2385,9 @@
 
 .app .theme-card.on {
     border-color: var(--accent-edge);
-    background: var(--accent-soft);
+    /* 选中状态在渐变之上盖一层很薄的 accent 洗色，而不是把渐变替换掉：
+       卡片选中的同时仍看得出它是渐变主题。 */
+    background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--bg-grad);
     color: var(--text);
 }
 
@@ -2331,7 +2407,7 @@
 
 .app .theme-swatch .sw-bg {
     flex: 3;
-    background: var(--bg-2);
+    background: var(--bg-grad);
 }
 
 .app .theme-swatch .sw-accent {
@@ -2706,25 +2782,29 @@
     color: var(--red);
 }
 
-/* 矮窗口（600 高是开窗的默认）：右栏的全部元素要在一屏里站住，不靠滚动。
-   每一段的留白、行高各收一档——导航从 32 落到 24，卡片的气口从 10 收到
-   8，段间距从 10 收到 8。窗口再矮时栏仍可自己滚（见 .rd-side）。 */
-@media (max-height: 660px) {
+/* 较矮的窗口：右栏的全部元素要在一屏里站住，不靠滚动。每一段的留白、
+   行高各收一档——导航从 32 落到 21，卡片的气口从 10 收到 6，段间距收
+   到 6。这一档原来卡在 660，可 700～820 高的窗口里同一批元素仍会溢出
+   十几到几十像素（节点名占两行时更明显），读者得把栏滚一格才看得见
+   "关于"；调到 820 之后这段高度也走紧凑尺寸，内容才真的在一屏里站全。
+   窗口再矮时栏仍可自己滚（见 .rd-side）。 */
+@media (max-height: 820px) {
     .app .appnav {
         padding: 8px 10px;
     }
 
     .app .rd-side {
-        --rd-vgap: 8px;
-        --rd-vgap-sm: 3px;
+        --rd-vgap: 6px;
+        --rd-vgap-sm: 2px;
     }
 
     .app .rd-nav {
-        padding-top: 6px;
+        gap: 2px;
+        padding-top: 2px;
     }
 
     .app .rd-nav-link {
-        height: 22px;
+        height: 21px;
     }
 
     .app .rd-egress button {
@@ -2743,17 +2823,27 @@
         gap: 4px;
     }
 
-    .app .rd-runtime .hero-metrics .hero-spark {
-        height: 14px;
+    /* 两条曲线在矮窗口里仍各占自己那一格：网格把高度分给两张图，
+       SVG 只负责填满格子，不回到按视框比例算高。 */
+    .appnav .rd-side .rd-runtime .hero-card .hero-graphs .hero-spark {
+        height: 100%;
+        min-height: 0;
     }
 
     /* 柱图常驻之后，这一段的三行也要挤进一屏：柱子吃掉卡里剩下的高度，
-       读数两行贴住卡片底部。 */
-    .app .rd-runtime .rd-stats:has(.ts-chart) {
-        min-height: 70px;
+       读数两行贴住卡片底部；高度下限与曲线共用 --graph-h（media query 里
+       只把变量压低一档，三图仍等高）。 */
+    .app .rd-runtime {
+        --graph-h: clamp(24px, 6vh, 56px);
+    }
+
+    /* 窗口矮时柱子先让：三张图一起落到新的下限，屏幕仍能读出"这一天怎么走"。 */
+    .app .rd-runtime .ts-chart {
+        min-height: var(--graph-h);
     }
 
     .app .rd-runtime .ts-foot {
+        padding-top: 5px;
         font-size: var(--fs-sm);
     }
 }

@@ -11,7 +11,6 @@ import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import {main} from '../../wailsjs/go/models';
 import {t} from '../i18n';
 import {fmtRate} from '../lib/format';
-import {PlayFilled, StopFilled} from '../lib/icons';
 
 const props = defineProps<{
     profile: main.ProfileInfo | null;
@@ -30,14 +29,58 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{toggle: []}>();
 
+// 五色风车：启停键的记号。停止时静止，运行时旋转（见 13-redesign 的
+// .hero-card.live .hero-pinwheel）。五片同一种形状，隔 72° 摆一片；
+// 每片一条直边从圆心向上、一条弧线兜回，叠起来才是风车的风帆。
+const pinwheelColors = ['#ff5a5f', '#ffb020', '#2ec27e', '#3d9bff', '#a56bff'];
+const PINWHEEL_BLADE = 'M24 24 L24 4 C34 6 40 14 39 25 C34 21 28 21 24 24 Z';
+
+// 节点名一行到底：放不下时用跑马灯来回滚（见 13-redesign 的 heroNameMarquee）。
+// 滚动距离取「文字宽 − 容器宽」，名字短、放得下时不动，长句才滚；速度固定在
+// 每秒十二三像素，长名字也不至于唰地一下过去。
+const nameWrap = ref<HTMLElement | null>(null);
+const nameMarquee = ref(false);
+const nameShift = ref(0);
+const nameDur = ref(8);
+let nameRO: ResizeObserver | null = null;
+let nameTimer = 0;
+
+const measureName = () => {
+    const wrap = nameWrap.value;
+    const text = wrap?.firstElementChild as HTMLElement | null;
+    if (!wrap || !text) return;
+    const over = Math.max(0, text.scrollWidth - wrap.clientWidth);
+    nameShift.value = over;
+    nameMarquee.value = over > 1;
+    nameDur.value = Math.max(6, Math.min(20, over / 12));
+};
+// 名字、字体、栏宽都不是同一帧里定下来的：等一拍再量，避免量到旧宽度。
+const queueMeasure = () => {
+    window.clearTimeout(nameTimer);
+    nameTimer = window.setTimeout(measureName, 60);
+};
+const nameStyle = computed(() => nameMarquee.value ? {
+    '--hero-name-shift': `${nameShift.value}px`,
+    '--hero-name-dur': `${nameDur.value}s`,
+} : undefined);
+watch(() => props.profile?.name, queueMeasure, {flush: 'post'});
+
 const now = ref(Date.now());
 let tick = 0;
 onMounted(() => {
     tick = window.setInterval(() => {
         if (props.running && !document.hidden) now.value = Date.now();
     }, 1000);
+    nameRO = new ResizeObserver(queueMeasure);
+    if (nameWrap.value) nameRO.observe(nameWrap.value);
+    document.fonts?.ready.then(queueMeasure).catch(() => {});
+    queueMeasure();
 });
-onBeforeUnmount(() => window.clearInterval(tick));
+onBeforeUnmount(() => {
+    window.clearInterval(tick);
+    window.clearTimeout(nameTimer);
+    nameRO?.disconnect();
+});
 
 const uptime = computed(() => {
     if (!props.running || !props.since) return '';
@@ -53,27 +96,52 @@ const uptime = computed(() => {
 // stretched or shrank.
 const HIST_MS = 60_000;
 const downHist = ref<{t: number; v: number}[]>([]);
+const upHist = ref<{t: number; v: number}[]>([]);
 const downValues = computed(() => downHist.value.map(p => p.v));
+const upValues = computed(() => upHist.value.map(p => p.v));
 watch(() => props.traffic, tv => {
     if (!props.running) return;
     const at = Date.now();
     downHist.value = [...downHist.value.filter(p => at - p.t < HIST_MS), {t: at, v: tv.downRate}];
+    upHist.value = [...upHist.value.filter(p => at - p.t < HIST_MS), {t: at, v: tv.upRate}];
 });
 watch([() => props.running, () => props.runningId], ([run]) => {
     downHist.value = [];
+    upHist.value = [];
     if (run) now.value = Date.now();
 });
 
 // The curve: the shape of the last minute, drawn to its own scale so a quiet
 // tunnel still shows its shape. The unit is the rates beside it.
+//
+// 采样之间画成圆滑的曲线而不是折线：一秒一个点，直连起来就是一根根尖刺，
+// 读者的眼睛会去数刺，而不是读这一分钟的走势。控制点沿前后两点的方向伸出，
+// 再夹回画布内，峰不会被抹平，也不会鼓到框外。
 const path = (values: number[], w: number, h: number, area = false) => {
     if (!values.length) return area ? `M0 ${h} L${w} ${h} L${w} ${h} Z` : `M0 ${h} L${w} ${h}`;
     const max = Math.max(1, ...values);
-    const d = values.map((v, i) => `${i ? 'L' : 'M'}${(i / Math.max(1, values.length - 1) * w).toFixed(1)} ${(h - v / max * (h - 6)).toFixed(1)}`).join(' ');
+    const pts = values.map((v, i) => ({
+        x: i / Math.max(1, values.length - 1) * w,
+        y: h - v / max * (h - 6),
+    }));
+    const clampY = (y: number) => Math.max(0, Math.min(h, y));
+    const f = (n: number) => n.toFixed(1);
+    let d = `M${f(pts[0].x)} ${f(pts[0].y)}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+        const p0 = pts[i - 1] ?? pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] ?? p2;
+        const t = 0.16;
+        const c1x = p1.x + (p2.x - p0.x) * t;
+        const c1y = clampY(p1.y + (p2.y - p0.y) * t);
+        const c2x = p2.x - (p3.x - p1.x) * t;
+        const c2y = clampY(p2.y - (p3.y - p1.y) * t);
+        d += ` C${f(c1x)} ${f(c1y)} ${f(c2x)} ${f(c2y)} ${f(p2.x)} ${f(p2.y)}`;
+    }
     return area ? `${d} L${w} ${h} L0 ${h} Z` : d;
 };
 const spark = computed(() => path(downValues.value, 116, 36));
 const sparkArea = computed(() => path(downValues.value, 116, 36, true));
+const sparkUp = computed(() => path(upValues.value, 116, 36));
+const sparkUpArea = computed(() => path(upValues.value, 116, 36, true));
 
 // The rate is a figure and its unit ("12.4 MB/s"). The unit recedes, so the
 // two are separate spans.
@@ -150,43 +218,64 @@ const purityTone = computed(() => {
 
 <template>
     <section class="hero-card" :class="{live: running}">
-        <!-- Running: the button carries the node's 净度 (its colour is the same band
-             the table's column wears); a node nobody has measured keeps the stop
-             square, and a stopped node keeps the play arrow. -->
+        <!-- Running: the pinwheel turns; stopped, it stands still. The 净度 figure,
+             when there is one, rides the still centre hub while the blades turn
+             behind it. -->
         <button class="hero-toggle" :disabled="busy" :title="t(running ? 'btn.stop' : 'btn.start')"
                 :aria-label="t(running ? 'btn.stop' : 'btn.start')" @click="emit('toggle')">
+            <span class="hero-pinwheel" aria-hidden="true">
+                <svg viewBox="0 0 48 48">
+                    <path v-for="(color, i) in pinwheelColors" :key="i" :d="PINWHEEL_BLADE" :fill="color"
+                          :transform="`rotate(${i * 72} 24 24)`"/>
+                    <circle class="hero-pinwheel-hub" cx="24" cy="24" r="3.6"/>
+                </svg>
+            </span>
             <span v-if="purity" class="hero-purity" :class="purityTone">{{ purity }}</span>
-            <StopFilled v-else-if="running" class="ic"/>
-            <PlayFilled v-else class="ic"/>
         </button>
         <div class="hero-body">
             <div class="hero-line">
-                <span class="hero-name">{{ profile?.name || (running ? '—' : t('rd.noNode')) }}</span>
+                <span ref="nameWrap" class="hero-name" :title="profile?.name || undefined">
+                    <span class="hero-name-text" :class="{marquee: nameMarquee}" :style="nameStyle">{{ profile?.name || (running ? '—' : t('rd.noNode')) }}</span>
+                </span>
             </div>
             <div class="hero-sub">
                 <span class="hero-state"><i/>{{ running ? `${t('rd.running')} · ${uptime}` : t('rd.idle') }}</span>
             </div>
         </div>
-        <!-- What the tunnel is carrying: the two rates and the curve of the
-            last minute. The curve is drawn to its own scale, so a quiet
-            tunnel still shows its shape. The two rates are a two-row table —
-            the direction on the left, the figure flush right — so the two
-            numbers line up down one edge instead of floating under two arrows. -->
+        <!-- What the tunnel is carrying: the two rates and, below them, one
+            curve each — 下行绿、上行蓝，方向与读数同一套颜色。两张图上下
+            叠着各占一半，合上柱图正好是卡片里的三个图形。 -->
         <div class="hero-metrics" :title="t('status.rateHint')">
             <div class="hero-rates">
                 <div class="down"><span class="hero-rate-k">{{ t('rd.down') }}</span><b>{{ rateParts(traffic.downRate).v }}</b><small v-if="rateParts(traffic.downRate).u">{{ rateParts(traffic.downRate).u }}</small></div>
                 <div class="up"><span class="hero-rate-k">{{ t('rd.up') }}</span><b>{{ rateParts(traffic.upRate).v }}</b><small v-if="rateParts(traffic.upRate).u">{{ rateParts(traffic.upRate).u }}</small></div>
             </div>
-            <svg class="hero-spark" viewBox="0 0 116 36" preserveAspectRatio="none" aria-hidden="true">
-                <defs>
-                    <linearGradient id="heroSparkFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stop-color="var(--green)" stop-opacity=".34"/>
-                        <stop offset="100%" stop-color="var(--green)" stop-opacity="0"/>
-                    </linearGradient>
-                </defs>
-                <path :d="sparkArea" fill="url(#heroSparkFill)"/>
-                <path :d="spark" fill="none" stroke="var(--green)" stroke-width="1.6" stroke-linecap="round"/>
-            </svg>
+            <div class="hero-graphs">
+                <svg class="hero-spark down" viewBox="0 0 116 36" preserveAspectRatio="none" aria-hidden="true">
+                    <defs>
+                        <linearGradient id="heroSparkFill" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="var(--green)" stop-opacity=".34"/>
+                            <stop offset="100%" stop-color="var(--green)" stop-opacity="0"/>
+                        </linearGradient>
+                    </defs>
+                    <path :d="sparkArea" fill="url(#heroSparkFill)"/>
+                    <!-- 非等比缩放会把 1.6 的描边在纵向拉成两三像素的粗线；
+                         non-scaling-stroke 让线宽留在屏幕像素上，粗细不随卡片高度变。 -->
+                    <path :d="spark" fill="none" stroke="var(--green)" stroke-width="1.2"
+                          stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+                </svg>
+                <svg class="hero-spark up" viewBox="0 0 116 36" preserveAspectRatio="none" aria-hidden="true">
+                    <defs>
+                        <linearGradient id="heroSparkUpFill" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="var(--accent)" stop-opacity=".28"/>
+                            <stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/>
+                        </linearGradient>
+                    </defs>
+                    <path :d="sparkUpArea" fill="url(#heroSparkUpFill)"/>
+                    <path :d="sparkUp" fill="none" stroke="var(--accent)" stroke-width="1.2"
+                          stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+                </svg>
+            </div>
         </div>
     </section>
 </template>

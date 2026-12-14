@@ -103,7 +103,8 @@ onBeforeUnmount(() => {
 <template>
     <section class="ts-panel" :data-lang-tick="langTick">
         <div class="ts-chart">
-            <div v-for="s in series" :key="s.key" class="ts-bar"
+            <!-- 最后一根柱是当前小时：淡色竖槽标出"现在"，读数才知道哪根是活的。 -->
+            <div v-for="(s, i) in series" :key="s.key" class="ts-bar" :class="{'is-now': i === series.length - 1}"
                  :title="`${pad(s.hour)}:00 · ${t('ts.direct')} ${fmtBytes(s.direct)} · ${t('ts.proxy')} ${fmtBytes(s.proxy)}`">
                 <div class="ts-seg ts-proxy" :style="{height: barPcts(s.direct, s.proxy).proxy + '%'}"/>
                 <div class="ts-seg ts-direct" :style="{height: barPcts(s.direct, s.proxy).direct + '%'}"/>
@@ -111,7 +112,7 @@ onBeforeUnmount(() => {
         </div>
         <!-- 刻度去掉了：06 / 12 / 18 / 00 在这一栏里既读不清，也不影响读这张图
              —— 柱子说的是"这一天怎么走的"，具体哪一小时由柱子的 title 回答。 -->
-        <!-- 两个方向各一行，像一张两行的表：记号、名字在左，读数在右对齐。 -->
+        <!-- 两个方向并排一行：记号、名字在左，读数在右对齐。 -->
         <footer class="ts-foot">
             <span class="ts-foot-item">
                 <i class="ts-dot ts-direct"/><em>{{ t('ts.direct') }}</em>

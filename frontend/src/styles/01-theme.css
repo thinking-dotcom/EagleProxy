@@ -79,6 +79,15 @@
        主题拿到的是无效值，菜单背景因此变透明；同样按主题现混一档。 */
     --bg-4: color-mix(in srgb, var(--text) 9%, var(--bg-2));
     --accent: #4f9cf9;
+    /* 背景的"面"：所有主题都用整窗渐变——顶部一圈 accent 光晕 + 从深到浅的
+       三段同族底色（起点向黑压深、终点向白提亮，色程才够明显）。浅色房间
+       在 [data-variant="light"] 里单独给一条白→灰的。页面级底色全部读这一个
+       变量，主题一换，窗口地面跟着换。 */
+    --bg-grad: radial-gradient(circle at 50% 0, color-mix(in srgb, var(--accent) 16%, transparent), transparent 52%),
+        linear-gradient(180deg,
+            color-mix(in srgb, var(--bg) 72%, #000) 0%,
+            var(--bg-2) 55%,
+            color-mix(in srgb, var(--bg-3) 86%, #fff) 100%);
     /* The accent as a surface and as an edge: the wash behind the current row, the
        icon in the lit rail button, the ring on a chosen swatch. They were written
        out as rgba(79, 156, 249, …) in a dozen rules, which was the one part of the
@@ -137,6 +146,13 @@
     --lat-3: #9a6700;
     --lat-4: #bc4c00;
     --lat-5: #cf222e;
+    /* 浅色房间的渐变：白顶灰底，光从上面来；不掺黑白，只在本族灰阶里走
+       （自定义浅色调色板的 --bg/--bg-2/--bg-3 是内联 hsl，同样适用）。 */
+    --bg-grad: radial-gradient(circle at 50% 0, color-mix(in srgb, var(--accent) 10%, transparent), transparent 45%),
+        linear-gradient(180deg,
+            var(--bg-2) 0%,
+            var(--bg) 55%,
+            color-mix(in srgb, var(--bg-3) 72%, #6b7280) 100%);
 }
 
 [data-variant="light"] .console,
@@ -343,6 +359,7 @@
     --text: #c0caf5;
     --text-dim: #989eb1;
     --accent: #7aa2f7;
+
     --accent-soft: rgba(122, 162, 247, 0.18);
     --accent-edge: rgba(122, 162, 247, 0.50);
     --on-fill: var(--bg);
@@ -697,6 +714,16 @@
     --lat-3: #e6db74;
     --lat-4: #fd971f;
     --lat-5: #f92672;
+}
+
+/* 所有主题的背景都是渐变（--bg-grad 定义在 :root 与 [data-variant="light"]，
+   各主题只换颜色、不换画法）。表格面板与订阅卡板这两块最大的"页面地面"也
+   穿上同一套：实底会把窗口渐变整块盖住，效果只剩缝隙。:root 前缀抬高特异性
+   压过 13-redesign 的实底；背景图模式的磨砂（14-prototype 的 [data-app-bg]）
+   文件更靠后、同特异性，仍然赢——选了背景图时这里自动让位。 */
+:root .app .table-wrap,
+:root .app .subs-cards {
+    background: var(--bg-grad);
 }
 
 * {

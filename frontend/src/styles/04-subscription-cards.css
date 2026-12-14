@@ -75,12 +75,12 @@
    and the outline stopped wherever the numbers began. */
 .subdrop-table tbody tr.sub-card td:first-child {
     box-shadow: inset 1px 0 0 var(--card-line), inset -1px 0 0 var(--card-line),
-    inset 0 1px 0 var(--card-line);
+        inset 0 1px 0 var(--card-line);
 }
 
 .subdrop-table tbody tr.sub-detail td {
     box-shadow: inset 1px 0 0 var(--card-line), inset -1px 0 0 var(--card-line),
-    inset 0 -1px 0 var(--card-line);
+        inset 0 -1px 0 var(--card-line);
 }
 
 /* Hovering does not lift the card any more; the surface just brightens. The wash is a
@@ -129,7 +129,7 @@
 
 .subdrop-table tbody tr.sub-card.active td:first-child {
     box-shadow: inset 1px 0 0 var(--card-line), inset -1px 0 0 var(--card-line),
-    inset 0 1px 0 var(--card-line);
+        inset 0 1px 0 var(--card-line);
     background-image: linear-gradient(var(--card-hue), var(--card-hue));
     background-repeat: no-repeat;
     background-size: 3px calc(100% - 12px);
@@ -138,7 +138,7 @@
 
 .subdrop-table tbody tr.sub-detail.active td:first-child {
     box-shadow: inset 1px 0 0 var(--card-line), inset -1px 0 0 var(--card-line),
-    inset 0 -1px 0 var(--card-line);
+        inset 0 -1px 0 var(--card-line);
     background-image: linear-gradient(var(--card-hue), var(--card-hue));
     background-repeat: no-repeat;
     background-size: 3px calc(100% - 12px);
@@ -265,4 +265,3 @@
     padding: 2px 10px;
     font-size: var(--fs-sm);
 }
-

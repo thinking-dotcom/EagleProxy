@@ -28,7 +28,7 @@ import {FolderFilled, FolderOpenFilled, AddFilled, RightFilled, PlayFilled, Stop
     DashboardFilled, FileImportFilled, Edit2Filled, CopyFilled, Link2Filled,
     Link3Filled, CodeFilled, QrcodeFilled, Delete2Filled,
     CloseFilled, Download3Filled, WifiFilled, EraserFilled,
-    LayoutRightbarCloseFilled, LayoutRightbarOpenFilled, FlashFilled, PaletteFilled} from "./lib/icons";
+    LayoutRightbarCloseFilled, LayoutRightbarOpenFilled, GaugeFilled, PaletteFilled} from "./lib/icons";
 import {STOPPED} from "./composables/shared-consts";
 import {useLogs} from "./composables/useLogs";
 import {useConsoleDrag} from "./composables/useConsoleDrag";
@@ -2289,9 +2289,10 @@ onBeforeUnmount(() => {
                         :title="t('btn.testGroup')"
                         :aria-label="t('btn.testGroup')"
                         @click="titleTestOpen = !titleTestOpen">
-                    <!-- 测速用闪电，仪表盘留给网格视图里的「延迟」排序：两枚表盘并排
-                         在同一行时，按错的那一下会真的跑一次测速。 -->
-                    <FlashFilled class="ic"/>
+                    <!-- 测速用表盘：速度计量的是"跑多快"，与这一按钮的量程一致；
+                         它住在标题栏的工具排里，与表格中的延迟排序不同行，
+                         不会混淆。 -->
+                    <GaugeFilled class="ic"/>
                 </button>
                 <div v-if="titleTestOpen" class="egress-menu titlebar-menu" role="menu"
                      ref="titleTestMenuEl"

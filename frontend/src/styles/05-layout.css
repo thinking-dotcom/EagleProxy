@@ -271,13 +271,14 @@
 
 /* The add-node entry, at the bar's left end beside the search. The button borrows
    the window controls' own look, one step narrower; the cluster opts out of
-   the drag hit-test like the controls beside it. The 6px left margin is only
-   the gap between the two buttons. */
+   the drag hit-test like the controls beside it. The gap to the next entry is
+   the bar's own flex gap (one interval for every group), not a margin of its
+   own — a second 6px here doubled the distance and made this entry stand apart
+   from the toggles on its left. */
 .titlebar-add {
     position: relative;
     display: inline-flex;
     align-items: stretch;
-    margin-left: 6px;
     --wails-draggable: no-drag;
 }
 
@@ -286,14 +287,14 @@
 }
 
 /* The group test, beside the add entry: the whole-list sweep the node menu
-   used to hold. Same button look again, and the same 6px gap. The entry is
-   absent on an empty list (see the template), which is why the controls — not
-   the last entry here — are the item that carries the free space. */
+   used to hold. Same button look again, and the same one interval from the
+   bar's flex gap. The entry is absent on an empty list (see the template),
+   which is why the controls — not the last entry here — are the item that
+   carries the free space. */
 .titlebar-test {
     position: relative;
     display: inline-flex;
     align-items: stretch;
-    margin-left: 6px;
     --wails-draggable: no-drag;
 }
 
